@@ -187,6 +187,13 @@ importers:
       '@ts7-lit-analyzer/analyzer-core':
         specifier: workspace:*
         version: link:../analyzer-core
+      commander:
+        specifier: 14.0.3
+        version: 14.0.3
+    devDependencies:
+      '@commander-js/extra-typings':
+        specifier: 14.0.0
+        version: 14.0.0(commander@14.0.3)
 
   packages/analyzer-core:
     dependencies:
@@ -307,6 +314,11 @@ packages:
   '@bcoe/v8-coverage@1.0.2':
     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
     engines: {node: '>=18'}
+
+  '@commander-js/extra-typings@14.0.0':
+    resolution: {integrity: sha512-hIn0ncNaJRLkZrxBIp5AsW/eXEHNKYQBh0aPdoUqNgD+Io3NIykQqpKFyKcuasZhicGaEZJX/JBSIkZ4e5x8Dg==}
+    peerDependencies:
+      commander: ~14.0.0
 
   '@fission-ai/openspec@2.3.0':
     resolution: {integrity: sha512-WhV/S7DBDKW0ukNjfIXV8nNpmUCK6u/1xGvpudWBgztnBNbwMsBCjuwL56InmIwhXQI9iEC8IWo9wrfrcLs6VQ==}
@@ -2076,6 +2088,10 @@ snapshots:
       jsonwebtoken: 9.0.3
 
   '@bcoe/v8-coverage@1.0.2': {}
+
+  '@commander-js/extra-typings@14.0.0(commander@14.0.3)':
+    dependencies:
+      commander: 14.0.3
 
   '@fission-ai/openspec@2.3.0(@types/node@26.6.5)':
     dependencies:
