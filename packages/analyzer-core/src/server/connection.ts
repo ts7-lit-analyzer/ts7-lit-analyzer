@@ -31,13 +31,12 @@ export type {AnalyzerWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 export type {TagRename} from '../template/tag-rename.js';
 export type {PreparedNames} from '../template/analysis.js';
 export {ServerSynchronizationError} from './types.js';
-export {
-  resolveDefinition,
-  type NavigationHost,
-  type NavigationInput,
-  type NavigationRange,
-  type NavigationTarget,
-  type ResolvedDefinition,
+export type {
+  NavigationHost,
+  NavigationInput,
+  NavigationRange,
+  NavigationTarget,
+  ResolvedDefinition,
 } from './declaration-navigation.js';
 
 export type {

@@ -6,7 +6,6 @@ import {encode} from '@jridgewell/sourcemap-codec';
 import {test, vi, type TestContext} from 'vitest';
 import {
   connectToServer,
-  resolveDefinition,
   type NavigationHost,
   type NavigationInput,
 } from '@ts7-lit-analyzer/analyzer-core/server';
@@ -133,7 +132,7 @@ test('the current project alone establishes an inherited alias and its UTF-16 de
 
   const signal = new AbortController().signal;
   const resolve = async (position: number, owner = project, file = consumer) =>
-    (await resolveDefinition(owner, file, position, inputs.host(), signal))?.();
+    (await owner.resolveDefinition(file, position, inputs.host(), signal))?.();
   const property = text.indexOf('.variant') + 1;
   const alias = text.indexOf('appearance');
   const parses = vi.spyOn(api, 'createSourceFile');
@@ -239,11 +238,12 @@ async function documented(t: TestContext) {
   const project = await open(app);
   const offset = consumer.indexOf('done');
   const prepare = (signal = new AbortController().signal) =>
-    resolveDefinition(project, app, offset, inputs.host(), signal);
+    project.resolveDefinition(app, offset, inputs.host(), signal);
   const links = async () =>
     (await prepare())?.()?.targets.map(({fileName}) => fileName);
   return {
     project,
+    open,
     inputs,
     api,
     prepare,
@@ -259,6 +259,42 @@ async function documented(t: TestContext) {
     emitted,
   };
 }
+
+test('detached and rebound navigation retain the original project, cache and lifetime', async (t) => {
+  const {project, open, app, offset, inputs, source, map} = await documented(t);
+  const other = await open(app);
+  const signal = new AbortController().signal;
+  const {resolveDefinition} = project;
+  const first = await resolveDefinition(app, offset, inputs.host(), signal);
+  assert.equal(first?.()?.targets[0]?.fileName, source);
+
+  const rebound = await resolveDefinition.call(
+    other,
+    app,
+    offset,
+    inputs.host(),
+    signal
+  );
+  assert.ok(rebound);
+  assert.deepEqual(inputs.reads, [map, source]);
+
+  const independent = await other.resolveDefinition(
+    app,
+    offset,
+    inputs.host(),
+    signal
+  );
+  assert.ok(independent);
+  assert.deepEqual(inputs.reads, [map, source, map, source]);
+
+  await project.dispose();
+  assert.equal(rebound(), undefined);
+  assert.equal(
+    await resolveDefinition(app, offset, inputs.host(), signal),
+    undefined
+  );
+  assert.equal(independent()?.targets[0]?.fileName, source);
+});
 
 test('direct and block JSDoc links resolve independently and share authorized input and syntax work', async (t) => {
   const {
@@ -335,7 +371,7 @@ test('equal stamps in independent hosts never confer declaration or map evidence
   const signal = new AbortController().signal;
   const query = async (host: NavigationHost) =>
     (
-      await resolveDefinition(project, app, offset, host, signal)
+      await project.resolveDefinition(app, offset, host, signal)
     )?.()?.targets.map(({fileName}) => fileName);
   const other = new Inputs();
   other.set(declaration, emitted);
@@ -376,8 +412,7 @@ test('a late delivery from another cache domain preserves the newer verified ent
   older.set(declaration, emitted);
   older.set(map, valid);
   older.set(source, original);
-  const deliver = await resolveDefinition(
-    project,
+  const deliver = await project.resolveDefinition(
     app,
     offset,
     older.host(),
@@ -408,7 +443,7 @@ test('cancellation during the canonical comparison prevents supplemental reads a
   };
 
   await assert.rejects(
-    resolveDefinition(project, app, offset, host, controller.signal),
+    project.resolveDefinition(app, offset, host, controller.signal),
     {name: 'AbortError'}
   );
   assert.deepEqual(inputs.requests, [declaration]);
@@ -570,8 +605,7 @@ test('two targets cannot reuse a read with a different stamp for the same physic
     return text;
   };
 
-  const finish = await resolveDefinition(
-    project,
+  const finish = await project.resolveDefinition(
     app,
     offset,
     host,

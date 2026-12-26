@@ -14,6 +14,10 @@ import type {
   MarkupCompletion,
   MarkupHover,
 } from '../template/markup-features.js';
+import type {
+  NavigationHost,
+  ResolvedDefinition,
+} from './declaration-navigation.js';
 
 export type StartupMarkup =
   | {kind: 'completion'; items: readonly MarkupCompletion[]; current(): boolean}
@@ -77,6 +81,13 @@ export interface MappedLocation extends DefinitionSpans {
 /** An independent registry lifetime with one committed scope at a time. */
 export interface ServerProject {
   readonly templates: ServerTemplateSession;
+  /** Prepare a point definition for synchronous delivery after the host's final checks. */
+  resolveDefinition(
+    fileName: string,
+    offset: number,
+    host: NavigationHost,
+    signal: AbortSignal
+  ): Promise<(() => ResolvedDefinition | undefined) | undefined>;
   stylesheetParts(
     text: string,
     language: CssTemplateDocument['language'],

@@ -1,8 +1,7 @@
-import {
-  resolveDefinition,
-  type AnalyzerWork,
-  type NavigationRange,
-  type ServerProject,
+import type {
+  AnalyzerWork,
+  NavigationRange,
+  ServerProject,
 } from '@ts7-lit-analyzer/analyzer-core/server';
 import {Range, Uri, type DefinitionLink, type TextDocument} from 'vscode';
 import {NavigationFiles} from './navigation-files.js';
@@ -23,8 +22,7 @@ export async function definitionLinks(
     files.account(work);
   }
 
-  const finish = await resolveDefinition(
-    project,
+  const finish = await project.resolveDefinition(
     document.fileName,
     offset,
     files,

@@ -459,23 +459,22 @@ export async function collect(currentDirectory: string, fileName: string, text: 
   const navigationClient = join(consumerDirectory, 'navigation.mts');
   await writeFile(
     navigationClient,
-    `import {
-  resolveDefinition,
-  type NavigationHost,
-  type ResolvedDefinition,
-  type ServerProject,
+    `import type {
+  NavigationHost,
+  ResolvedDefinition,
+  ServerProject,
 } from '@ts7-lit-analyzer/analyzer-core/server';
 import type {MarkupDefinition} from '@ts7-lit-analyzer/analyzer-core';
 
 export async function navigate(project: ServerProject, file: string, host: NavigationHost, signal: AbortSignal) {
-  const finish = await resolveDefinition(project, file, 1, host, signal);
+  const finish = await project.resolveDefinition(file, 1, host, signal);
   const result: ResolvedDefinition | undefined = finish?.();
   return result?.targets[0]?.identifierRange.start.character;
 }
 
 export function replay(project: ServerProject, old: MarkupDefinition, host: NavigationHost, signal: AbortSignal) {
   // @ts-expect-error A saved definition cannot authorize navigation on another view.
-  return resolveDefinition(project, old, 1, host, signal);
+  return project.resolveDefinition(old, 1, host, signal);
 }`
   );
   checkDeclarations(settingsClient, coreProbe, indexClient, navigationClient);
@@ -583,9 +582,7 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
   assert.deepEqual(Object.keys(server), [
     'ServerSynchronizationError',
     'connectToServer',
-    'resolveDefinition',
   ]);
-  assert.equal(typeof server.resolveDefinition, 'function');
   assert.ok(new server.ServerSynchronizationError() instanceof Error);
   assert.equal(coreManifest.exports['./editor'], undefined);
   assert.equal(coreManifest.dependencies.vscode, undefined);

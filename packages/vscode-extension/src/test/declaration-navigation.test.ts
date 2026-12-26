@@ -1,43 +1,124 @@
-import {afterEach, beforeEach, suite, test, vi} from 'vitest';
+import {beforeEach, suite, test, vi} from 'vitest';
 import assert from 'node:assert/strict';
 import {mkdtemp, realpath, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {encode, type SourceMapSegment} from '@jridgewell/sourcemap-codec';
+import {
+  connectToServer,
+  type ServerConnection,
+} from '@ts7-lit-analyzer/analyzer-core/server';
+import {API} from 'typescript/async';
 import {Position, Range, Uri, type TextDocument} from 'vscode';
 import {definitionLinks} from '../host/declaration-navigation.js';
 import {NavigationFiles} from '../host/navigation-files.js';
-import {candidate, view} from './server-project.js';
+import {view} from './server-project.js';
 
 suite('Navigation delivery', () => {
+  const markup = 'html`<x-a @reset></x-a>`;';
+  const name = 'reset';
+  const comment = '@fires reset - description';
+  const original =
+    '/** ' + comment + ' */\r\nexport class A extends HTMLElement {}';
+  const declaration = [
+    original,
+    "declare global { interface HTMLElementTagNameMap { 'x-a': A } }",
+    '//# sourceMappingURL=a.map',
+  ].join('\n');
+
+  const selection = original.indexOf(name);
+  const mapping = JSON.stringify({
+    version: 3,
+    sources: ['a.ts'],
+    mappings: encode([[[selection, 0, 0, selection]], [[0]]]),
+  });
+
   let dir: string;
-  beforeEach(async () => {
+  let consumer: string;
+  let connection: ServerConnection;
+
+  beforeEach(async ({onTestFinished}) => {
     dir = await realpath(
       await mkdtemp(join(tmpdir(), 'declaration-navigation-'))
     );
-    await writeFile(join(dir, 'package.json'), '{}');
-  });
-  afterEach(async () => rm(dir, {recursive: true, force: true}));
 
-  async function fixture() {
+    onTestFinished(() => rm(dir, {recursive: true, force: true}));
+    await writeFile(join(dir, 'package.json'), '{}');
+    consumer = join(dir, 'consumer.ts');
+    const config = join(dir, 'tsconfig.json');
+    await writeFile(consumer, markup);
+    await writeFile(
+      config,
+      JSON.stringify({
+        compilerOptions: {
+          plugins: [{name: 'ts7-lit-analyzer', htmlTemplateTags: ['html']}],
+          types: [],
+        },
+        files: ['consumer.ts', 'a.d.ts'],
+      })
+    );
+
+    // Substitute the pipe while retaining the real project and its navigation cache.
+    const api = new API<true>({cwd: dir, runExternalCode: false});
+    vi.spyOn(api, 'getCurrentLanguageServerSnapshot').mockImplementation(() =>
+      api.createSnapshot({
+        openProjects: [config],
+        openFiles: [consumer],
+        ensurePrograms: true,
+      })
+    );
+
+    const pipe = vi.spyOn(API, 'fromLSPConnection').mockResolvedValueOnce(api);
+    connection = await connectToServer('test-pipe');
+    pipe.mockRestore();
+    onTestFinished(() => connection.dispose());
+  });
+
+  async function openProject() {
     const file = join(dir, 'a.d.ts');
     const source = join(dir, 'a.ts');
     const map = join(dir, 'a.map');
-    const name = 'reset';
-    const comment = '@fires reset - description';
-    const original = '/** ' + comment + ' */\r\nexport class A {}';
-    const declaration = original + '\n//# sourceMappingURL=a.map';
-    const selection = original.indexOf(name);
-    const mapping = JSON.stringify({
-      version: 3,
-      sources: ['a.ts'],
-      mappings: encode([[[selection, 0, 0, selection]], [[0]]]),
-    });
     await writeFile(source, original);
     await writeFile(map, mapping);
     await writeFile(file, declaration);
+
+    const association = await connection.defaultProject(consumer);
+    assert.ok(association);
+    const project = await connection.openProject(association, [consumer]);
+    return {project, file, source, map};
+  }
+
+  test('the adapter delivers a verified event from the current template project', async () => {
+    const {project, source, file, map} = await openProject();
+    const offset = markup.indexOf(name);
+    const document = {
+      fileName: consumer,
+      positionAt: (at: number) => new Position(0, at),
+    };
+
+    const signal = new AbortController().signal;
+    const request = async () =>
+      (await definitionLinks(project, document, offset, signal))?.();
+
+    const links = await request();
+    assert.equal(links?.length, 1);
+    const [link] = links;
+    assert.ok(link);
+    assert.equal(link.targetUri.fsPath, source);
+    assert.deepEqual(
+      link.originSelectionRange,
+      new Range(0, offset, 0, offset + name.length)
+    );
+
+    assert.deepEqual(link.targetSelectionRange, new Range(0, 11, 0, 16));
+    await rm(map);
+    assert.equal((await request())?.[0]?.targetUri.fsPath, file);
+  });
+
+  async function fixture() {
+    const {project, file, source, map} = await openProject();
     const texts = new Map([[file, declaration]]);
-    const project = candidate(texts);
+    project.sourceText = async (path) => texts.get(path);
     const range = {start: 4, end: 4 + comment.length};
     const identifierRange = {start: selection, end: selection + name.length};
     const target = {
@@ -63,7 +144,7 @@ suite('Navigation delivery', () => {
     };
 
     const document = {
-      fileName: join(dir, 'consumer.ts'),
+      fileName: consumer,
       positionAt: (offset: number) => new Position(7, offset),
     };
 
