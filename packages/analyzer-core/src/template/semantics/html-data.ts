@@ -99,7 +99,6 @@ export class HtmlVocabulary {
 export interface HtmlAttributeEvidence extends AttributeTarget {
   readonly name: string;
   readonly description?: string;
-  readonly boolean?: boolean;
   readonly propertyName?: string;
   readonly choices?: ReadonlySet<string>;
 }
@@ -112,6 +111,7 @@ export interface HtmlTagEvidence {
 export interface BuiltInHtmlVocabulary {
   tags(): readonly HtmlTagEvidence[];
   tag(tag: string): HtmlTagEvidence | undefined;
+  isGlobal(name: string): boolean;
   attribute(tag: string, name: string): HtmlAttributeEvidence | undefined;
   attributes(tag: string): readonly HtmlAttributeEvidence[];
   hasEvent(tag: string, name: string): boolean;
@@ -121,11 +121,50 @@ export interface BuiltInHtmlVocabulary {
   ): {name: string; description?: string} | undefined;
 }
 
-const nativeBooleans = new Set(
-  'allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert ismap itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected'.split(
+const aria = new Set(
+  'activedescendant atomic autocomplete braillelabel brailleroledescription busy checked colcount colindex colindextext colspan controls current describedby description details disabled dropeffect errormessage expanded flowto grabbed haspopup hidden invalid keyshortcuts label labelledby level live modal multiline multiselectable orientation owns placeholder posinset pressed readonly relevant required roledescription rowcount rowindex rowindextext rowspan selected setsize sort valuemax valuemin valuenow valuetext'.split(
     ' '
   )
 );
+
+export function isAriaAttribute(name: string) {
+  return name.startsWith('aria-') && aria.has(name.slice(5));
+}
+
+// Presence evidence missing from the pinned HTML data.
+const additionalBooleans = new Set([
+  'autofocus',
+  'inert',
+  'dialog.open',
+  'hr.noshade',
+  'link.disabled',
+  'object.declare',
+  'ol.compact',
+  'script.nomodule',
+  'ul.compact',
+  'video.playsinline',
+]);
+
+// Keep previously supported reflections, including historical HTML names.
+const additionalAttributes = {
+  a: ['name'],
+  col: ['width'],
+  colgroup: ['width'],
+  details: ['name'],
+  embed: ['name'],
+  form: ['rel'],
+  img: ['name'],
+  input: ['capture'],
+  link: ['disabled', 'target'],
+  script: ['for'],
+  source: ['height', 'width'],
+  table: ['width'],
+  td: ['height', 'width'],
+  th: ['height', 'width'],
+  ul: ['type'],
+  video: ['playsinline'],
+};
+
 const nativeNumeric = new Set(
   'cols colspan height maxlength minlength rows rowspan size span start tabindex width'.split(
     ' '
@@ -133,6 +172,8 @@ const nativeNumeric = new Set(
 );
 const nativeReflections = new Map(
   Object.entries({
+    class: 'className',
+    datetime: 'dateTime',
     readonly: 'readOnly',
     maxlength: 'maxLength',
     minlength: 'minLength',
@@ -142,7 +183,9 @@ const nativeReflections = new Map(
     colspan: 'colSpan',
     formnovalidate: 'formNoValidate',
     novalidate: 'noValidate',
-    acceptcharset: 'acceptCharset',
+    'accept-charset': 'acceptCharset',
+    nomodule: 'noModule',
+    noshade: 'noShade',
     playsinline: 'playsInline',
     allowfullscreen: 'allowFullscreen',
   })
@@ -167,13 +210,14 @@ const nativeKeywords = new Map<string, ReadonlySet<string>>([
 
 let builtIn: Promise<BuiltInHtmlVocabulary> | undefined;
 
-export function nativeAttributeEvidence(
+function nativeAttributeEvidence(
   tag: string,
-  name: string
+  name: string,
+  presence = false
 ): HtmlAttributeEvidence {
-  const key = tag.toLowerCase();
   const id = name.toLowerCase();
-  const keywords = nativeKeywords.get(id) ?? nativeKeywords.get(`${key}.${id}`);
+  const scopedName = tag ? `${tag.toLowerCase()}.${id}` : id;
+  const keywords = nativeKeywords.get(id) ?? nativeKeywords.get(scopedName);
   const propertyName = nativeReflections.get(id);
   return {
     kind: 'known',
@@ -182,13 +226,25 @@ export function nativeAttributeEvidence(
     acceptsBooleanText:
       id.startsWith('aria-') ||
       ['contenteditable', 'spellcheck', 'draggable'].includes(id),
-    conversion: nativeBooleans.has(id)
-      ? 'Boolean'
-      : nativeNumeric.has(id)
-        ? 'Number'
-        : 'String',
+    conversion:
+      presence || additionalBooleans.has(scopedName)
+        ? 'Boolean'
+        : nativeNumeric.has(id)
+          ? 'Number'
+          : 'String',
     ...(keywords && {keywords, asciiCaseInsensitive: true}),
   };
+}
+
+export function withCustomAttribute(
+  native: HtmlAttributeEvidence,
+  custom: HtmlAttributeEvidence | undefined
+) {
+  if (custom && !native.keywords && native.conversion === 'String') {
+    return {...native, ...custom};
+  }
+
+  return native;
 }
 
 export function builtInHtmlVocabulary() {
@@ -207,15 +263,27 @@ async function loadBuiltInHtmlVocabulary(): Promise<BuiltInHtmlVocabulary> {
     [name, description, boolean, values]: [string, string, boolean, string[]]
   ): HtmlAttributeEvidence {
     return {
-      ...nativeAttributeEvidence(tag, name),
+      ...nativeAttributeEvidence(tag, name, boolean),
       description,
-      boolean,
       ...(values.length && {choices: new Set(values)}),
     };
   }
 
   for (const attribute of globals) {
     global.set(attribute[0], evidence('', attribute));
+  }
+
+  for (const name of [
+    'autofocus',
+    'enterkeyhint',
+    'inert',
+    'nonce',
+    'popover',
+    ...Array.from(aria, (suffix) => 'aria-' + suffix),
+  ]) {
+    if (!global.has(name)) {
+      global.set(name, nativeAttributeEvidence('', name));
+    }
   }
 
   for (const [name, description, attributes] of tags) {
@@ -226,6 +294,18 @@ async function loadBuiltInHtmlVocabulary(): Promise<BuiltInHtmlVocabulary> {
         attributes.map((attribute) => [attribute[0], evidence(name, attribute)])
       )
     );
+  }
+
+  // HTMLScriptElement.text sets inline content. Only body has a text attribute.
+  local.get('script')?.delete('text');
+
+  for (const [tag, names] of Object.entries(additionalAttributes)) {
+    const scoped = local.get(tag);
+    for (const name of names) {
+      if (scoped && !scoped.has(name)) {
+        scoped.set(name, nativeAttributeEvidence(tag, name));
+      }
+    }
   }
 
   function attribute(tag: string, name: string) {
@@ -239,6 +319,7 @@ async function loadBuiltInHtmlVocabulary(): Promise<BuiltInHtmlVocabulary> {
   return Object.freeze({
     tags: () => Object.freeze([...tagEvidence.values()]),
     tag: (tag: string) => tagEvidence.get(tag.toLowerCase()),
+    isGlobal: (name: string) => global.has(name.toLowerCase()),
     attribute,
     attributes(tag: string) {
       const key = tag.toLowerCase();

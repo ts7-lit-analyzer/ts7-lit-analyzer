@@ -70,6 +70,31 @@ test('the Playground strict profile reports its exact findings and coverage gaps
   );
 });
 
+test('only the misspelled native attribute leaves incomplete coverage', () => {
+  const file = 'native-attributes.ts';
+  const location = 'examples/native-attributes.ts:10:11–10:18';
+  const coverage = [
+    'Incomplete coverage — 1 issue',
+    '',
+    `${location}  issue  Cannot establish attribute semantics for 'datetim'.  (unknown-template-member)`,
+    '',
+  ];
+  const silent = [...coverage, 'Checked 1 file. 0 errors.'].join('\n');
+  const warning = [
+    `${location}  warning  Unknown attribute 'datetim' on <time>.  (no-unknown-attribute)`,
+    '',
+    ...coverage,
+    'Checked 1 file. 0 errors. 1 warning.',
+  ].join('\n');
+
+  assert.equal(exampleOutput(file, 0, ['--no-strict']), silent);
+  assert.equal(exampleOutput(file, 0), warning);
+  assert.equal(
+    exampleOutput(file, 0, ['--rules.no-unknown-attribute', 'off']),
+    silent
+  );
+});
+
 test('the Array converter accepts both tuple forms and rejects a number', () => {
   const panel = 'tuple-properties.ts';
   const finding = (severity: string) =>

@@ -121,6 +121,174 @@ for (const mode of modes) {
 }
 
 for (const mode of modes) {
+  test(`${mode} recognizes scoped native text attributes independently of rule levels`, async (t) => {
+    const source =
+      imports +
+      [
+        'declare const text: string;',
+        markup('<time datetime=${text}></time>'),
+        markup('<img srcset=${text}>'),
+        markup('<img src=${"x.jpg"}>'),
+        markup('😀<time datetim=${text}></time>'),
+      ].join('\r\n');
+    const {registry} = await project(t, source, mode);
+    const start = source.indexOf('datetim=');
+    const typo = {start, end: start + 'datetim'.length};
+
+    for (const [options, severity] of [
+      [{}, undefined],
+      [{strict: true}, 'warning'],
+      [{rules: {'no-unknown-attribute': 'warn'}}, 'warning'],
+      [{rules: {'no-unknown-attribute': 'error'}}, 'error'],
+      [{strict: true, rules: {'no-unknown-attribute': 'off'}}, undefined],
+    ] as const) {
+      const session = createTemplateAnalysisSession(registry, options);
+      const result = await session.analyzeFile(fileName);
+      assert.deepEqual(
+        result.issues.map(({code, range}) => [code, range]),
+        [['unknown-template-member', typo]]
+      );
+      assert.deepEqual(
+        result.diagnostics.map(({source, severity, range}) => [
+          source,
+          severity,
+          range,
+        ]),
+        severity ? [['no-unknown-attribute', severity, typo]] : []
+      );
+
+      for (const name of ['datetime', 'srcset', 'src']) {
+        const start = source.indexOf(name + '=');
+        const range = {start, end: start + name.length};
+        const hover = await session.hover(fileName, start + 1);
+        assert.equal(hover?.signature, `(attribute) ${name}: string`);
+        assert.deepEqual(hover.range, range);
+        assert.ok(hover.documentation);
+
+        const items = await session.complete(fileName, start + 1);
+        const item = items.find(({label}) => label === name);
+        assert.equal(item?.documentation, hover.documentation);
+        assert.deepEqual(item?.range, range);
+      }
+
+      assert.equal(await session.hover(fileName, start + 1), undefined);
+      const items = await session.complete(fileName, start + 1);
+      assert.ok(!items.some(({label}) => label === 'datetim'));
+    }
+  });
+
+  test(`${mode} folds HTML names without changing property writes or toggle semantics`, async (t) => {
+    const source =
+      imports +
+      [
+        markup('<time DATETIME=${123}></time><time dateTime=${"now"}></time>'),
+        markup(
+          '<time .dateTime=${123}></time><time .datetime=${"now"}></time>'
+        ),
+        markup('<time ?datetime=${123}></time>'),
+        markup('<img loading=${"future"}>'),
+        markup('<details name="group"></details><form rel="help"></form>'),
+        markup('<link ?disabled=${true}><source width=${320}>'),
+      ].join('\n');
+    const {analyze, registry} = await project(t, source, mode);
+    const result = await analyze({strict: true});
+    assert.deepEqual(result.ids, [
+      'no-incompatible-type-binding',
+      'no-unknown-property',
+      'no-invalid-boolean-binding',
+    ]);
+    assert.deepEqual(result.names, ['dateTime', 'datetime', 'datetime']);
+    assert.deepEqual(result.codes, ['unknown-template-member']);
+    const disabled = await analyze({
+      strict: true,
+      rules: {'no-invalid-boolean-binding': 'off'},
+    });
+    assert.deepEqual(disabled.diagnostics, result.diagnostics.slice(0, 2));
+    assert.deepEqual(disabled.issues, result.issues);
+
+    const session = createTemplateAnalysisSession(registry);
+    for (const name of ['DATETIME', 'dateTime']) {
+      const offset = source.indexOf(name) + 1;
+      const hover = await session.hover(fileName, offset);
+      assert.equal(hover?.signature, `(attribute) ${name}: string`);
+      assert.ok(hover.documentation);
+    }
+
+    const offset = source.indexOf('.dateTime') + 2;
+    const property = await session.hover(fileName, offset);
+    assert.equal(property?.signature, '(property) .dateTime: string');
+    const properties = await session.complete(fileName, offset);
+    assert.ok(properties.some(({label}) => label === 'dateTime'));
+    assert.ok(!properties.some(({label}) => label === 'datetime'));
+    const toggles = await session.complete(
+      fileName,
+      source.indexOf('?datetime') + 2
+    );
+    assert.ok(!toggles.some(({label}) => label === 'datetime'));
+  });
+
+  test(`${mode} keeps local names out of unrelated receivers and SVG`, async (t) => {
+    const source =
+      imports +
+      [
+        'class Card extends LitElement {',
+        '  static properties = {amount: {attribute: "title", type: Number}};',
+        '  amount = 0;',
+        '}',
+        'customElements.define("x-card", Card);',
+        markup('<x-card title="wrong" ?inert=${true} srcset="x"></x-card>'),
+        markup('<div datetime="now" .datetime=${"now"}></div>'),
+        markup(
+          '<svg><script src="x"></script><foreignObject><time datetime="now"></time></foreignObject></svg>'
+        ),
+      ].join('\n');
+    const {registry, analyze} = await project(t, source, mode);
+    const options = {
+      strict: true,
+      htmlData: [
+        {tag: 'div', attributes: [{name: 'datetime'}]},
+        {attributes: [{name: 'title'}, {name: 'src'}]},
+      ],
+    };
+    const result = await analyze(options);
+    assert.deepEqual(result.ids, [
+      'no-incompatible-type-binding',
+      'no-unknown-attribute',
+      'no-unknown-property',
+      'no-unknown-attribute',
+    ]);
+    assert.deepEqual(result.names, ['title', 'srcset', 'datetime', 'src']);
+    assert.deepEqual(result.codes, ['unknown-template-member']);
+
+    const session = createTemplateAnalysisSession(registry, options);
+    const title = await session.hover(fileName, source.indexOf('title=') + 1);
+    assert.equal(title?.signature, '(attribute) title: number');
+    for (const marker of ['srcset=', 'src=']) {
+      const offset = source.indexOf(marker) + 1;
+      assert.equal(await session.hover(fileName, offset), undefined);
+      const items = await session.complete(fileName, offset);
+      assert.ok(!items.some(({label}) => label + '=' === marker));
+    }
+  });
+
+  test(`${mode} retains local HTML coverage gaps without the platform map`, async (t) => {
+    const source =
+      imports + markup('<time datetime=${"now"}></time><img srcset=${"x"}>');
+    const {analyze} = await project(t, source, mode, {}, {lib: ['ESNext']});
+    const plain = await analyze({strict: true});
+    assert.deepEqual(plain.diagnostics, []);
+    assert.deepEqual(plain.codes, [
+      'unknown-template-member',
+      'unknown-template-member',
+    ]);
+    const custom = await analyze({
+      strict: true,
+      htmlData: [{tag: 'time', attributes: [{name: 'datetime'}]}],
+    });
+    assert.deepEqual(custom.diagnostics, []);
+    assert.deepEqual(custom.issues, plain.issues.slice(1));
+  });
+
   test(`${mode} shares native and session HTML vocabulary with markup features`, async (t) => {
     const source =
       imports +
@@ -159,11 +327,7 @@ for (const mode of modes) {
         id,
         source.slice(range.start, range.end),
       ]),
-      [
-        ['no-unknown-attribute', 'datetime'],
-        ['no-unknown-attribute', 'srcset'],
-        ['no-unknown-attribute', 'datetim'],
-      ]
+      [['no-unknown-attribute', 'datetim']]
     );
     assert.deepEqual(
       plainResult.diagnostics.map(({source: id, range}) => [
@@ -171,8 +335,6 @@ for (const mode of modes) {
         source.slice(range.start, range.end),
       ]),
       [
-        ['no-unknown-attribute', 'datetime'],
-        ['no-unknown-attribute', 'srcset'],
         ['no-unknown-attribute', 'datetim'],
         ['no-unknown-attribute', 'tenant'],
         ['no-unknown-attribute', 'tone'],
@@ -181,7 +343,7 @@ for (const mode of modes) {
     );
     assert.deepEqual(
       customResult.issues.map(({code}) => code),
-      Array(3).fill('unknown-template-member')
+      ['unknown-template-member']
     );
 
     const attributeOffset = source.indexOf('tenant') + 1;
@@ -500,11 +662,76 @@ for (const mode of modes) {
 }
 
 for (const mode of modes) {
-  test(`${mode} retains native conversion and reflection without generated descriptions`, async (t) => {
+  test(`${mode} keeps inline script text in the property namespace`, async (t) => {
     const source =
       imports +
       markup(
-        '<div ?inert=${true} ?autofocus=${true}></div><video ?playsinline=${true}></video>'
+        '<script text=${"inline"}></script><script .text=${"inline"}></script>'
+      );
+    const {registry} = await project(t, source, mode);
+    const session = createTemplateAnalysisSession(registry, {strict: true});
+    const start = source.indexOf('text=');
+    const range = {start, end: start + 'text'.length};
+    const result = await session.analyzeFile(fileName);
+    assert.deepEqual(
+      result.diagnostics.map(({source, range}) => [source, range]),
+      [['no-unknown-attribute', range]]
+    );
+    assert.deepEqual(
+      result.issues.map(({code, range}) => [code, range]),
+      [['unknown-template-member', range]]
+    );
+
+    assert.equal(await session.hover(fileName, start + 1), undefined);
+    const names = await session.complete(fileName, start + 1);
+    assert.ok(!names.some(({label}) => label === 'text'));
+    const offset = source.indexOf('.text=') + 2;
+    const property = await session.hover(fileName, offset);
+    assert.equal(property?.signature, '(property) .text: string');
+    const properties = await session.complete(fileName, offset);
+    assert.ok(properties.some(({label}) => label === 'text'));
+  });
+
+  test(`${mode} keeps presence overrides for native text local to one session`, async (t) => {
+    const source =
+      imports +
+      markup('<time ?datetime=${true}></time><time ?datetime=${1}></time>');
+    const {registry} = await project(t, source, mode);
+    const plain = createTemplateAnalysisSession(registry, {strict: true});
+    const custom = createTemplateAnalysisSession(registry, {
+      strict: true,
+      htmlData: [{tag: 'time', attributes: [{name: 'datetime', values: 'v'}]}],
+    });
+
+    for (const session of [plain, custom, plain]) {
+      const presence = session === custom;
+      const result = await session.analyzeFile(fileName);
+      assert.deepEqual(result.issues, []);
+      assert.deepEqual(
+        result.diagnostics.map(({source}) => source),
+        presence
+          ? ['no-incompatible-type-binding']
+          : ['no-invalid-boolean-binding', 'no-invalid-boolean-binding']
+      );
+      const offset = source.indexOf('?datetime') + 2;
+      const hover = await session.hover(fileName, offset);
+      assert.equal(hover?.typeText, presence ? 'boolean' : 'string');
+      assert.ok(hover.documentation);
+      const toggles = await session.complete(fileName, offset);
+      assert.equal(
+        toggles.some(({label}) => label === 'datetime'),
+        presence
+      );
+    }
+  });
+
+  test(`${mode} shares generated and supplemental presence evidence with markup features`, async (t) => {
+    const source =
+      imports +
+      markup(
+        '<div ?inert=${true} ?autofocus=${true}></div><video ?playsinline=${true}></video>' +
+          '<iframe ?seamless=${true}></iframe><dialog ?open=${true}></dialog><script ?nomodule=${true}></script>' +
+          '<ol ?compact=${true}></ol><ul ?compact=${true}></ul><object ?declare=${true}></object><hr ?noshade=${true}>'
       );
     const {registry, analyze} = await project(t, source, mode);
 
@@ -515,10 +742,16 @@ for (const mode of modes) {
     }
 
     const session = createTemplateAnalysisSession(registry, {strict: true});
-    for (const name of ['inert', 'autofocus', 'playsinline']) {
-      const offset = source.indexOf('?' + name) + 2;
+    for (const match of source.matchAll(/\?(\w+)=/g)) {
+      const name = match[1];
+      const offset = match.index + 2;
       const hover = await session.hover(fileName, offset);
       assert.equal(hover?.typeText, 'boolean', name);
+      const toggles = await session.complete(fileName, offset);
+      assert.ok(
+        toggles.some((item) => item.label === name && item.kind === 'toggle'),
+        name
+      );
     }
   });
 

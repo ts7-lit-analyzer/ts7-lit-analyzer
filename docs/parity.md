@@ -178,7 +178,7 @@ Structural checks take priority over value checks. Specialized attribute checks 
 | `no-property-visibility-mismatch`            | off     | warn   | Declaration | verified                       | Verified — Reactive public fields and internal state                                                                            |
 | `no-unclosed-tag`                            | warn    | error  | Markup      | verified                       | Verified — Required HTML end tags, including non-void `/>`                                                                      |
 | `no-unintended-mixed-binding`                | warn    | warn   | Markup      | verified                       | Verified — Accidental quote or brace, excluding the closing slash                                                               |
-| `no-unknown-attribute`                       | off     | warn   | Binding     | verified                       | Verified — Aliases, HTML and SVG names, directive coexistence                                                                   |
+| `no-unknown-attribute`                       | off     | warn   | Binding     | verified                       | Verified — Aliases, [scoped HTML names](#native-html-attributes), SVG and directive coexistence                                 |
 | `no-unknown-event`                           | off     | off    | Binding     | verified                       | Verified — Warns only on proven absence; incomplete evidence stays in coverage and CEM editor documentation is rule-independent |
 | `no-unknown-property`                        | off     | warn   | Binding     | verified                       | Verified — Known instances and writable evidence                                                                                |
 | `no-unknown-slot`                            | off     | warn   | Binding     | verified                       | Verified — Literal slots on direct children                                                                                     |
@@ -186,6 +186,12 @@ Structural checks take priority over value checks. Specialized attribute checks 
 
 [tuples]: ./research/2026-12-25-tuple-array-converters.md
 [listeners]: ./research/2026-12-25-global-function-listeners.md
+
+### Native HTML attributes
+
+On the four bindings in [#112](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/112), `lit-analyzer` 2.0.3 in strict mode warned only on the typo `datetim`. The [TS7 CLI example](../packages/analyzer-cli/e2e/playground.test.ts) checks the same names. Both profiles accept `time[datetime]`, `img[srcset]` and `img[src]`. Only `datetim` leaves incomplete coverage. Strict mode adds a warning on the original name.
+
+The [eager and lazy checks](../tests/shared-binding-facts.test.ts) also cover completion, hover and overrides. The [pinned vocabulary](known-deviations.md#bd-7-rules-and-language-features-resolve-some-facts-separately) can include historical names and miss newer ones. DOM properties alone cannot supply absent attributes.
 
 ### Generic element registration
 

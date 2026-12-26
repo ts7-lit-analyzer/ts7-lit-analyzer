@@ -8,10 +8,15 @@ test('built-in HTML data preserves scope, casing, reflection and conversion', as
   expect(datetime).toMatchObject({
     name: 'datetime',
     kind: 'known',
+    propertyName: 'dateTime',
     conversion: 'String',
   });
   expect(datetime?.description).toContain('time and/or date');
   expect(html.attribute('div', 'datetime')).toBeUndefined();
+  expect(html.attribute('form', 'accept-charset')?.propertyName).toBe(
+    'acceptCharset'
+  );
+  expect(html.attribute('form', 'acceptcharset')).toBeUndefined();
   expect(html.attribute('img', 'srcset')).toMatchObject({
     name: 'srcset',
     conversion: 'String',
@@ -19,7 +24,6 @@ test('built-in HTML data preserves scope, casing, reflection and conversion', as
   expect(html.attribute('input', 'readonly')).toMatchObject({
     propertyName: 'readOnly',
     conversion: 'Boolean',
-    boolean: true,
   });
   expect(html.attribute('textarea', 'maxlength')).toMatchObject({
     propertyName: 'maxLength',
@@ -34,10 +38,52 @@ test('built-in HTML data preserves scope, casing, reflection and conversion', as
   expect(html.tag('svg')).toBeUndefined();
 });
 
+test('supplements keep global and tag-local attributes distinct', async () => {
+  const html = await builtInHtmlVocabulary();
+  for (const name of ['autofocus', 'inert', 'popover', 'aria-description']) {
+    expect(html.isGlobal(name)).toBe(true);
+    expect(html.attributes('x-card')).toContain(html.attribute('x-card', name));
+  }
+
+  for (const [tag, name] of [
+    ['input', 'capture'],
+    ['link', 'disabled'],
+    ['form', 'rel'],
+    ['details', 'name'],
+    ['source', 'width'],
+    ['img', 'name'],
+    ['video', 'playsinline'],
+    ['iframe', 'seamless'],
+    ['body', 'onafterprint'],
+  ]) {
+    expect(html.isGlobal(name)).toBe(false);
+    expect(html.attributes(tag)).toContain(html.attribute(tag, name));
+    expect(html.attribute('div', name)).toBeUndefined();
+  }
+
+  expect(html.attribute('img', 'loading')?.choices).toContain('lazy');
+  expect(html.attribute('img', 'loading')?.keywords).toBeUndefined();
+  expect(html.attribute('link', 'disabled')?.conversion).toBe('Boolean');
+  expect(html.attribute('style', 'disabled')).toBeUndefined();
+  expect(html.attribute('body', 'text')?.conversion).toBe('String');
+  expect(html.attribute('script', 'text')).toBeUndefined();
+  expect(html.attribute('hr', 'noshade')).toMatchObject({
+    propertyName: 'noShade',
+    conversion: 'Boolean',
+  });
+  expect(html.attribute('dd', 'nowrap')?.conversion).toBe('String');
+  expect(html.attribute('source', 'width')?.conversion).toBe('Number');
+  expect(html.attribute('video', 'playsinline')?.propertyName).toBe(
+    'playsInline'
+  );
+});
+
 test('built-in and session vocabularies expose independent event evidence', async () => {
   const html = await builtInHtmlVocabulary();
   expect(html.hasEvent('button', 'click')).toBe(true);
   expect(html.hasEvent('button', 'Click')).toBe(false);
+  expect(html.hasEvent('body', 'afterprint')).toBe(true);
+  expect(html.hasEvent('button', 'afterprint')).toBe(false);
   expect(html.event('button', 'click')?.description).toContain('button');
 
   const custom = new HtmlVocabulary([

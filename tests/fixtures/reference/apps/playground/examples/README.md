@@ -20,6 +20,8 @@ node ../../../../../packages/analyzer-cli/dist/bin.js --project examples/tsconfi
 
 To reproduce [#99](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/99), run the same command with `examples/property-options.ts`. Compare the referenced and inline forms. Both should recognize `aka`, reject a number assigned to `.label` and warn about `typo`. The referenced form currently reports incomplete coverage for both attributes. The tests marked `FIXME #99` specify the expected behavior.
 
+Run the command above with [examples/native-attributes.ts](native-attributes.ts) for [#112](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/112). Only `datetim` should have a warning and an incomplete check. Replace `--strict` with `--no-strict` to see the same incomplete check by itself. In VS Code, request completion and hover on `datetime` and `srcset` to inspect the built-in documentation.
+
 Each confirmed regression belongs in a focused unit or integration test at the responsible layer. This example and a representative E2E scenario complement that primary test; they do not replace it. The list above links unresolved policy to its issue rather than asserting the desired outcome has already shipped.
 
 ## Property writes and coverage

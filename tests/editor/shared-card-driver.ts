@@ -5,8 +5,10 @@ import {dirname, join} from 'node:path';
 import * as vscode from 'vscode';
 import {
   change,
+  completionLabel,
   findings,
   open,
+  replacementRange,
   until,
 } from '../../packages/vscode-extension/e2e/providers.js';
 import {problemLine} from './problem-line.js';
@@ -81,6 +83,84 @@ async function verifyDirectiveCoverage(host: TestHost) {
       'unsupported-lit-binding-value': 1,
       'binding-type-unavailable': 2,
     });
+  } finally {
+    logger.verbose = verbose;
+  }
+}
+
+async function verifyNativeAttributes(host: TestHost) {
+  const file = 'native-attributes.ts';
+  const expected = fresh('playground/examples', file);
+  assert.equal(expected.length, 1);
+  const coverage: unknown[] = [];
+  const logger = host.testing.logger;
+  const verbose = logger.verbose;
+  logger.verbose = function (event, fields) {
+    if (
+      event === 'analysis.incomplete.details' &&
+      Array.isArray(fields?.issues)
+    ) {
+      for (const issue of fields.issues) {
+        if (issue.file?.endsWith('/' + file)) {
+          coverage.push({code: fields.code, range: issue.range});
+        }
+      }
+    }
+
+    return verbose.call(this, event, fields);
+  };
+
+  try {
+    const doc = await open('apps/playground/examples/' + file);
+    await until(
+      'native attribute warning and coverage',
+      () => findings(doc).length === 1 && coverage.length > 0
+    );
+    await host.orchestration.idle();
+    assert.deepEqual(
+      findings(doc).map((item) => problemLine(doc, item, '')),
+      expected
+    );
+    const start = doc.getText().indexOf('datetim=');
+    assert.deepEqual(coverage, [
+      {
+        code: 'unknown-template-member',
+        range: {start, end: start + 'datetim'.length},
+      },
+    ]);
+
+    for (const name of ['datetime', 'srcset']) {
+      const position = doc.positionAt(doc.getText().indexOf(name + '=') + 2);
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+        'vscode.executeCompletionItemProvider',
+        doc.uri,
+        position
+      );
+      const matches = list.items.filter(
+        (item) =>
+          item.kind === vscode.CompletionItemKind.Field &&
+          completionLabel(item) === name
+      );
+      assert.equal(matches.length, 1, name);
+      assert.ok(matches[0].documentation);
+      const range = replacementRange(matches[0]);
+      assert.equal(doc.getText(range), name);
+
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+        'vscode.executeHoverProvider',
+        doc.uri,
+        position
+      );
+      const attributes = hovers.filter((hover) =>
+        hover.contents.some(
+          (content) =>
+            typeof content !== 'string' &&
+            content.value.includes(`(attribute) ${name}: string`)
+        )
+      );
+      assert.equal(attributes.length, 1, name);
+      assert.ok(attributes[0].range?.isEqual(range));
+    }
   } finally {
     logger.verbose = verbose;
   }
@@ -381,6 +461,7 @@ export async function run() {
   assert.ok(extension);
   const host = await extension.activate();
   await verifyDirectiveCoverage(host);
+  await verifyNativeAttributes(host);
   await verifyExamples(host);
   const docs: vscode.TextDocument[] = [];
   for (const app of apps) docs.push(await open('apps/' + app + '/src/main.ts'));
