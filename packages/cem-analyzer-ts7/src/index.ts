@@ -41,3 +41,20 @@ export type {
   StandaloneDiscoveryOptions,
   VirtualSymlink,
 } from './session/index.js';
+
+export {
+  capabilityStatus,
+  createRegistryView,
+  findEvent,
+  findMember,
+  findProperty,
+  findSlot,
+  memberDeclaration,
+  optionalMetadataCoverage,
+  resolveAttribute,
+  superclassReference,
+  type AttributeResolution,
+  type CapabilityStatus,
+  type MetadataCoverage,
+  type RegistryView,
+} from './registry/view.js';

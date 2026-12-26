@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
 import {
+  registrationLayout,
+  successorView,
   withAnalyzerWork,
   type AnalyzerWork,
   type ManifestClassDocumentation,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
-import {componentEntry, successorView} from '../dist/registry.js';
+import {componentEntry} from '../dist/registry.js';
 import {declarationsIn, evidence} from '../dist/template/semantics/evidence.js';
 
 import {
@@ -106,7 +108,7 @@ test('view exposes snapshot identity and overlay provenance', () => {
       issues: [{code: 'unresolved-module', message: 'missing'}],
     })
   );
-  assert.equal(view.project.id, project.id);
+  assert.equal(view.project, project);
   assert.equal(view.snapshotId, 'snapshot-9');
   assert.equal(view.generation, 4);
   assert.equal(view.containsOverlays, true);
@@ -369,6 +371,11 @@ test('registration positions follow moved declarations without retaining old rec
     });
   };
   const {current, counts} = measure([moved, unrelated]);
+  const layout = registrationLayout(view);
+  assert.equal(current.project, project);
+  assert.equal(registrationLayout(current), layout);
+  assert.deepEqual(Reflect.ownKeys(layout), []);
+  assert.ok(Object.isFrozen(layout));
   assert.equal(counts.lookupRecords, 0);
   assert.equal(counts.templateLookupRecords, 0);
   assert.equal(current.byDeclarationId(first.declarationEvidence.id), moved);
@@ -413,6 +420,67 @@ test('registration positions follow moved declarations without retaining old rec
     elsewhere,
   ]);
   assert.equal(evidence(current).conflicts.size, 0);
+});
+
+test('registration and template positions are rebuilt for each changed lookup key', () => {
+  const site = {
+    fileName: 'register.ts',
+    range: {start: 10, end: 15},
+    scope: 'global' as const,
+    strategy: 'vanilla',
+  };
+
+  const record = makeRecord({
+    tagName: 'x-primary',
+    registrations: [
+      {...site, tagName: 'x-a'},
+      {...site, tagName: 'x-b'},
+    ],
+  });
+
+  const other = makeRecord({name: 'Other', tagName: 'x-other'});
+  const view = createRegistryView(makeResult([record, other]));
+  const layout = registrationLayout(view);
+  const oldEvidence = evidence(view);
+  const [a, b] = record.registrations;
+  const declaration = record.declarationEvidence;
+  const changed = (overrides: Partial<WebComponentRecord>) =>
+    makeResult([{...record, ...overrides}, other]);
+
+  for (const result of [
+    makeResult([record, other], {project: {...project, id: 'foreign'}}),
+    makeResult([other, record]),
+    makeResult([record]),
+    changed({declarationEvidence: {...declaration, id: 'different'}}),
+    changed({declarationEvidence: {...declaration, fileName: 'moved.ts'}}),
+    changed({declaration: {...record.declaration, tagName: 'x-renamed'}}),
+    changed({registrations: [b, a]}),
+    changed({registrations: [a]}),
+    changed({registrations: [a, {...b, tagName: 'x-c'}]}),
+    changed({registrations: [a, {...b, scope: 'custom'}]}),
+  ]) {
+    const work: AnalyzerWork = {counts: {}, decisions: [], paths: []};
+    const current = withAnalyzerWork(work, () => {
+      const next = successorView({...result, generation: 2}, view);
+      assert.notEqual(evidence(next), oldEvidence);
+      return next;
+    });
+
+    assert.notEqual(registrationLayout(current), layout);
+    assert.equal(work.counts.lookupRecords, result.components.length);
+    assert.equal(work.counts.templateLookupRecords, result.components.length);
+    const fresh = createRegistryView(result);
+    assert.deepEqual(evidence(current), evidence(fresh));
+
+    for (const item of result.components) {
+      assert.equal(current.byDeclarationId(item.declarationEvidence.id), item);
+      assert.equal(current.byTagName(item.declaration.tagName!), item);
+
+      for (const {tagName} of item.registrations) {
+        assert.equal(current.byTagName(tagName), item);
+      }
+    }
+  }
 });
 
 test('resolves attribute aliases to their property', () => {

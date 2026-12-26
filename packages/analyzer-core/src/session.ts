@@ -6,6 +6,7 @@ import {
   ProjectContext,
   createEmbeddedDiscovery,
   findDeepestNodeAtPosition,
+  successorView,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import {
   type DiscoveryOperationOptions,
@@ -22,7 +23,7 @@ import {
   type TaggedTemplateRecord,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7';
 
-import {successorView, findProperty, type RegistryView} from './registry.js';
+import {findProperty, type RegistryView} from './registry.js';
 import {RegistrySemantics, type SemanticProvider} from './semantics.js';
 import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
 

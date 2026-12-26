@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test} from 'vitest';
 import {buttonExample, installBundledMixin} from './helpers/bundled-mixin.js';
-import {bundleBase, fixture} from './helpers/declaration-metadata.js';
+import {base, bundleBase, fixture} from './helpers/declaration-metadata.js';
 import {createTestProject} from './project-builder.js';
 
 test('packed artifacts install and run in a standalone fixture', async (t) => {
@@ -28,12 +28,28 @@ test('packed artifacts install and run in a standalone fixture', async (t) => {
     return app;
   }
 
+  const project = createTestProject(t.onTestFinished);
+  const registryApp = await fixture(project.root, {
+    installed: true,
+    peer: true,
+    baseSource: base.replace(
+      'export class Base extends LitElement',
+      `export class Generic<T> extends LitElement { declare amount: T; }
+      /**
+       * @fires changed - Value changed.
+       * @slot heading - Heading content.
+       */
+      export class Base extends Generic<number>`
+    ),
+  });
+
   const result = spawnSync(
     process.execPath,
     [
       fileURLToPath(new URL('./installed-consumer.ts', import.meta.url)),
       await mixinProject('string'),
       await mixinProject('number'),
+      registryApp,
     ],
     {cwd: process.cwd(), encoding: 'utf8', timeout: 240_000}
   );
