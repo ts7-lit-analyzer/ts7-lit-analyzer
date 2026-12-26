@@ -466,6 +466,73 @@ async function verifyListenerEdit(
   assert.deepEqual(report(), saved);
 }
 
+async function verifyRenderingEdits(host: TestHost) {
+  const project = 'playground/examples';
+  const file = 'rendering.ts';
+  const doc = await open('apps/' + project + '/' + file);
+  const coordinator = host.testing.coordinator();
+  const runtime = await until('saved rendering helpers', () => {
+    const key = coordinator.associations.get(doc.uri.toString(true));
+    const current = key ? coordinator.runtimes.get(key) : undefined;
+    return current?.published.has(doc.fileName) ? current : undefined;
+  });
+  const issues = () => runtime.published.get(doc.fileName)?.issues;
+  const original = doc.getText();
+  const known = original.replace(
+    'const view',
+    'html`<input .value=${42}>`;\nconst view'
+  );
+  const call = "until(Promise.resolve(view), 'Loading')";
+  const uncertain = "until(Promise.resolve(view as unknown), 'Loading')";
+  const changed = known.replace(call, uncertain);
+  const start = changed.indexOf(uncertain);
+  assert.ok(start >= 0);
+  assert.deepEqual(issues(), []);
+  assert.deepEqual(findings(doc), []);
+
+  for (const text of [known, changed, known, original]) {
+    const previous = runtime.acceptedRevision;
+    await change(doc, doc.getText(), text);
+    await until(
+      'current rendering helper coverage',
+      () =>
+        runtime.acceptedRevision > previous &&
+        !runtime.stale &&
+        runtime.published.get(doc.fileName)?.sourceLength === text.length
+    );
+    await host.orchestration.idle();
+    assert.deepEqual(
+      issues()?.map(({code, range}) => ({code, range})),
+      text === changed
+        ? [
+            {
+              code: 'binding-type-unavailable',
+              range: {start, end: start + uncertain.length},
+            },
+          ]
+        : []
+    );
+    const problems = findings(doc).map((item) => problemLine(doc, item, ''));
+    assert.equal(problems.length, text === original ? 0 : 1);
+    if (text !== original) {
+      assert.match(problems[0], /:7:14–7:19 .*no-incompatible-type-binding/);
+    }
+
+    if (doc.isDirty) {
+      assert.ok(await doc.save());
+      await host.orchestration.idle();
+    }
+
+    assert.deepEqual(fresh(project, file), problems);
+    if (text !== original) {
+      assert.equal(
+        freshCoverage(project, file).length,
+        text === changed ? 1 : 0
+      );
+    }
+  }
+}
+
 async function verifyConditionalEdit(
   host: TestHost,
   catalog: vscode.TextDocument,
@@ -537,6 +604,7 @@ export async function run() {
   const host = await extension.activate();
   await verifyDirectiveCoverage(host);
   await verifyNativeAttributes(host);
+  await verifyRenderingEdits(host);
   const verifyDataPresence = await verifyExamples(host);
   const docs: vscode.TextDocument[] = [];
   for (const app of apps) docs.push(await open('apps/' + app + '/src/main.ts'));

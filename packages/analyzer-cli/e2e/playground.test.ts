@@ -46,34 +46,47 @@ function exampleOutput(file: string, status = 1, flags = ['--strict']) {
   return result.stdout.trimEnd();
 }
 
-test('only an uncertain conditional branch triggers the incomplete exit policy', () => {
-  const summary = 'Checked 1 file. 0 errors.';
-  const issue = [
-    'Incomplete coverage — 1 issue',
-    '',
-    "examples/conditional-unknown.ts:7:5–11:4  issue  Cannot establish child semantics for 'div'.  (binding-type-unavailable)",
-    '',
-  ];
+test.each([
+  ['conditional', ['7:5–11:4']],
+  ['rendering', ['7:15–7:41', '8:15–8:57']],
+] as const)(
+  'only uncertain %s children trigger the incomplete exit policy',
+  (name, ranges) => {
+    const summary = 'Checked 1 file. 0 errors.';
+    const known = name + '.ts';
+    const unknown = name + '-unknown.ts';
+    const issue = [
+      ranges.length === 1
+        ? 'Incomplete coverage — 1 issue'
+        : 'Incomplete coverage — 2 issues',
+      '',
+      ...ranges.map(
+        (range) =>
+          `examples/${unknown}:${range}  issue  Cannot establish child semantics for 'div'.  (binding-type-unavailable)`
+      ),
+      '',
+    ];
 
-  for (const profile of ['--no-strict', '--strict']) {
-    const fail = [profile, '--fail-on-incomplete'];
-    assert.equal(exampleOutput('conditional.ts', 0, [profile]), summary);
-    assert.equal(exampleOutput('conditional.ts', 0, fail), summary);
-    assert.equal(
-      exampleOutput('conditional-unknown.ts', 0, [profile]),
-      [...issue, summary].join('\n')
-    );
-    assert.equal(
-      exampleOutput('conditional-unknown.ts', 1, fail),
-      [
-        ...issue,
-        'Incomplete coverage (--fail-on-incomplete)',
-        '',
-        summary,
-      ].join('\n')
-    );
+    for (const profile of ['--no-strict', '--strict']) {
+      const fail = [profile, '--fail-on-incomplete'];
+      assert.equal(exampleOutput(known, 0, [profile]), summary);
+      assert.equal(exampleOutput(known, 0, fail), summary);
+      assert.equal(
+        exampleOutput(unknown, 0, [profile]),
+        [...issue, summary].join('\n')
+      );
+      assert.equal(
+        exampleOutput(unknown, 1, fail),
+        [
+          ...issue,
+          'Incomplete coverage (--fail-on-incomplete)',
+          '',
+          summary,
+        ].join('\n')
+      );
+    }
   }
-});
+);
 
 test('the Playground strict profile reports its exact findings and coverage gaps', () => {
   assert.equal(

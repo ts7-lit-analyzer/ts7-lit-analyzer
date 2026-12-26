@@ -1,0 +1,251 @@
+import {
+  SymbolFlags,
+  TypeFlags,
+  type Checker,
+  type Signature,
+  type Symbol,
+  type Type,
+} from 'typescript/async';
+import {isArrowFunction, type CallExpression, type Node} from 'typescript/ast';
+import type {BindingContext} from '../binding-context.js';
+import {directLitSignature} from './nodes.js';
+
+interface Child {
+  type: Type | undefined;
+  node?: Node | undefined;
+}
+
+const directiveClasses = new Map([
+  ['cache', 'CacheDirective'],
+  ['keyed', 'Keyed'],
+  ['until', 'UntilDirective'],
+]);
+
+/** Keep original expressions for nested directives, never for promise fulfillments. */
+export async function renderingChildren(
+  checks: BindingContext,
+  call: CallExpression,
+  symbol: Symbol,
+  result: Type
+): Promise<Child[] | undefined> {
+  const {name} = symbol;
+  const {checker} = checks;
+  const args = call.arguments;
+  if (!result.isTypeReference() || symbol.declarations.length !== 1) {
+    return;
+  }
+
+  const signature = await directLitSignature(checks, call, symbol);
+  const arity = name === 'cache' || name === 'until' ? 1 : 2;
+  const rest = name === 'until';
+  if (
+    !signature ||
+    signature.parameters.length !== arity ||
+    signature.hasRestParameter !== rest ||
+    (!rest && args.length !== arity)
+  ) {
+    return;
+  }
+
+  const output = await result.getSymbol();
+  const path = output?.declarations[0]?.path;
+  if (!path) {
+    return;
+  }
+
+  if (name === 'map') {
+    if (
+      !(symbol.flags & SymbolFlags.Function) ||
+      output?.name !== 'Generator' ||
+      !(await checks.program.getSourceFileMetadataByPath(path))
+        ?.isDefaultLibrary ||
+      (await checker.getTypeArguments(result))[0]?.flags !== TypeFlags.Unknown
+    ) {
+      return;
+    }
+
+    return mappedChildren(checker, signature, args);
+  }
+
+  if (
+    !(symbol.flags & SymbolFlags.BlockScopedVariable) ||
+    output?.name !== 'DirectiveResult' ||
+    path !==
+      symbol.valueDeclaration?.path.replace(
+        /directives\/[^/]+$/,
+        'directive.d.ts'
+      )
+  ) {
+    return;
+  }
+
+  if (!(await matchesDirectiveClass(checker, symbol, result))) {
+    return;
+  }
+
+  if (name === 'until') {
+    return pendingChildren(checker, args);
+  }
+
+  const node = args[name === 'cache' ? 0 : 1];
+  return [{type: await checker.getTypeAtLocation(node), node}];
+}
+
+/** Instantiated constructors can have synthetic symbols. Their instances retain the class. */
+async function matchesDirectiveClass(
+  checker: Checker,
+  helper: Symbol,
+  result: Type
+) {
+  const instance = await directiveInstance(checker, result);
+  const implementation = await instance?.getSymbol();
+  if (
+    !implementation ||
+    implementation.name !== directiveClasses.get(helper.name) ||
+    !(implementation.flags & SymbolFlags.Class) ||
+    implementation.valueDeclaration?.path !== helper.valueDeclaration?.path
+  ) {
+    return false;
+  }
+
+  const owner = await helper.getParent();
+  const exported =
+    owner &&
+    (await checker.getExportsOfModule(owner)).find(
+      (entry) => entry.name === implementation.name
+    );
+  if (!exported) {
+    return false;
+  }
+
+  const target =
+    exported.flags & SymbolFlags.Alias
+      ? await checker.getAliasedSymbol(exported)
+      : exported;
+  return target.id === implementation.id;
+}
+
+export async function directiveInstance(checker: Checker, type: Type) {
+  if (!type.isTypeReference()) {
+    return;
+  }
+
+  const [constructor] = await checker.getTypeArguments(type);
+  const signatures = await constructor?.getConstructSignatures();
+  return signatures?.length === 1 ? signatures[0].getReturnType() : undefined;
+}
+
+async function mappedChildren(
+  checker: Checker,
+  signature: Signature,
+  [items, callback]: CallExpression['arguments']
+): Promise<Child[] | undefined> {
+  const input = await checker.getTypeAtLocation(items);
+  if (input.flags & TypeFlags.Undefined) {
+    return [];
+  }
+
+  if (
+    input.flags & TypeFlags.AnyOrUnknown ||
+    !(await checker.isTypeAssignableTo(
+      input,
+      await checker.getParameterType(signature, 0)
+    ))
+  ) {
+    return;
+  }
+
+  const actual = await checker.getTypeAtLocation(callback);
+  const calls = await actual.getCallSignatures();
+  if (
+    actual.isUnionType() ||
+    calls.length !== 1 ||
+    calls[0].typeParameters?.length ||
+    !(await checker.isTypeAssignableTo(
+      actual,
+      await checker.getParameterType(signature, 1)
+    ))
+  ) {
+    return;
+  }
+
+  const type = await calls[0].getReturnType();
+  if (type.isErrorType() || type.flags & TypeFlags.AnyOrUnknown) {
+    return;
+  }
+
+  const node =
+    isArrowFunction(callback) && !callback.type && !callback.modifiers?.length
+      ? callback.body
+      : undefined;
+  return [{type, node}];
+}
+
+async function pendingChildren(
+  checker: Checker,
+  args: CallExpression['arguments']
+) {
+  const children: Child[] = [];
+  for (const node of args) {
+    const input = await checker.getTypeAtLocation(node);
+    const parts = input.isUnionType() ? await input.getTypes() : [input];
+    let synchronous = true;
+
+    for (const type of parts) {
+      const awaited = await fulfillment(checker, type);
+      if (awaited === 'synchronous') {
+        children.push({type, node});
+      } else {
+        synchronous = false;
+        children.push({type: awaited});
+      }
+    }
+
+    // Only a guaranteed synchronous value excludes every lower priority.
+    if (synchronous) {
+      break;
+    }
+  }
+
+  return children;
+}
+
+/** A void return annotation can erase a promise or other non-primitive result. */
+function primitiveValue(type: Type) {
+  return !!(type.flags & TypeFlags.Primitive) && !(type.flags & TypeFlags.Void);
+}
+
+/** Uncertain thenables leave both their own result and later arguments in play. */
+async function fulfillment(checker: Checker, type: Type) {
+  if (primitiveValue(type)) {
+    return 'synchronous';
+  }
+
+  if (!(type.flags & (TypeFlags.Object | TypeFlags.Intersection))) {
+    return;
+  }
+
+  const then = await type.getProperty('then');
+  if (!then) {
+    return 'synchronous';
+  }
+
+  const method = await checker.getTypeOfSymbol(then);
+  const alternatives = method.isUnionType()
+    ? await method.getTypes()
+    : [method];
+  if (alternatives.every(primitiveValue)) {
+    return 'synchronous';
+  }
+
+  if (
+    then.flags & SymbolFlags.Optional ||
+    method.flags & TypeFlags.AnyOrUnknown ||
+    method.isUnionType()
+  ) {
+    return;
+  }
+
+  const awaited = await checker.getAwaitedType(type);
+  return awaited?.id === type.id ? undefined : awaited;
+}

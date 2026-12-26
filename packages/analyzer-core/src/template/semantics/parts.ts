@@ -85,7 +85,7 @@ export async function inspectValue(
   );
 
   const values = segments.flat();
-  if (values.includes('blocked')) {
+  if (kind !== 'child' && values.includes('blocked')) {
     return;
   }
 
@@ -93,7 +93,8 @@ export async function inspectValue(
     incomplete('unsupported-lit-binding-value');
   }
 
-  if (values.includes('incomplete')) {
+  const unavailable = values.includes('incomplete');
+  if (unavailable) {
     incomplete();
   }
 
@@ -102,16 +103,6 @@ export async function inspectValue(
     segments.some((segment) => segment.length === 1 && segment[0] === 'nothing')
   ) {
     return;
-  }
-
-  if (kind === 'child') {
-    const payloads = values.flatMap((item) =>
-      typeof item === 'object' && 'payload' in item ? [item.payload] : []
-    );
-
-    if (payloads.length) {
-      return {kind: 'directive', payloads};
-    }
   }
 
   const sources = values.filter(
@@ -123,17 +114,24 @@ export async function inspectValue(
   }
 
   if (kind === 'child') {
-    for (const source of sources) {
-      if (source.flags & (TypeFlags.Never | TypeFlags.Any)) {
-        continue;
-      }
+    if (!unavailable) {
+      for (const source of sources) {
+        if (source.flags & (TypeFlags.Never | TypeFlags.Any)) {
+          continue;
+        }
 
-      if (!(await renderable(targets, source, new Set()))) {
-        incomplete();
-        break;
+        if (!(await renderable(targets, source, new Set()))) {
+          incomplete();
+          break;
+        }
       }
     }
-    return;
+
+    const payloads = values.flatMap((item) =>
+      typeof item === 'object' && 'payload' in item ? [item.payload] : []
+    );
+
+    return payloads.length ? {kind: 'directive', payloads} : undefined;
   }
 
   if (kind === 'event-listener') {
