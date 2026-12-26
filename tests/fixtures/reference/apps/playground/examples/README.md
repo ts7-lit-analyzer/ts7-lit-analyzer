@@ -28,6 +28,10 @@ Each confirmed regression belongs in a focused unit or integration test at the r
 
 Run the command above with [conditional.ts](conditional.ts). The inline and extracted forms of `when` both pass, including with `--fail-on-incomplete`. Select [conditional-unknown.ts](conditional-unknown.ts) to see one incomplete check on the call with an unknown fallback. Both profiles exit 0 by default and 1 with `--fail-on-incomplete`. See [the checker study](../../../../../../docs/research/2026-12-26-inline-generic-inference.md) and [the eager and lazy regressions](../../../../../conditional-children.test.ts).
 
+## Rendering helpers
+
+Select [rendering.ts](rendering.ts) for the four direct Lit helpers and an array control. Both profiles exit 0 with or without `--fail-on-incomplete`. In [rendering-unknown.ts](rendering-unknown.ts) the mapper and promise return unknown values. Expect two incomplete checks, zero errors and exit 1 only with `--fail-on-incomplete`. In the first file, change `Promise.resolve(view)` to `Promise.resolve(view as unknown)` and back to see coverage change in the editor. See the [runtime and checker study](../../../../../../docs/research/2026-12-26-rendering-helpers.md).
+
 ## Property writes and coverage
 
 Open [bindings.ts](bindings.ts) under the shared strict project. Run the command above with `examples/bindings.ts`. The [CLI tests](../../../../../../packages/analyzer-cli/e2e/playground.test.ts) check the exact ranges. The [editor driver](../../../../../editor/shared-card-driver.ts) compares all saved diagnostics against the CLI and requests a hover on the first quantity binding. Use the same command with `examples/directives.ts` to inspect coverage separately.

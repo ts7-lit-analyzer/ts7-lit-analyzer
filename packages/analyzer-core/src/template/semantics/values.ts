@@ -10,6 +10,7 @@ import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
 import {hasDirectCallee, identity} from './nodes.js';
 import {conditionalChild} from './conditional.js';
+import {directiveInstance, renderingChildren} from './rendering.js';
 
 export type Outcome =
   | Type
@@ -41,7 +42,7 @@ async function resolve(
   type: Type | undefined,
   node: Node | undefined,
   seen: Set<number>,
-  options?: {splitNullish?: boolean; fromConditional?: boolean}
+  options?: {splitNullish?: boolean; fromHelper?: 'when' | 'rendering'}
 ): Promise<Outcome[]> {
   while (node && isParenthesizedExpression(node)) {
     node = node.expression;
@@ -55,9 +56,15 @@ async function resolve(
     ) {
       const name = origin.symbol.name;
       const args = node.arguments;
+      const rendering =
+        binding.kind === 'child' &&
+        /\/node_modules\/lit-html\/(?:development\/)?directives\/(map|cache|keyed|until)\.d\.ts$/.exec(
+          origin.file
+        )?.[1] === name;
       if (
         args.some(isSpreadElement) ||
-        (options?.fromConditional &&
+        (options?.fromHelper &&
+          !rendering &&
           !(await hasDirectCallee(checks.checker, node)))
       ) {
         return ['opaque'];
@@ -65,6 +72,33 @@ async function resolve(
 
       if (checkDirective(name, args.length)) {
         return ['blocked'];
+      }
+
+      if (rendering && type) {
+        const children = await renderingChildren(
+          checks,
+          node,
+          origin.symbol,
+          type
+        );
+        if (children) {
+          const values: Outcome[] = [];
+          for (const child of children) {
+            values.push(
+              ...(await resolve(
+                checks,
+                binding,
+                checkDirective,
+                child.type,
+                child.node,
+                seen,
+                {fromHelper: 'rendering'}
+              ))
+            );
+          }
+
+          return values;
+        }
       }
 
       if (
@@ -93,7 +127,7 @@ async function resolve(
           branch.type,
           branch.node,
           seen,
-          {fromConditional: true}
+          {fromHelper: 'when'}
         );
         return [...values, omitted];
       }
@@ -178,6 +212,12 @@ async function resolve(
     !type ||
     type.isErrorType() ||
     type.flags & TypeFlags.Unknown ||
+    (options?.fromHelper === 'rendering' &&
+      type.flags &
+        (TypeFlags.Void |
+          TypeFlags.Conditional |
+          TypeFlags.IndexedAccess |
+          TypeFlags.NonPrimitive)) ||
     seen.has(type.id)
   ) {
     return ['incomplete'];
@@ -260,17 +300,11 @@ async function resolve(
 }
 
 async function effectiveOutput(checks: BindingContext, type: Type) {
-  if (!type.isTypeReference()) {
+  const instance = await directiveInstance(checks.checker, type);
+  if (!instance) {
     return;
   }
 
-  const [constructor] = await checks.checker.getTypeArguments(type);
-  const signatures = await constructor?.getConstructSignatures();
-  if (signatures?.length !== 1) {
-    return;
-  }
-
-  const instance = await signatures[0].getReturnType();
   const symbol = await instance.getSymbol();
   const declaration = symbol && (await selectDeclaration(symbol));
   if (

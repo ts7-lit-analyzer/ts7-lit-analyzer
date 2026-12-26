@@ -14,6 +14,8 @@
     "cases.ts",
     "conditional.ts",
     "conditional-unknown.ts",
+    "rendering.ts",
+    "rendering-unknown.ts",
     "data-presence.ts",
     "property-options.ts",
     "bindings.ts",

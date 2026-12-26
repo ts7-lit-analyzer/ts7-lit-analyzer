@@ -1,4 +1,5 @@
 import {
+  SymbolFlags,
   TypeFlags,
   type Checker,
   type Signature,
@@ -13,7 +14,7 @@ import {
   type CallExpression,
 } from 'typescript/ast';
 import type {BindingContext} from '../binding-context.js';
-import {hasDirectCallee} from './nodes.js';
+import {directLitSignature} from './nodes.js';
 
 /** Recover only the outcomes of a direct Lit when() with the fallback omitted. */
 export async function conditionalChild(
@@ -25,14 +26,14 @@ export async function conditionalChild(
   const args = call.arguments;
   const [condition, callback] = args;
   if (
+    !(symbol.flags & SymbolFlags.Function) ||
     !isTemplateSpan(call.parent) ||
     args.length !== 2 ||
     call.typeArguments ||
     !(isArrowFunction(callback) || isFunctionExpression(callback)) ||
     callback.typeParameters ||
     callback.asteriskToken ||
-    callback.modifiers?.length ||
-    !(await hasDirectCallee(checker, call))
+    callback.modifiers?.length
   ) {
     return;
   }
@@ -42,29 +43,8 @@ export async function conditionalChild(
     return;
   }
 
-  const signature = await checker.getResolvedSignature(call);
-  const selected = signature.declaration;
-  if (
-    !selected ||
-    selected.path !== symbol.valueDeclaration?.path ||
-    (await checker.isUnknownSignature(signature)) ||
-    !symbol.declarations.some(
-      ({path, index}) => path === selected.path && index === selected.index
-    )
-  ) {
-    return;
-  }
-
-  // Embedded discovery can promote dependencies to roots, clearing isFromExternalLibrary.
-  const metadata = await checks.program.getSourceFileMetadataByPath(
-    selected.path
-  );
-
-  if (
-    !metadata?.packageJsonDirectory
-      .replaceAll('\\', '/')
-      .endsWith('/node_modules/lit-html')
-  ) {
+  const signature = await directLitSignature(checks, call, symbol);
+  if (!signature) {
     return;
   }
 
