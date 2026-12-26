@@ -118,6 +118,10 @@ export type {
   MarkupDefinition,
   MarkupDefinitionTarget,
 } from './template/markup-definition.js';
+export type {
+  MarkupIndexEntry,
+  MarkupIndexResult,
+} from './template/markup-index.js';
 export {
   isMarkupCompletionName,
   type MarkupCompletion,

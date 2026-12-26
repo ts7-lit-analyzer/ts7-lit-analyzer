@@ -2,7 +2,11 @@ import type {SourceRange} from '../contracts.js';
 import type {TemplateAnalysisResult} from './analysis.js';
 import {HtmlScanner, type MarkupToken} from './html-scanner.js';
 import type {LitTemplateDocument, LitElementRecord} from './lit-document.js';
-import {mapSourcePosition, mapVirtualPosition} from './source-map.js';
+import {
+  mapSourcePosition,
+  mapVirtualPosition,
+  virtualCharacterIndex,
+} from './source-map.js';
 
 export interface MarkupPosition extends MarkupToken {
   document: LitTemplateDocument;
@@ -13,6 +17,38 @@ export interface MarkupPosition extends MarkupToken {
 
 export interface MarkupLocation extends MarkupToken {
   range: SourceRange;
+}
+
+/** Escapes and verified static names can identify an owner even without an exact tag range. */
+function staticReceiver(
+  document: LitTemplateDocument,
+  startTagStart: number,
+  tagName: string
+) {
+  const start = startTagStart + 1;
+  const end = start + tagName.length;
+  const {mappings} = document;
+  let index = virtualCharacterIndex(mappings, start);
+  while (index < mappings.length && mappings[index].virtualRange.start < end) {
+    if (mappings[index].kind === 'interpolation') {
+      return false;
+    }
+
+    index++;
+  }
+
+  return true;
+}
+
+/** Recovery can turn an interrupted tag's attribute into a separate element. */
+export function definitionReceivers(document: LitTemplateDocument) {
+  const starts = document.hasUnfinishedMarkup
+    ? new HtmlScanner(document.elements).openingTagStarts(document.virtualText)
+    : undefined;
+
+  return ({startTagRange, tagName}: LitElementRecord) =>
+    (!starts || starts.has(startTagRange.start)) &&
+    staticReceiver(document, startTagRange.start, tagName);
 }
 
 function usesSvgChildren(
@@ -84,6 +120,14 @@ export function markupPosition(
           start + (closing ? 2 : 1) + token.tagName.length
         )
       : token.tagName);
+
+  if (
+    mode === 'definition' &&
+    token.kind === 'binding' &&
+    !staticReceiver(document, start, tagName)
+  ) {
+    return;
+  }
 
   return {
     ...token,

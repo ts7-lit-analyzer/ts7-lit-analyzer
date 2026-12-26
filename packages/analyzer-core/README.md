@@ -74,6 +74,53 @@ Choose a document from `result.documents` (HTML and SVG) or `result.cssDocuments
 
 Keep edits within exact static text. Expressions, escaped characters and names projected from Lit literals are protected. On success, check the source version before applying the returned edits. On failure, inspect `reason` and discard the batch. If the result is stale, analyze the file again.
 
+## Index markup references
+
+The [legacy iterator](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/lit-analyzer.ts#L82) took a TypeScript `SourceFile` and returned references tied to that program. To migrate, open a TS7 registry for the project and await `templates.indexFile(fileName)` for each consumer file. Supply a project path instead of a classic compiler object. The index contains plain data that you can store after disposal.
+
+```ts
+import {
+  createRegistrySession,
+  createTemplateAnalysisSession,
+  type MarkupIndexResult,
+} from '@ts7-lit-analyzer/analyzer-core';
+
+export async function collect(currentDirectory: string, fileName: string) {
+  const registry = await createRegistrySession({
+    mode: 'consumer',
+    currentDirectory,
+    configFileName: 'tsconfig.json',
+    eagerness: 'lazy',
+  });
+
+  try {
+    const templates = createTemplateAnalysisSession(registry);
+    const index: MarkupIndexResult = await templates.indexFile(fileName);
+    return JSON.stringify(index);
+  } finally {
+    await registry.dispose();
+  }
+}
+```
+
+Each immutable `MarkupIndexResult` contains `fileName`, `projectId`, `snapshotId`, `generation` and a readonly `entries` array in source order. Each `MarkupIndexEntry` identifies a `tagName`, `name`, `namespace` (`html` or `svg`) and `kind`. An opening tag contributes at most one reference. Repeated occurrences have separate entries.
+
+| Legacy entry          | Template example       | TS7 `kind`          |
+| --------------------- | ---------------------- | ------------------- |
+| `NODE-REFERENCE`      | `<x-card>`             | `tag`               |
+| `ATTRIBUTE-REFERENCE` | `.itemCount=${n}`      | `property`          |
+| `ATTRIBUTE-REFERENCE` | `label="Inbox"`        | `attribute`         |
+| `ATTRIBUTE-REFERENCE` | `?is-active=${active}` | `boolean-attribute` |
+| `ATTRIBUTE-REFERENCE` | `@changed=${listen}`   | `event-listener`    |
+
+Use `source.slice(entry.originRange.start, entry.originRange.end)` for the original spelling, excluding binding modifiers. Ranges are half-open UTF-16 offsets. For every occurrence, visit `[entry.target, ...(entry.additionalTargets ?? [])]`. As with `definition`, each target gives the canonical `fileName`, full `range` and `identifierRange`. An inherited attribute may select a field in a base class's `.d.ts` file. The index does not follow declaration maps.
+
+Code declarations take precedence over named JSDoc for tags and members. Events require matching documentation or a verified dispatch. A property with the same name is insufficient. A constructor assignment, an `observedAttributes` string or a `static properties` entry alone may lack a declaration target. The index skips uncertain names, escaped or synthetic name ranges, presentation-only hints, closing tags, values and stylesheets. A missing entry means no reference was established. An index cannot establish that a rename is safe.
+
+An optional `exportName` on a target cannot establish an import path on its own. Consult the component's [`consumerProvenance`](../../docs/component-registry.md) and independently verify that the module exposes the intended declaration through a public path available to this consumer.
+
+For repeated queries, keep the registry open and index again after `registry.update(overlays)` or `registry.removeOverlays(fileNames)`. Lazy enrichment can change the generation even within a snapshot. Pass `{signal}` as the second argument to cancel. A cancelled or superseded request rejects as a whole. [The offline consumer](../../tests/installed-consumer.ts) exercises cancellation, recovery and stored results through the installed package.
+
 ## Rule policy
 
 Pass options as the second argument to `createTemplateAnalysisSession`. The session reads them once at creation. Hosts can use `@ts7-lit-analyzer/analyzer-core/project-settings` to read the shared profile from `tsconfig.json`. Its `ruleLevel(id, input)` validator accepts project values. Hosts that used the optional third argument must [convert command-line arguments before validation](../../docs/cli-migration.md#update-a-host-using-rulelevel).

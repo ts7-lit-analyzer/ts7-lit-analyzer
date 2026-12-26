@@ -407,7 +407,73 @@ export function query(result: engine.DiscoveryResult) {
 }`
   );
 
-  checkDeclarations(settingsClient, coreProbe);
+  const indexClient = join(consumerDirectory, 'markup-index.mts');
+  await writeFile(
+    indexClient,
+    `import {
+  createRegistrySession,
+  createTemplateAnalysisSession,
+  type DiscoveryOperationOptions,
+  type MarkupIndexEntry,
+  type MarkupIndexResult,
+} from '@ts7-lit-analyzer/analyzer-core';
+
+export async function collect(currentDirectory: string, fileName: string) {
+  const registry = await createRegistrySession({
+    mode: 'consumer', currentDirectory, configFileName: 'tsconfig.json', eagerness: 'lazy',
+  });
+  try {
+    const templates = createTemplateAnalysisSession(registry);
+    const reason = new Error('cancelled');
+    const options: DiscoveryOperationOptions = {signal: AbortSignal.abort(reason)};
+    const cancelled = await templates.indexFile(fileName, options).catch(error => error);
+    if (cancelled !== reason) throw new Error('Expected the original abort reason');
+    const index: MarkupIndexResult = await templates.indexFile(fileName);
+    const entries: readonly MarkupIndexEntry[] = index.entries;
+    // @ts-expect-error References belong to the immutable index.
+    const mutable: MarkupIndexEntry[] = entries;
+    return index;
+  } finally {
+    await registry.dispose();
+  }
+}`
+  );
+
+  checkDeclarations(settingsClient, coreProbe, indexClient);
+  const client = await import(pathToFileURL(indexClient).href);
+  const consumer = join(registryApp, 'view.ts');
+  const savedIndex = await client.collect(registryApp, consumer);
+  const index: import('../packages/analyzer-core/dist/index.js').MarkupIndexResult =
+    JSON.parse(JSON.stringify(savedIndex));
+  assert.deepEqual(index, savedIndex);
+  const sourceText = await readFile(consumer, 'utf8');
+  const references = index.entries.filter(
+    ({tagName}) => tagName === 'x-direct'
+  );
+  assert.deepEqual(
+    references.map(({name}) => name),
+    ['x-direct', 'variant', 'appearance', 'x-direct']
+  );
+  for (const {kind, name, originRange, target} of references) {
+    assert.equal(sourceText.slice(originRange.start, originRange.end), name);
+    const tag = kind === 'tag';
+    const file = join(
+      registryApp,
+      '../node_modules/metadata-kit/dist',
+      tag ? 'cards.d.ts' : 'base.d.ts'
+    );
+    assert.equal(target.fileName, file);
+    const text = await readFile(file, 'utf8');
+    const selection = target.identifierRange!;
+    assert.equal(
+      text.slice(selection.start, selection.end),
+      tag ? 'Direct' : 'variant'
+    );
+    assert.ok(
+      target.range.start <= selection.start && target.range.end >= selection.end
+    );
+  }
+
   const settings = await import(pathToFileURL(settingsClient).href);
   const installed = settings.settings;
   assert.equal('ruleAliases' in installed, false);
