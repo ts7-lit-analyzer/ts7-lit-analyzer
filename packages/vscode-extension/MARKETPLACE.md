@@ -53,6 +53,14 @@ Type '"bad"' is not assignable to 'number'.
 
 Replace `'bad'` with `2` and leave the file unsaved. The error clears as you type. Hover over `count` to see `number`, then press **F12** to jump to the field.
 
+## Analyze the active file
+
+With [Native Preview connected](#enable-template-checks), open a local TypeScript, JavaScript, TSX or JSX source file. Run **TypeScript 7 Lit Analyzer: Analyze Active File** from the Command Palette.
+
+The status bar briefly shows the number of Lit errors and warnings for this file. Open **Problems** for the individual findings. A message about incomplete file analysis or project discovery means some checks may be missing, even if both counts are zero. See **Output → TypeScript 7 Lit Analyzer** for details.
+
+The command reuses current results or brings a pending `onType` check forward. It does not scan the workspace. With `onSave`, an unsaved change in a dependency can delay the check even if the active file is saved. Save the changed files and run the command again. If analysis is unavailable, check the selected SDK and project in Output.
+
 ## VS Code settings
 
 Open **Settings** and search for `@ext:ts7-lit-analyzer.ts7-lit-extension`. Use **User** settings for all projects or **Workspace** settings for this workspace.

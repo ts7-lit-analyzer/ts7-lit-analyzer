@@ -139,6 +139,7 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | Custom Elements Manifests                     | Pending, no upstream fixture                         | Uses manifests for early editor suggestions and attribute metadata.                                                           |
 | CSS and SCSS                                  | Upstream parser reference only                       | Checks embedded styles and provides editor features in standalone files.                                                      |
 | Completion, hover and definition              | Partially verified on local and installed components | Supports markup and embedded styles.                                                                                          |
+| Analyze Active File                           | Upstream reference for a terminal command            | Reports current Lit errors, warnings and coverage gaps for one file. Verified in the installed VSIX.[^active-file]            |
 | Diagnostics and quick fixes                   | Partially verified for missing imports               | Both hosts report diagnostics. The extension has no Lit quick fixes.                                                          |
 | Rename, formatting, folding and auto-close    | Pending, no upstream fixture                         | No Lit-specific providers.                                                                                                    |
 | Unsaved buffers and project references        | Partially verified for unsaved edits to the counter  | Tracks unsaved edits and reads referenced projects. Live rebuilding of the entire reference graph remains unverified.         |
@@ -297,6 +298,8 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 </details>
 
 [^roadmap]: [Issue #10 tracks editor features and the public indexing API](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10).
+
+[^active-file]: The [legacy command](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/vscode-lit-plugin/src/extension.ts#L201-L218) asks for a path or glob and runs the CLI in a terminal. In TS7, [analyze the active file](../packages/vscode-extension/MARKETPLACE.md#analyze-the-active-file) to include eligible unsaved edits. Use the [CLI](../packages/analyzer-cli/README.md) to check a directory or glob on disk. Tests cover the [active editor](../packages/vscode-extension/e2e/providers.ts), [independent projects](../packages/vscode-extension/e2e/selective.ts) and [installed VSIX](../packages/vscode-extension/test/packaging/installed-driver.ts).
 
 [^setup]: [Enable TS7 template checks in VS Code](../packages/vscode-extension/MARKETPLACE.md#enable-template-checks) or [install lit-plugin for classic TypeScript](https://marketplace.visualstudio.com/items?itemName=runem.lit-plugin).
 

@@ -22,6 +22,7 @@ import {extensionRoot} from '../helpers/native-preview.js';
 
 const notices = 'THIRD_PARTY_NOTICES.txt';
 const schemaFile = 'project-settings.schema.json';
+const analyzeCommand = 'ts7LitAnalyzer.analyzeActiveFile';
 
 function verifyImports(code: string) {
   const parsed = parseSync('index.js', code);
@@ -64,6 +65,34 @@ async function verifyRuntime(root: string) {
     pkg.extensionDependencies?.includes('TypeScriptTeam.native-preview'),
     'Missing native-preview extension dependency'
   );
+
+  const matches = (item: {command: string}) => item.command === analyzeCommand;
+  assert.deepEqual(
+    pkg.contributes.commands?.filter(matches),
+    [
+      {
+        command: analyzeCommand,
+        category: 'TypeScript 7 Lit Analyzer',
+        title: 'Analyze Active File',
+      },
+    ],
+    'Missing or duplicate active file command'
+  );
+
+  const palette = pkg.contributes.menus.commandPalette.filter(matches);
+  assert.equal(palette.length, 1);
+  assert.match(palette[0].when, /resourceScheme == file/);
+  for (const language of [
+    'typescript',
+    'typescriptreact',
+    'javascript',
+    'javascriptreact',
+  ]) {
+    assert.match(
+      palette[0].when,
+      new RegExp('resourceLangId == ' + language + '\\b')
+    );
+  }
 
   assert.deepEqual(pkg.contributes.jsonValidation, [
     {
@@ -303,6 +332,20 @@ describe('VSIX verification rejects incomplete artifacts and installs the origin
       await rename(backup, file);
     }
   });
+
+  test('reject a missing active file command', () =>
+    corrupt(
+      'package.json',
+      (text) => {
+        const pkg = JSON.parse(text);
+        pkg.contributes.commands = pkg.contributes.commands.filter(
+          (item: {command: string}) => item.command !== analyzeCommand
+        );
+
+        return JSON.stringify(pkg);
+      },
+      /Missing or duplicate active file command/
+    ));
 
   test('reject missing injections', () =>
     corrupt(
