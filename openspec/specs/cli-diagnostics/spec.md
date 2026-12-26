@@ -229,7 +229,7 @@ The CLI SHALL read the unique effective `compilerOptions.plugins` entry named `t
 
 ### Requirement: Explicit configuration compatibility
 
-The CLI SHALL normalize analyzer settings for one core session. The default or strict profile applies first, then deprecated settings, then explicit configured rule levels, then explicit CLI overrides per rule. Absent flags MUST NOT reset configured values. All rule decisions and HTML suppression SHALL remain in the core.
+The CLI SHALL normalize analyzer settings for one core session. The default or strict profile applies first, then explicit configured rule levels, then explicit CLI overrides per rule. Absent flags MUST NOT reset configured values. All rule decisions and HTML suppression SHALL remain in the core.
 
 #### Scenario: Per-rule settings and flags
 
@@ -247,11 +247,10 @@ The CLI SHALL normalize analyzer settings for one core session. The default or s
 
 #### Scenario: Migrate legacy aliases
 
-- **WHEN** the new entry enables `skipMissingImports`, `skipUnknownTags`, `skipUnknownAttributes`, `skipUnknownProperties` or `skipUnknownSlots`
-- **THEN** the matching missing-import or unknown-name rule is off unless explicitly overridden
-- **AND** `checkUnknownEvents: true` selects warning for `no-unknown-event` and `externalHtmlTagNames` supplies global tags only when `globalTags` is absent
-- **AND** `skipTypeChecking: true` disables exactly `no-invalid-boolean-binding`, `no-noncallable-event-binding`, `no-boolean-in-attribute-binding`, `no-complex-attribute-binding`, `no-nullable-attribute-binding`, `no-incompatible-type-binding` and `no-incompatible-property-type` before explicit overrides
-- **AND** false skip flags leave the selected profile intact
+- **WHEN** the effective analyzer entry contains any of the eight retired Boolean rule keys, including a false value, alongside otherwise valid settings or an explicit replacement flag
+- **THEN** the CLI identifies the project and obsolete key on stderr, directs the user to `rules`, exits 2 and preserves stdout and any existing report file
+- **AND** migrating to explicit levels retains the intended rule decisions and preserves any pre-existing explicit overrides
+- **AND** the independent `externalHtmlTagNames` fallback still applies only when `globalTags` is absent, including when that list is explicitly empty
 
 #### Scenario: Select template languages
 
@@ -276,8 +275,8 @@ The CLI SHALL normalize analyzer settings for one core session. The default or s
 
 #### Scenario: Configure CSS validation
 
-- **WHEN** `skipCssChecks` is true in the selected analyzer settings
-- **THEN** CSS validation is off until overridden by `rules.no-invalid-css` or `--rules.no-invalid-css`
+- **WHEN** the selected analyzer settings set `rules.no-invalid-css` to `"off"`
+- **THEN** CSS validation is off until overridden by `--rules.no-invalid-css`
 - **AND** the ordinary warning and error exit policies apply to reported CSS findings
 
 ### Requirement: Global and custom HTML inputs

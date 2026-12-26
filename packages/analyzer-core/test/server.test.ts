@@ -1485,7 +1485,6 @@ test('project rule profile follows the owning lease across JSONC, multiple bases
   const plugin = {
     name: 'ts7-lit-analyzer',
     strict: true,
-    skipUnknownTags: true,
     rules: {'no-unknown-tag-name': [2]},
   };
   const json = (plugins: unknown[]) =>
@@ -1499,10 +1498,7 @@ test('project rule profile follows the owning lease across JSONC, multiple bases
       files: ['app.ts'],
     });
   sources.set(appConfig, root());
-  sources.set(
-    fallback,
-    json([{...plugin, strict: false, rules: {'no-unknown-event': true}}])
-  );
+  sources.set(fallback, json([{...plugin, skipUnknownTags: true}]));
   sources.set(base, json([plugin]));
   sources.set('/app/extra.json', '{"compilerOptions":{"skipLibCheck":true}}');
   const code = [
@@ -1537,6 +1533,7 @@ test('project rule profile follows the owning lease across JSONC, multiple bases
     ['no-unknown-tag-name', 'error'],
   ];
   assert.deepEqual(await findings(), configured);
+  assert.equal(session.inputs()?.ruleProfile?.warning, undefined);
   const initial = session.templates;
   for (const other of [second, loose])
     assert.deepEqual(await (await open(other)).findings(), []);
@@ -1599,7 +1596,6 @@ test('a configuration-only refresh switches the stylesheet parser and rule profi
   assert.ok(before.diagnostics.length);
   const text = config({
     scssTemplateTags: ['theme.sheet'],
-    skipCssChecks: true,
     rules: {'no-invalid-css': [2]},
   });
   sources.set(appConfig, text);
@@ -1612,7 +1608,7 @@ test('a configuration-only refresh switches the stylesheet parser and rule profi
   assert.equal(session.inputs()?.ruleProfile?.rules['no-invalid-css'], 'error');
 });
 
-test('project rule profile rejects invalid overrides as a whole and uses CLI aliases without leaking settings', async (t) => {
+test('project rule profile rejects invalid overrides as a whole and recovers without leaking settings', async (t) => {
   const {connection, sources} = await fixture(t);
   const analyzer = {name: 'ts7-lit-analyzer', strict: true};
   const json = (plugins: unknown[]) =>
@@ -1637,7 +1633,6 @@ test('project rule profile rejects invalid overrides as a whole and uses CLI ali
   for (const plugins of [
     [analyzer, analyzer],
     [{...analyzer, strict: 'private'}],
-    [{...analyzer, skipUnknownSlots: 'private'}],
     [{...analyzer, rules: 'private'}],
     [
       {
@@ -1663,12 +1658,30 @@ test('project rule profile rejects invalid overrides as a whole and uses CLI ali
     assert.ok(bad.warning);
     assert.doesNotMatch(JSON.stringify(bad), /private/);
   }
+  for (const value of [true, false, 'private']) {
+    const bad = await configure({
+      ...analyzer,
+      skipTypeChecking: value,
+      rules: {'no-incompatible-type-binding': [2]},
+    });
+
+    assert.equal(bad.strict, false);
+    assert.deepEqual(bad.rules, {});
+    assert.match(bad.warning ?? '', /skipTypeChecking.*rules/);
+    assert.doesNotMatch(JSON.stringify(bad), /private/);
+  }
+
   const enabled = await configure({
     ...analyzer,
-    skipTypeChecking: true,
-    checkUnknownEvents: true,
     rules: {
+      'no-unknown-event': 'warn',
+      'no-invalid-boolean-binding': 'off',
+      'no-noncallable-event-binding': 'off',
+      'no-boolean-in-attribute-binding': 'off',
+      'no-complex-attribute-binding': 'off',
+      'no-nullable-attribute-binding': 'off',
       'no-incompatible-type-binding': [2],
+      'no-incompatible-property-type': 'off',
       'no-unknown-tag-name': ['warning'],
     },
   });

@@ -360,6 +360,11 @@ html\`<packed-element .value=\${size("hello")}></packed-element>\`;`,
     settingsClient,
     `import type {RuleLevel} from '@ts7-lit-analyzer/analyzer-core';
 import {ruleLevel} from '@ts7-lit-analyzer/analyzer-core/project-settings';
+import * as settings from '@ts7-lit-analyzer/analyzer-core/project-settings';
+
+// @ts-expect-error The list of retired switches is no longer public.
+settings.ruleAliases;
+export {settings};
 
 const id = 'no-unknown-event';
 const scalars = new Map<string, number | boolean>([
@@ -404,6 +409,20 @@ export function query(result: engine.DiscoveryResult) {
 
   checkDeclarations(settingsClient, coreProbe);
   const settings = await import(pathToFileURL(settingsClient).href);
+  const installed = settings.settings;
+  assert.equal('ruleAliases' in installed, false);
+  assert.equal(new Set(installed.ruleIds).size, 24);
+  assert.equal(installed.ruleIds.length, 24);
+  assert.throws(
+    () => installed.ruleProfile({skipUnknownTags: false}),
+    /skipUnknownTags.*rules/
+  );
+
+  assert.throws(
+    () => installed.ruleProfile({rules: {unknown: true}}),
+    /Unsupported rule/
+  );
+
   const invalidLevel = /Invalid level for rules\.no-unknown-event/;
   for (const [value, level] of [
     [false, 'off'],
@@ -979,12 +998,12 @@ customElements.define('packed-element', PackedElement);`,
   await writeFile(
     shared,
     JSON.stringify({
-      compilerOptions: {plugins: [{...options, skipCssChecks: 1}]},
+      compilerOptions: {plugins: [{...options, skipCssChecks: false}]},
     })
   );
   const unsupported = runNested(ci);
   assert.equal(unsupported.status, 2);
-  assert.match(unsupported.stderr, /skipCssChecks/);
+  assert.match(unsupported.stderr, /skipCssChecks.*rules/);
   assert.equal(unsupported.stdout, '');
   assert.equal(await readFile(join(nested, 'result.md'), 'utf8'), saved);
   await writeFile(shared, original);

@@ -21,7 +21,11 @@ const native = await nativePreview();
 type Counts = Record<string, number>;
 interface EditorReport {
   problems: string[];
-  rules: {profiles: {config: string; lines: string[]}[]; invalidEvent: string};
+  rules: {
+    profiles: {config: string; lines: string[]}[];
+    invalidEvent: string;
+    retired: string;
+  };
   catalog: {initial: string[]; updated: string[]};
   work: {
     members: number;
@@ -101,6 +105,13 @@ async function verify(scale: number) {
     assert.equal(rules.profiles.length, 11);
     assert.equal(rules.profiles[0].lines.length, 4);
     try {
+      await writeFile(parent, rules.retired);
+      const retired = runProfile();
+      assert.ifError(retired.error);
+      assert.equal(retired.status, 2, retired.stdout + retired.stderr);
+      assert.equal(retired.stdout, '');
+      assert.match(retired.stderr, /checks\.json.*skipUnknownTags.*rules/);
+
       for (const {config, lines} of rules.profiles) {
         await writeFile(parent, config);
         const profile = runProfile();
