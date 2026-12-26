@@ -16,7 +16,10 @@ import {
   collectMemberDocumentation,
   isDispatchEventCall,
 } from '../discovery/jsdoc.js';
-import {builtInFrameworkStrategies} from '../strategies/index.js';
+import {
+  builtInFrameworkStrategies,
+  mayUseConfiguration,
+} from '../strategies/index.js';
 import {changedRange} from '../templates/method-edit.js';
 
 function contributes(node: Node): boolean {
@@ -118,6 +121,8 @@ export function implementationEdit(before: SourceFile, after: SourceFile) {
     old.getStart() === current.getStart() &&
     old.end + delta === current.end &&
     old.parent.kind === current.parent.kind &&
+    !mayUseConfiguration(old) &&
+    !mayUseConfiguration(current) &&
     (!isMethodDeclaration(old.parent) ||
       isDeepStrictEqual(
         documentation(old.parent),

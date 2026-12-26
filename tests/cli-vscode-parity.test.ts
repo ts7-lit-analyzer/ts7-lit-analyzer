@@ -165,16 +165,9 @@ test(bindingParity, desktopTest, async (t) => {
 // These editor fixtures also run the built CLI and compare its output with VS Code.
 const reference = 'tests/editor/reference-host.ts';
 test(
-  'Reference launch target supports inherited attributes and mapped source navigation',
+  'Reference launch target completes inherited inline and constant aliases and maps source navigation',
   desktopTest,
   (context) => runDesktopDriver(context, {script: reference})
-);
-
-test.skip(
-  'FIXME #99: VS Code completes the inherited alias from constant decorator options',
-  desktopTest,
-  (context) =>
-    runDesktopDriver(context, {script: reference, args: ['--constant-options']})
 );
 
 for (const [name, script, args] of [

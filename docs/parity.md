@@ -77,10 +77,10 @@ Use `?data-loading=${busy}` to toggle a CSS selector such as `[data-loading]`. B
 
 ### Component discovery
 
-| Scenario                                                                        | Legacy                                                        | TS7                                                                                                                         |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.            |
-| A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Resolves `options` and recognizes `aka`.                      | Keeps the property type but misses `aka`. Use `@property({attribute: 'aka'})` to make the alias visible.[^property-options] |
+| Scenario                                                                        | Legacy                                                        | TS7                                                                                                                  |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.     |
+| A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Recognizes `aka` and warns about `typo` in both forms.        | Recognizes `aka`, warns about `typo` and checks the declared property type as for inline options.[^property-options] |
 
 [Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#113](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/113) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer-ts7/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/33).
 
@@ -300,7 +300,7 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 
 [^material]: [Material Web CLI results by binding type](research/2026-12-13-material-cli-coverage.md#rerun-on-december-22-2026).
 
-[^property-options]: [Issue #99 tracks support for constant options passed to `@property`](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/99).
+[^property-options]: The [strict CLI test](../packages/analyzer-cli/e2e/playground.test.ts) compares both forms in [the example for #99](../tests/fixtures/reference/apps/playground/examples/property-options.ts). TS7 requires an earlier same-file `const` object used only in verified property decorators. Imported, mutated or escaped objects leave attribute checks incomplete. The [registry tests](../tests/registry-integration.test.ts) cover inheritance, disabled attributes and installed JavaScript.
 
 [^cli]: [Historical CLI](../tests/legacy-cli-baseline.test.ts), [current CLI](../packages/analyzer-cli/e2e/configuration.test.ts) and [TS7 project selection and exit policy](../packages/analyzer-cli/e2e/project.test.ts).
 

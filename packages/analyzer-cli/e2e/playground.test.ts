@@ -195,12 +195,12 @@ test('inline decorator options recognize aka and preserve the label type', () =>
   );
   assert.match(
     output,
-    /25:3–25:7  warning  Unknown attribute 'typo' on <inline-options>/
+    /25:3–25:7  warning  Unknown attribute 'typo' on <inline-options>\.  \(no-unknown-attribute\)/
   );
   assert.doesNotMatch(output, /property-options.ts:23:/);
 });
 
-test.skip('FIXME #99: constant decorator options preserve the alias, typo warning and label type', () => {
+test('constant decorator options preserve the alias, typo warning and label type', () => {
   const output = exampleOutput('property-options.ts');
   assert.match(
     output,
@@ -209,9 +209,11 @@ test.skip('FIXME #99: constant decorator options preserve the alias, typo warnin
   assert.doesNotMatch(output, /property-options.ts:18:/);
   assert.match(
     output,
-    /20:3–20:7  warning  Unknown attribute 'typo' on <referenced-options>/
+    /20:3–20:7  warning  Unknown attribute 'typo' on <referenced-options>\.  \(no-unknown-attribute\)/
   );
+
   assert.doesNotMatch(output, /Incomplete coverage/);
+  assert.match(output, /Checked 1 file\. 2 errors\. 2 warnings\.$/);
 });
 
 test('property writes use setter and field types and reject only the invalid icon', () => {

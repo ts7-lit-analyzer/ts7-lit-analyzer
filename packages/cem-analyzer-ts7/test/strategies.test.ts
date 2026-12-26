@@ -515,6 +515,218 @@ test('keeps attribute spelling, explicit defaults and conversion syntax across L
   );
 });
 
+test('shared property options retain each decorator and the original option ranges', async () => {
+  const source = dedent`
+    import {property as field} from 'lit/decorators';
+    const shared = ({attribute: 'aka', reflect: true, type: String}) as const;
+    const disabled = {attribute: false} as const;
+    const mapOptions = {attribute: 'other-name'};
+    const uncertain = {attribute: 'before', ...extra, attribute: 'after'};
+    const final = {...extra, state: false, attribute: 'final'};
+    class First extends HTMLElement {
+      @field(shared) label = '';
+      @field(disabled) hidden = false;
+      @field(uncertain) pending = '';
+      @field(final) ready = '';
+    }
+    class Second extends HTMLElement {
+      @field((shared)) title = '';
+      static properties = {other: mapOptions};
+    }
+    function unrelated(shared: any) { shared.attribute = 'shadow'; }
+  `;
+  await withProject(
+    {
+      '/virtual/index.ts': source,
+      [litPackage[0]]: litPackage[1],
+      [decoratorDeclarations[0]]: decoratorDeclarations[1],
+    },
+    async ({program, checker, sourceFile}) => {
+      const [first, second] = await collectFrameworkMetadata({
+        program,
+        checker,
+        sourceFiles: [sourceFile],
+      });
+
+      assert.deepEqual(first.attributes, [
+        {name: 'aka', fieldName: 'label'},
+        {name: 'final', fieldName: 'ready'},
+      ]);
+      assert.deepEqual(second.attributes, [{name: 'aka', fieldName: 'title'}]);
+      assert.equal(first.memberConfigurations?.[1].attribute.kind, 'disabled');
+      assert.equal(first.issues[0].range?.start, source.indexOf('...extra'));
+      assert.equal(
+        second.memberConfigurations?.[1].attribute.kind,
+        'unresolved'
+      );
+
+      for (const [fragment, memberName, decorator] of [
+        [first, 'label', '@field(shared)'],
+        [second, 'title', '@field((shared))'],
+      ] as const) {
+        const config = fragment.memberConfigurations![0];
+        assert.equal(config.memberName, memberName);
+        assert.equal(config.owner, fragment.declaration.id);
+        assert.equal(config.range.start, source.indexOf(decorator));
+        assert.equal(
+          source.slice(config.range.start, config.range.end),
+          decorator
+        );
+        assert.deepEqual(
+          config.options.map(({name, range}) => [
+            name,
+            source.slice(range.start, range.end),
+          ]),
+          [
+            ['attribute', "'aka'"],
+            ['reflect', 'true'],
+            ['type', 'String'],
+          ]
+        );
+      }
+    }
+  );
+});
+
+test('unproven property options keep uncertainty at the argument', async () => {
+  const cases = [
+    'missing',
+    'imported',
+    'mutable',
+    'late',
+    'dynamic',
+    'alias',
+    'exposed',
+    'published',
+    'escaped',
+    'shorthand',
+    'modified',
+    'fake',
+    'consumed',
+    'ambiguous',
+  ];
+  const source = `
+    import {property} from 'lit/decorators';
+    import {imported} from './other.js';
+    let mutable = {attribute: 'mutable'};
+    const dynamic: {attribute: 'dynamic'} = make();
+    const original = {attribute: 'original'};
+    const alias = original;
+    export const exposed = {attribute: 'exposed'};
+    const published = {attribute: 'published'};
+    export {published as publicOptions};
+    const escaped = {attribute: 'escaped'};
+    consume(escaped);
+    const shorthand = {attribute: 'shorthand'};
+    const container = {shorthand};
+    const modified = {attribute: 'modified'};
+    modified.attribute = 'changed';
+    const fake = {attribute: 'fake'};
+    function __decorate(...args: unknown[]) {}
+    class Other extends HTMLElement { value = ''; }
+    __decorate([property(fake)], Other.prototype, 'value', void 0);
+    const consumed = {attribute: 'consumed'};
+    function shadow(property: any) {
+      class Inner { @property(consumed) another = ''; }
+    }
+    // 🎟 Conflicting bindings can have individual symbol identities.
+    const ambiguous = {attribute: 'first'};
+    const ambiguous = {attribute: 'second'};
+    class Example extends HTMLElement {
+      ${cases.map((name, i) => `@property(${name}) value${i} = '';`).join('\n')}
+      @property({attribute: 'known'}) independent = '';
+    }
+    const late = {attribute: 'late'};
+    factory();
+    const early = {attribute: 'not-yet-initialized'};
+    function factory() {
+      class Early extends HTMLElement { @property(early) label = ''; }
+    }
+    const outer = {attribute: 'outer'};
+    function nested(outer: unknown) {
+      class Shadowed extends HTMLElement { @property(outer) label = ''; }
+    }
+  `;
+  await withProject(
+    {
+      '/virtual/index.ts': source,
+      '/virtual/other.ts': "export const imported = {attribute: 'imported'};",
+      [litPackage[0]]: litPackage[1],
+      [decoratorDeclarations[0]]: decoratorDeclarations[1],
+    },
+    async ({program, checker, sourceFile}) => {
+      const fragments = await collectFrameworkMetadata({
+        program,
+        checker,
+        sourceFiles: [sourceFile],
+      });
+      const example = fragments.find((item) =>
+        item.declaration.id.endsWith('#Example')
+      );
+      assert.ok(example);
+      assert.deepEqual(example.attributes, [
+        {name: 'known', fieldName: 'independent'},
+      ]);
+      assert.deepEqual(
+        example.issues.map(({range}) => source.slice(range?.start, range?.end)),
+        cases
+      );
+      for (const name of ['Other', 'Early', 'Shadowed']) {
+        const record = fragments.find((item) =>
+          item.declaration.id.endsWith('#' + name)
+        );
+        assert.equal(
+          record?.memberConfigurations?.[0].attribute.kind,
+          'unresolved',
+          name
+        );
+      }
+    }
+  );
+});
+
+test('only verified installed helper calls can share constant options', async () => {
+  const text = dedent`
+    import {property as field} from 'lit/decorators.js';
+    import {__decorate as apply} from 'tslib';
+    function __decorate(...args: unknown[]) {}
+    const shared = {attribute: 'shared'};
+    const escaped = {attribute: 'escaped'};
+    class First extends HTMLElement {}
+    class Second extends HTMLElement {}
+    class Other extends HTMLElement {}
+    apply([field(shared)], First.prototype, 'title', void 0);
+    apply([field(shared)], Second.prototype, 'label', void 0);
+    apply([field(escaped)], First.prototype, 'value', void 0);
+    __decorate([field(escaped)], Other.prototype, 'other', void 0);
+  `;
+  await withProject(
+    {'/virtual/index.ts': text},
+    async ({checker, program, sourceFile}) => {
+      const fragments = await litFrameworkStrategy.collect({
+        checker,
+        program,
+        sourceFiles: [sourceFile],
+        supplementary: true,
+      });
+
+      const writes = fragments.flatMap((fragment) =>
+        (fragment.configurationWrites ?? []).flatMap((write) =>
+          write.kind === 'member' ? [write.configuration] : []
+        )
+      );
+      assert.deepEqual(
+        writes.map((entry) => [entry.memberName, entry.attribute.kind]),
+        [
+          ['title', 'explicit'],
+          ['value', 'unresolved'],
+          ['label', 'explicit'],
+        ]
+      );
+    }
+  );
+});
+
 test('retains converter forms without serializing source bodies or executing them', async () => {
   const source = dedent`
     import {LitElement} from 'lit';

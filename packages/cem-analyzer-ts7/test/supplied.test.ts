@@ -1637,6 +1637,68 @@ async function observe(
   };
 }
 
+for (const observed of [true, false]) {
+  test(`${observed ? 'observed' : 'unobserved'} edits reconsider every use of a local decorator constant`, async (t) => {
+    const files = inputs();
+    files.set(config, settings({experimentalDecorators: true}));
+    files.set(
+      '/src/node_modules/lit/decorators.d.ts',
+      'export declare function property(options: unknown): any;'
+    );
+    const source = [
+      "import {property} from 'lit/decorators.js';",
+      "import './shared.js';",
+      'declare const tag: (strings: TemplateStringsArray, ...values: unknown[]) => string;',
+      "const options = {attribute: 'aka'};",
+      'const another = {};',
+      'function configure(): void {}',
+      'configure();',
+      'tag`<before>${another}`;',
+      'export class Card extends HTMLElement { @property(options) label = ""; }',
+      "customElements.define('x-card', Card);",
+    ].join('\n');
+    files.set(a, source);
+    const fx = await setup(t, files);
+    const initial = await fx.compare();
+    const card = (view: DiscoveryResult) => byTag(view, 'x-card');
+    const original = card(initial);
+    const independent = byTag(initial, 'x-input');
+    const alias = [{name: 'aka', fieldName: 'label'}];
+    assert.deepEqual(original.declaration.attributes, alias);
+
+    for (const text of [
+      source.replace(
+        'void {}',
+        "void { const value = 'changed'; options.attribute = value; }"
+      ),
+      source,
+      source.replace('${another}', '${(options)}'),
+      source,
+      source.replace('${another}', '${options}'),
+      source,
+      source.replace('<before>', '<after>'),
+    ]) {
+      if (observed) {
+        await observe(fx, a, text);
+        assert.equal(
+          fx.context.observedTransition?.impact,
+          text.includes('<after>') ? 'local' : 'shared'
+        );
+      } else {
+        files.set(a, text);
+        await fx.refresh();
+      }
+
+      const current = await fx.compare();
+      const safe = text === source || text.includes('<after>');
+      assert.deepEqual(card(current).declaration.attributes, safe ? alias : []);
+      assert.equal(card(current).analysis.issues.length, safe ? 0 : 1);
+      assert.equal(byTag(current, 'x-input'), independent);
+      assert.deepEqual(original.declaration.attributes, alias);
+    }
+  });
+}
+
 for (const move of [
   'after closure',
   'during validation',

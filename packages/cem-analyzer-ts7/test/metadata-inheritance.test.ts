@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'vitest';
+import {API} from 'typescript/async';
 
 import dedent from 'ts-dedent';
 import {createTestProject} from '../../../tests/project-builder.js';
@@ -10,6 +11,12 @@ import {
   fixture,
 } from '../../../tests/helpers/declaration-metadata.js';
 
+import {
+  createEmbeddedDiscovery,
+  ProjectContext,
+  withAnalyzerWork,
+  type AnalyzerWork,
+} from '../dist/embedded.js';
 import {
   AnalysisCapability,
   createDiscoverySession,
@@ -286,6 +293,145 @@ test('a compiled mixin preserves the unique class constructor as documentation o
       assert.ok(entry?.identifierRange);
     }
   );
+});
+
+test('installed decorator options follow body and template edits outside the consumer program', async (t) => {
+  const {root} = createTestProject(t.onTestFinished);
+  const app = await fixture(root, {installed: true});
+  const file = join(app, 'view.ts');
+  const js = join(root, 'node_modules/metadata-kit/dist/base.js');
+  const configFileName = join(app, 'tsconfig.json');
+  const options = {
+    mode: 'consumer',
+    currentDirectory: app,
+    configFileName,
+  } as const;
+  const runtime =
+    (await readFile(js, 'utf8'))
+      .replace(
+        'export class Base',
+        [
+          "const options = {type: String, attribute: 'appearance'};",
+          'function configure() {}',
+          'configure();',
+          'export class Base',
+        ].join('\n')
+      )
+      .replace(
+        "property({ type: String, attribute: 'appearance' })",
+        'property(options)'
+      ) + '\nconst another = {}; tag`value: ${another}`;';
+  await writeFile(js, runtime);
+
+  const api = new API({cwd: app, runExternalCode: false});
+  t.onTestFinished(() => api.close());
+  async function acquire() {
+    const snapshot = await api.createSnapshot({
+      openProjects: [configFileName],
+      openFiles: [file],
+      ensurePrograms: true,
+    });
+    const project = snapshot.getConfiguredProject(configFileName);
+    assert.ok(project);
+    assert.equal(await project.program.getSourceFile(js), undefined);
+    return {snapshot, project, scope: [file]};
+  }
+
+  const context = new ProjectContext(api, 0, await acquire());
+  t.onTestFinished(() => context.dispose());
+  const supplied = await createEmbeddedDiscovery(
+    {...options, eagerness: 'lazy'},
+    context
+  );
+  const lazy = await createDiscoverySession({...options, eagerness: 'lazy'});
+  t.onTestFinished(() => lazy.dispose());
+  await lazy.collectScope([file]);
+
+  async function read(session: LazyDiscoverySession) {
+    const id = component(await session.collect(), 'Direct').declarationEvidence
+      .id;
+    return component(await session.enrich([id]), 'Direct');
+  }
+
+  let retained = [await read(supplied), await read(lazy)];
+  const aliases = [{name: 'appearance', fieldName: 'variant'}];
+  let previousText = runtime;
+
+  for (const text of [
+    runtime.replace(
+      'configure() {}',
+      "configure() { options.attribute = 'other'; }"
+    ),
+    runtime,
+    runtime.replace('${another}', '${options}'),
+    runtime,
+  ]) {
+    const {snapshotId} = await supplied.collect();
+    const work: AnalyzerWork = {counts: {}, decisions: [], paths: []};
+    await withAnalyzerWork(work, () =>
+      context.refresh(
+        async () => ({
+          ...(await acquire()),
+          metadataOverlays: new Map([[js, text]]),
+          documentEdit: {
+            fileName: js,
+            previousText,
+            text,
+            baseSnapshotId: snapshotId,
+          },
+          assertCurrent() {},
+          async validate() {},
+        }),
+        {observedEdit: true}
+      )
+    );
+
+    assert.ok(
+      work.decisions.includes('metadata-changed'),
+      work.decisions.join(', ')
+    );
+    const observed = await read(supplied);
+    await writeFile(js, text);
+    await lazy.update([]);
+    const refreshed = await read(lazy);
+    const fresh = await createDiscoverySession(options);
+    try {
+      const expected = component(await fresh.collect(), 'Direct');
+      assert.deepEqual(
+        expected.declaration.attributes,
+        text === runtime ? aliases : []
+      );
+      assert.equal(
+        !!(expected.analysis.incomplete & AnalysisCapability.attributes),
+        text !== runtime
+      );
+
+      for (const record of [observed, refreshed]) {
+        assert.deepEqual(
+          record.declaration.attributes,
+          expected.declaration.attributes
+        );
+        assert.deepEqual(
+          record.memberConfigurations,
+          expected.memberConfigurations
+        );
+        assert.deepEqual(record.bindingEvidence, expected.bindingEvidence);
+        assert.equal(record.analysis.incomplete, expected.analysis.incomplete);
+      }
+
+      for (const prior of retained) {
+        assert.deepEqual(
+          prior.declaration.attributes,
+          previousText === runtime ? aliases : []
+        );
+      }
+    } finally {
+      await fresh.dispose();
+    }
+
+    retained = [observed, refreshed];
+    previousText = text;
+  }
 });
 
 for (const installed of [false, true]) {
