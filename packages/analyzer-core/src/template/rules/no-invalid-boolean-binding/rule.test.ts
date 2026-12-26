@@ -2,6 +2,8 @@ import {markup, testRule} from '../../../../test/rule-fixture.js';
 
 testRule('no-invalid-boolean-binding', {
   valid: [
+    markup('<div ?data-loading=${true}></div>'),
+    markup('<svg><g ?data-loading=${false}></g></svg>'),
     markup('<input ?disabled=${true}>'),
     markup('<input ?required=${false}>'),
     markup('<iframe ?seamless=${true}></iframe>'),

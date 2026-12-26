@@ -29,7 +29,6 @@ function analyze(workspace: string, app: string) {
 
 const catalogFinding = `src/main.ts:18:28–18:37  error  Type 'string[]' is not assignable to '("back" | "menu")[]'.  (no-incompatible-type-binding)`;
 const catalogCoverage = `Incomplete coverage — 1 issue\n\nsrc/main.ts:20:9–20:71  issue  Cannot establish child semantics for ''.  (binding-type-unavailable)`;
-const playgroundFinding = `src/main.ts:8:10–8:21  error  Boolean binding 'data-active' targets a non-boolean attribute.  (no-invalid-boolean-binding)`;
 
 export async function checkReferenceApps(root: string) {
   const samples: Record<string, number[]> = {};
@@ -48,8 +47,8 @@ export async function checkReferenceApps(root: string) {
   });
   assert.deepEqual(offers, {status: 0, output: 'Checked 1 file. 0 errors.'});
   assert.deepEqual(playground, {
-    status: 1,
-    output: `${playgroundFinding}\n\nChecked 1 file. 1 error.`,
+    status: 0,
+    output: 'Checked 1 file. 0 errors.',
   });
 
   const card = join(root, cardPath);

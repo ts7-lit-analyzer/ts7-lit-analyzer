@@ -286,6 +286,81 @@ customElements.define('x-list', List);
     }
   );
 
+  test(`${mode} checks data presence, text and explicit targets independently`, async (t) => {
+    const source =
+      imports +
+      [
+        'class FlagHost extends LitElement {',
+        '  static properties = {',
+        '    label: {attribute: "data-label", type: String},',
+        '    active: {attribute: "data-active", type: Boolean},',
+        '    opaque: {attribute: "data-opaque", converter: (s: string) => s},',
+        '  };',
+        '  label = ""; active = false; opaque = "";',
+        '}',
+        'customElements.define("flag-host", FlagHost);',
+        'declare const busy: boolean, maybe: boolean | null | undefined, text: string;',
+        'declare const uncertain: unknown;',
+        markup('<div ?data-loading=${busy} ?data-label=${maybe}></div>'),
+        markup(
+          '<flag-host ?data-loading=${maybe} ?data-active=${busy}></flag-host>'
+        ),
+        markup('<flag-host ?data-a=${null} ?data-b=${undefined}></flag-host>'),
+        markup('<div ?data-a=${undefined} ?data-b=${null}></div>'),
+        markup('😀<div ?DATA-FLAG=${text} data-ordinary=${busy}></div>'),
+        markup(
+          '<flag-host ?data-string=${text} ?data-label=${text}></flag-host>'
+        ),
+        markup(
+          '<flag-host ?data-active=${text} ?data-opaque=${text}></flag-host>'
+        ),
+        markup('<input ?disabled=${busy} ?type=${text}>'),
+        markup('<div ?data-uncertain=${uncertain}></div>'),
+        markup('<div data-loading=${text}></div>'),
+      ].join('\r\n');
+    const {analyze} = await project(t, source, mode);
+    const ordinary = 'no-boolean-in-attribute-binding';
+    const expected = [
+      [mismatch, 'DATA-FLAG'],
+      [ordinary, 'data-ordinary'],
+      [mismatch, 'data-string'],
+      [toggle, 'data-label'],
+      [mismatch, 'data-active'],
+      [toggle, 'type'],
+    ];
+    const rangeOf = (name: string) => {
+      const start = source.lastIndexOf(name + '=');
+      return {start, end: start + name.length};
+    };
+
+    for (const strict of [false, true]) {
+      for (const disabled of [undefined, toggle, mismatch, ordinary]) {
+        const result = await analyze({
+          strict,
+          rules: disabled ? {[disabled]: 'off'} : {},
+        });
+
+        assert.deepEqual(
+          result.diagnostics.map(({source, severity, range}) => [
+            source,
+            severity,
+            range,
+          ]),
+          expected
+            .filter(([id]) => id !== disabled)
+            .map(([id, name]) => [id, 'error', rangeOf(name)])
+        );
+        assert.deepEqual(
+          result.issues.map(({code, range}) => [code, range]),
+          [
+            ['binding-type-unavailable', rangeOf('data-opaque')],
+            ['binding-type-unavailable', rangeOf('data-uncertain')],
+          ]
+        );
+      }
+    }
+  });
+
   test(
     mode +
       ' checks element values separately from directive placement, arity and payload',

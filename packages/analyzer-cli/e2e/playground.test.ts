@@ -10,8 +10,8 @@ const cli = join(repository, 'packages/analyzer-cli/dist/bin.js');
 const playground = join(repository, 'tests/fixtures/reference/apps/playground');
 
 test('a closed stdout pipe takes precedence over a failed check', async () => {
-  const child = spawn(process.execPath, [cli, 'src/main.ts'], {
-    cwd: playground,
+  const child = spawn(process.execPath, [cli, 'data-presence.ts'], {
+    cwd: join(playground, 'examples'),
     timeout: 30000,
   });
   const closed = once(child, 'close');
@@ -53,7 +53,6 @@ test('the Playground strict profile reports its exact findings and coverage gaps
       "examples/cases.ts:37:19–37:25  error  Type '42' is not assignable to '[number, number]'.  (no-incompatible-type-binding)",
       "examples/cases.ts:38:19–38:26  warning  Unknown slot 'missing'.  (no-unknown-slot)",
       "examples/cases.ts:40:11–40:19  warning  Unknown property 'readonly' on <input>.  (no-unknown-property)",
-      "examples/cases.ts:40:29–40:40  error  Boolean binding 'data-active' targets a non-boolean attribute.  (no-invalid-boolean-binding)",
       "examples/cases.ts:41:8–41:15  warning  Unknown attribute 'viewbox' on <svg>.  (no-unknown-attribute)",
       "examples/cases.ts:41:36–41:47  warning  Unknown attribute 'unknown-svg' on <circle>.  (no-unknown-attribute)",
       'examples/cases.ts:42:4–42:18  warning  Unknown HTML element <unknown-sample>.  (no-unknown-tag-name)',
@@ -65,9 +64,23 @@ test('the Playground strict profile reports its exact findings and coverage gaps
       "examples/cases.ts:37:33–37:39  issue  Cannot establish property semantics for 'locked'.  (binding-type-unavailable)",
       "examples/cases.ts:40:11–40:19  issue  Cannot establish property semantics for 'readonly'.  (unknown-template-member)",
       '',
-      'Checked 1 file. 4 errors. 5 warnings.',
+      'Checked 1 file. 3 errors. 5 warnings.',
     ].join('\n')
   );
+});
+
+test('both profiles distinguish data presence from explicit targets and ordinary text', () => {
+  const expected = [
+    "examples/data-presence.ts:18:20–18:32  error  Type 'string' is not assignable to 'boolean | null | undefined'.  (no-incompatible-type-binding)",
+    "examples/data-presence.ts:19:15–19:25  error  Boolean binding 'data-label' targets a non-boolean attribute.  (no-invalid-boolean-binding)",
+    "examples/data-presence.ts:21:8–21:20  error  Serialize the boolean value for 'data-loading' explicitly as text.  (no-boolean-in-attribute-binding)",
+    "examples/data-presence.ts:22:29–22:33  error  Boolean binding 'type' targets a non-boolean attribute.  (no-invalid-boolean-binding)",
+    '',
+    'Checked 1 file. 4 errors.',
+  ].join('\n');
+
+  assert.equal(exampleOutput('data-presence.ts', 1, ['--no-strict']), expected);
+  assert.equal(exampleOutput('data-presence.ts'), expected);
 });
 
 test('only the misspelled native attribute leaves incomplete coverage', () => {

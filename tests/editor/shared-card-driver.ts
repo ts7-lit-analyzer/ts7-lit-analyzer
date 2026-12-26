@@ -168,9 +168,11 @@ async function verifyNativeAttributes(host: TestHost) {
 
 async function verifyExamples(host: TestHost) {
   const project = 'playground/examples';
+  let verifyDataPresence: (() => void) | undefined;
   for (const [file, count] of [
     ['bindings.ts', 6],
-    ['cases.ts', 9],
+    ['cases.ts', 8],
+    ['data-presence.ts', 4],
     ['listeners.ts', 1],
     ['tuple-properties.ts', 1],
     ['property-options.ts', 3],
@@ -183,13 +185,20 @@ async function verifyExamples(host: TestHost) {
       () => findings(doc).length === count
     );
     await host.orchestration.idle();
-    assert.deepEqual(
-      findings(doc)
-        .map((item) => problemLine(doc, item, ''))
-        .sort(),
-      expected,
-      file
-    );
+    const verifySavedFindings = () => {
+      assert.deepEqual(
+        findings(doc)
+          .map((item) => problemLine(doc, item, ''))
+          .sort(),
+        expected,
+        file
+      );
+    };
+
+    verifySavedFindings();
+    if (file === 'data-presence.ts') {
+      verifyDataPresence = verifySavedFindings;
+    }
 
     if (file === 'tuple-properties.ts') {
       const [problem] = findings(doc);
@@ -252,7 +261,10 @@ async function verifyExamples(host: TestHost) {
       await verifyListDefault(host, doc, expected);
     }
   }
+
   await verifyEventEvidence(host);
+  assert.ok(verifyDataPresence);
+  return verifyDataPresence;
 }
 
 async function verifyListDefault(
@@ -462,7 +474,7 @@ export async function run() {
   const host = await extension.activate();
   await verifyDirectiveCoverage(host);
   await verifyNativeAttributes(host);
-  await verifyExamples(host);
+  const verifyDataPresence = await verifyExamples(host);
   const docs: vscode.TextDocument[] = [];
   for (const app of apps) docs.push(await open('apps/' + app + '/src/main.ts'));
   const report = () =>
@@ -471,7 +483,7 @@ export async function run() {
   const initial = apps.map((app) => fresh(app));
   assert.deepEqual(
     initial.map((items) => items.length),
-    [1, 0, 1]
+    [1, 0, 0]
   );
   await until(
     'saved initial shop diagnostics',
@@ -513,6 +525,7 @@ export async function run() {
   );
   await host.orchestration.idle();
   assert.deepEqual(report(), initial);
+  verifyDataPresence();
   const control = runtimes[2];
   const revision = control.revision;
   const versions = docs.map((doc) => doc.version);
@@ -545,7 +558,7 @@ export async function run() {
     const expected = apps.map((app) => fresh(app));
     assert.deepEqual(
       expected.map((items) => items.length),
-      [2, 1, 1]
+      [2, 1, 0]
     );
     assert.deepEqual(expected[2], initial[2]);
     await until(
@@ -553,6 +566,7 @@ export async function run() {
       () => JSON.stringify(report()) === JSON.stringify(expected)
     );
     await host.orchestration.idle();
+    verifyDataPresence();
     assert.deepEqual(
       docs.map((doc) => doc.version),
       versions
