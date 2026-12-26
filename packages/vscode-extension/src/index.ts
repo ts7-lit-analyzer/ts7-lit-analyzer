@@ -20,6 +20,7 @@ import {
   type ConnectionState,
 } from './host/native-connection.js';
 import {NativeProjectRouter} from './host/native-project-router.js';
+import {registerTagClosing} from './host/tag-closing.js';
 import {LitProviders} from './host/providers.js';
 import {applyQuickFix} from './host/quick-fixes.js';
 import {StylesheetProviders} from './host/stylesheet-providers.js';
@@ -41,6 +42,8 @@ export async function activate(
   const logger = new ExtensionLogger(readSettings().loggingLevel);
   let owner: NativeConnection | undefined;
   let coordinator: EditorAnalysisCoordinator | undefined;
+  let native: NativeAPI | undefined;
+  let tagClosing: ReturnType<typeof registerTagClosing>;
   let closing = false;
   const draining = new Set<Promise<void>>();
   const providers = new LitProviders(() => coordinator, logger);
@@ -56,6 +59,8 @@ export async function activate(
   function stop() {
     const previous = coordinator;
     coordinator = undefined;
+    tagClosing?.dispose();
+    tagClosing = undefined;
     stylesheets.connection(undefined);
     providers.reset();
     if (previous) {
@@ -99,6 +104,10 @@ export async function activate(
       logger,
     });
     coordinator.initialize();
+    if (native) {
+      tagClosing = registerTagClosing(native, coordinator);
+    }
+
     providers.startup.ready();
     logger.normal('server.ready');
   }
@@ -110,6 +119,7 @@ export async function activate(
     const api = await extension?.activate();
     if (!api?.onLanguageServerInitialized)
       throw new Error('Missing native-preview API');
+    native = api;
     owner = new NativeConnection(api, editorFile, report, undefined, () =>
       stylesheets.demand()
     );

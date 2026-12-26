@@ -61,18 +61,21 @@ function usesSvgChildren(
     : document.svgFragment;
 }
 
+export function openAt(item: LitElementRecord, start: number) {
+  return (
+    item.startTagRange.end <= start &&
+    start < (item.endTagRange?.start ?? item.range.end) &&
+    !item.selfClosing
+  );
+}
+
 /** parse5 drops unfinished start tags. Find the closest open ancestor. */
 export function svgChildContext(
   document: LitTemplateDocument,
   start: number,
   closing = false
 ) {
-  const parent = document.elements.findLast(
-    (item) =>
-      item.startTagRange.end <= start &&
-      start < (item.endTagRange?.start ?? item.range.end) &&
-      !item.selfClosing
-  );
+  const parent = document.elements.findLast((item) => openAt(item, start));
   if (closing && parent) {
     return parent.namespace === 'svg';
   }
@@ -80,18 +83,26 @@ export function svgChildContext(
   return usesSvgChildren(document, parent);
 }
 
-export function markupPosition(
+export function markupDocument(
   result: Pick<TemplateAnalysisResult, 'documents'>,
-  offset: number,
-  mode: 'completion' | 'hover' | 'definition'
-): MarkupPosition | undefined {
+  offset: number
+) {
   const documents = result.documents.filter(
     (doc) => doc.templateRange.start <= offset && offset < doc.templateRange.end
   );
   const document = documents.sort(
     (a, b) => b.templateRange.start - a.templateRange.start
   )[0];
-  if (!document || document.hasStaticValueUncertainty) return;
+  return document?.hasStaticValueUncertainty ? undefined : document;
+}
+
+export function markupPosition(
+  result: Pick<TemplateAnalysisResult, 'documents'>,
+  offset: number,
+  mode: 'completion' | 'hover' | 'definition'
+): MarkupPosition | undefined {
+  const document = markupDocument(result, offset);
+  if (!document) return;
   const token = markupLocation(document, offset, mode);
   if (!token) return;
   const {elements, virtualText} = document;

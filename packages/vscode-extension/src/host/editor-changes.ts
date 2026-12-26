@@ -20,6 +20,7 @@ export interface PublishedEvidence {
   issues: TemplateAnalysisResult['issues'];
   diagnostics: TemplateAnalysisResult['diagnostics'];
   segments: SourceRange[];
+  interpolationEnds: readonly number[];
   templates: SourceRange[];
 }
 
@@ -175,6 +176,20 @@ export function publishedEvidence(
   result: TemplateAnalysisResult,
   sourceLength: number
 ): PublishedEvidence {
+  const segments: SourceRange[] = [];
+  const interpolationEnds: number[] = [];
+  for (const doc of result.documents) {
+    for (const {kind, sourceRange} of doc.mappings) {
+      if (kind === 'exact' || kind === 'boundary') {
+        segments.push(sourceRange);
+      } else if (kind === 'interpolation') {
+        // An empty static tail has no mapping. Its start can admit a
+        // request, but cannot prove a static edit for retaining Problems.
+        interpolationEnds.push(sourceRange.end);
+      }
+    }
+  }
+
   return {
     fileName: result.fileName,
     sourceLength,
@@ -184,13 +199,8 @@ export function publishedEvidence(
       ...result.documents,
       ...result.cssDocuments.filter((doc) => doc.origin === 'tag'),
     ].map((doc) => doc.templateRange),
-    segments: result.documents.flatMap((doc) =>
-      doc.mappings
-        .filter(
-          (mapping) => mapping.kind === 'exact' || mapping.kind === 'boundary'
-        )
-        .map((mapping) => mapping.sourceRange)
-    ),
+    segments,
+    interpolationEnds,
   };
 }
 

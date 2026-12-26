@@ -694,6 +694,7 @@ export async function collect(currentDirectory: string, fileName: string, text: 
     '  value:number=0;',
     '}',
     "customElements.define('packed-element', PackedElement);",
+    'html`<p>`;',
     'html`<button class="action" type="submit"></button><packed-element draggable="move"></packed-element>`;',
   ].join('\n');
   const registrySession = await corePackage.createRegistrySession({
@@ -721,6 +722,11 @@ export async function collect(currentDirectory: string, fileName: string, text: 
     );
     const prefix = (name: string) => packedMarkup.indexOf(name) + name.length;
     const file = '/virtual/index.ts';
+    const offset = prefix('<p>');
+    assert.deepEqual(await analysis.closingTag(file, offset), {
+      range: {start: offset, end: offset},
+      newText: '</p>',
+    });
     assert.match(
       (await analysis.hover(file, prefix('<bu'))).documentation,
       /button element/

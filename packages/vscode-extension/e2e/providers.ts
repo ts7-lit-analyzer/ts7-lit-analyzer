@@ -133,7 +133,7 @@ export async function run() {
   }
 }
 
-async function verifySdk(events: Sdk[], after: number) {
+export async function verifySdk(events: Sdk[], after: number) {
   const sdk = await until('active SDK', () =>
     events.length > after ? events.at(-1) : undefined
   );

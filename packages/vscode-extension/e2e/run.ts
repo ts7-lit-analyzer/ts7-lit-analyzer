@@ -22,13 +22,18 @@ import {
   ensureLitFixture,
 } from '../test/helpers/native-preview.js';
 
+const closing = process.argv.includes('--closing');
 const markup = process.argv.includes('--markup');
 const matrix = process.argv.includes('--matrix');
 const consumers = matrix || process.argv.includes('--consumers');
 const isolation = process.argv.includes('--isolation');
 const selective = isolation || process.argv.includes('--selective');
 const providers =
-  markup || consumers || selective || process.argv.includes('--providers');
+  closing ||
+  markup ||
+  consumers ||
+  selective ||
+  process.argv.includes('--providers');
 const native = await nativePreview();
 ensureLitFixture();
 const sdk = join(repository, 'node_modules/typescript');
@@ -133,7 +138,50 @@ try {
     );
   }
 
-  if (providers) {
+  if (closing) {
+    await writeFile(
+      join(workspace, 'response.ts'),
+      [
+        "import {html,css} from 'lit';",
+        'html`<x-probe`;',
+        'const value = 42;',
+        'html`<x-bound .data=${value}`;',
+        'html`<x-spaced .data=${value}`;',
+        'html`<x-expression .data=${value + 1 + 3}`;',
+        'html`<x-card`;',
+        'html`<x-$`;',
+        'html`<div><x-Explicit></>`;',
+        'html`<x-managed`;',
+        'html`<x-moved`;',
+        'html`<x-edited`;',
+        'html`<x-change`;',
+        'html`<x-switched`;',
+        'html`<x-disabled`;',
+        'html`<x-deferred`;',
+        'html`<x-paste`;',
+        'html`<x-replace?`;',
+        'html`<x-multi`;',
+        'html`<x-second`;',
+        'html`<x-existing</x-existing>`;',
+        'html`<x-restart`;',
+        'html`<x-after`;',
+        'css`<x-css`;',
+        'other`<x-other`;',
+        'css`<x-style .data=${value}`;',
+        'other`<x-unrelated .data=${value}`;',
+        'const ordinary = "<x-string";',
+        'const comparison = 2  1;',
+      ].join('\n')
+    );
+    await writeFile(join(workspace, 'jsx.tsx'), 'const element = <section');
+    await writeFile(
+      join(workspace, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {strict: true, module: 'NodeNext', jsx: 'preserve'},
+        files: ['app.ts', 'counter.ts', 'response.ts', 'jsx.tsx'],
+      })
+    );
+  } else if (providers) {
     const {createFixture} = await import('../test/helpers/provider-fixture.js');
     await createFixture(workspace);
     if (markup) {
@@ -285,15 +333,17 @@ try {
       extensionDevelopmentPath: providers ? extensionRoot : driver,
       extensionTestsPath: join(
         import.meta.dirname,
-        markup
-          ? 'markup.ts'
-          : consumers
-            ? '../../../tests/performance/editor/consumers.ts'
-            : selective
-              ? 'selective.ts'
-              : providers
-                ? 'providers.ts'
-                : 'probe.ts'
+        closing
+          ? 'closing.ts'
+          : markup
+            ? 'markup.ts'
+            : consumers
+              ? '../../../tests/performance/editor/consumers.ts'
+              : selective
+                ? 'selective.ts'
+                : providers
+                  ? 'providers.ts'
+                  : 'probe.ts'
       ),
       extensionTestsEnv: {
         ...(consumers

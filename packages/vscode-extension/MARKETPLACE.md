@@ -67,6 +67,12 @@ Quick fixes follow your [rule settings](#rules-at-a-glance). They can correct an
 
 Each fix applies once in the active file. If you edit a dependency, reopen the file or restart the server, request a fresh fix. With `onSave`, save pending changes first. Quick fixes leave expressions and imports untouched.
 
+## Close tags while typing
+
+In an analyzed Lit template, type `>` to finish an opening tag such as `<x-card>`. With `onType` analysis and Native Preview tag closing enabled, the editor can insert `</x-card>` for you. This works with directly written HTML, custom element and SVG names. It skips dynamic names, HTML void elements such as `input`, self-closing tags and openings that already have a matching close.
+
+Native Preview controls automatic insertion through `js/ts.autoClosingTags.enabled`. It must support auto-insert middleware. An unsaved change deferred by `onSave` prevents automatic closing. You can also type `</` and invoke **Trigger Suggest** to complete the nearest open name when analysis is current, even with automatic closing disabled.
+
 ## Analyze the active file
 
 With [Native Preview connected](#enable-template-checks), open a local TypeScript, JavaScript, TSX or JSX source file. Run **TypeScript 7 Lit Analyzer: Analyze Active File** from the Command Palette.
