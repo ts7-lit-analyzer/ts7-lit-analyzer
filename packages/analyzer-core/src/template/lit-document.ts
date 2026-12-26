@@ -53,6 +53,20 @@ export interface LitElementRecord {
   selfClosing?: boolean;
 }
 
+const optionalOrVoid = new Set(
+  'area base br col embed hr img input link meta param source track wbr html head body li dt dd p rt rp optgroup option colgroup thead tbody tfoot tr td th'.split(
+    ' '
+  )
+);
+
+export function missingEndTag(element: LitElementRecord) {
+  return (
+    !element.endTagRange &&
+    !element.selfClosing &&
+    !optionalOrVoid.has(element.tagName)
+  );
+}
+
 export interface LitBindingRecord {
   namespace?: 'svg';
   kind: LitBindingKind;

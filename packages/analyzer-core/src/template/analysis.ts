@@ -7,6 +7,7 @@ import {
   type ManifestClassDocumentation,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import {bindingOrder} from './binding-order.js';
+import {markupActions, type MarkupCodeAction} from './markup-actions.js';
 import {
   markupDefinition,
   type MarkupDefinition,
@@ -140,6 +141,12 @@ export interface TemplateAnalysisSession {
     fileName: string,
     options?: DiscoveryOperationOptions
   ): Promise<MarkupIndexResult>;
+  /** Offer file-local fixes for intersecting findings in original UTF-16 offsets. */
+  codeActions(
+    fileName: string,
+    range: SourceRange,
+    options?: DiscoveryOperationOptions
+  ): Promise<readonly MarkupCodeAction[]>;
   documentColors(
     fileName: string,
     options?: DiscoveryOperationOptions
@@ -839,6 +846,20 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
 
     return this.readFeature(fileName, view, options, (input) =>
       indexMarkup(fileName, names, input)
+    );
+  }
+
+  async codeActions(
+    fileName: string,
+    range: SourceRange,
+    options?: DiscoveryOperationOptions
+  ) {
+    countWork('queries');
+    const result = await this.analysisForFile(fileName, options);
+    throwIfCancelled(options);
+    const view = assertAnalysisView(this.registry, result);
+    return this.readFeature(fileName, view, options, (input) =>
+      markupActions(result, range, input, this.selectPolicy())
     );
   }
 

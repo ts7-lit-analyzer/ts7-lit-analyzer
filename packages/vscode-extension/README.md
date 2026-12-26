@@ -1,6 +1,6 @@
 # TypeScript 7 Lit Extension
 
-`ts7-lit-extension` connects [analyzer-core](../analyzer-core/README.md) to the TypeScript server managed by Native Preview. It checks Lit templates in open files and provides completion, hover and Go to Definition.
+`ts7-lit-extension` connects [analyzer-core](../analyzer-core/README.md) to the TypeScript server managed by Native Preview. It checks Lit templates in open files and provides completion, hover, Go to Definition and [Quick Fix](MARKETPLACE.md#apply-a-quick-fix).
 
 For installation, settings and examples, see [MARKETPLACE.md](MARKETPLACE.md). VS Code displays that guide in the packaged extension.
 
@@ -68,6 +68,8 @@ These commands build their product prerequisites. The desktop-independent `test:
 | The VSIX you just built, in a clean profile   | `pnpm --filter ts7-lit-extension test:installed`       |
 | SDK selection and connection                  | `pnpm --filter ts7-lit-extension probe:native-preview` |
 | Diagnostics, completion, hover and navigation | `pnpm --filter ts7-lit-extension test:providers`       |
+
+To check Quick Fix, run `pnpm --filter ts7-lit-extension test:providers` for the [development host scenarios](e2e/quick-fixes.ts), then `pnpm --filter ts7-lit-extension test:vsix` to package and test the installed extension. The development driver checks diagnostic filtering, cancellation, atomic edits, replay, changes to a dependency and server restarts. Set `LIT_TEST_SHOW_WINDOW=1` and keep the window focused to exercise Undo. The hidden driver restores the saved fixture between checks. The installed driver applies a Boolean binding correction.
 
 The first run may download VS Code. Test windows start hidden and can briefly take focus. Set `LIT_TEST_SHOW_WINDOW=1` for a visible run.
 

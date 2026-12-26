@@ -84,6 +84,21 @@ Choose a document from `result.documents` (HTML and SVG) or `result.cssDocuments
 
 Keep edits within exact static text. Expressions, escaped characters and names projected from Lit literals are protected. On success, check the source version before applying the returned edits. On failure, inspect `reason` and discard the batch. If the result is stale, analyze the file again.
 
+### Query markup quick fixes
+
+Pass the original UTF-16 selection to `templates.codeActions`. A caret can touch either edge of a finding. Nonempty selections use half-open ranges.
+
+```ts
+const actions = await templates.codeActions(fileName, {start, end}, {signal});
+for (const {title, source, range, edits} of actions) {
+  console.log(title, source, range, edits);
+}
+```
+
+Each immutable `MarkupCodeAction` identifies one current diagnostic by its rule ID (`source`) and original `range`. The `edits` array is one complete batch of `{range, newText}` entries for that file, already mapped to source. A matched pair like `<x-crad></x-crad>` can have two edits. If the user selects an action, check that the source and contributing project inputs are still current and apply all edits together against the original text. Query again after any changes. Cancellation or supersession rejects the query.
+
+Only active, unsuppressed findings can produce actions. Name corrections require a unique case correction or one insertion, deletion, substitution or adjacent transposition backed by the receiving element's metadata. A spelling fix can leave an unrelated value error. The [editor guide](../vscode-extension/MARKETPLACE.md#apply-a-quick-fix) covers the supported bindings. Inexact ranges, ambiguous names, duplicate assignments, invalid selections and uncertain markup yield no correction.
+
 ## Index markup references
 
 The [legacy iterator](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/lit-analyzer.ts#L82) took a TypeScript `SourceFile` and returned references tied to that program. To migrate, open a TS7 registry for the project and await `templates.indexFile(fileName)` for each consumer file. Supply a project path instead of a classic compiler object. The index contains plain data that you can store after disposal.

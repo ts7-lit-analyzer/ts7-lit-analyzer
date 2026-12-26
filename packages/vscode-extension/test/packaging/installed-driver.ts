@@ -835,6 +835,44 @@ async function verify() {
       item.range instanceof vscode.Range ? item.range : item.range?.replacing;
     assert.ok(range);
     assert.equal(document.getText(range), 'co');
+    const beforeFix = document.getText();
+    const added = '\nhtml`<input disabled=${false}>`;';
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.insert(document.positionAt(beforeFix.length), added)
+      )
+    );
+    const toggle = await until('ordinary boolean diagnostic', () =>
+      findings().find((d) => d.code === 'no-boolean-in-attribute-binding')
+    );
+    const fixes = await execute<vscode.CodeAction[]>(
+      'vscode.executeCodeActionProvider',
+      document.uri,
+      toggle.range,
+      vscode.CodeActionKind.QuickFix.value
+    );
+    const action = fixes.find((item) => item.title === "Use '?disabled'");
+    assert.ok(action?.command && !action.edit);
+    await execute(action.command.command, ...(action.command.arguments ?? []));
+    assert.equal(
+      document.getText(),
+      beforeFix + added.replace(' disabled=', ' ?disabled=')
+    );
+    await until(
+      'applied Quick Fix',
+      () => !findings().some((d) => d.code === toggle.code)
+    );
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.delete(
+          new vscode.Range(
+            document.positionAt(beforeFix.length),
+            document.positionAt(document.getText().length)
+          )
+        )
+      )
+    );
+    assert.equal(document.getText(), beforeFix);
     await verifyExpressions(workspace);
     await verifyMetadata(workspace);
     const {verifyActions}: typeof import('../helpers/verify-actions.js') =

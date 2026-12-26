@@ -4,6 +4,40 @@ import {join, resolve} from 'node:path';
 
 export async function createFixture(root: string) {
   await discoveryFixture(root);
+  const fixes = join(root, 'fixes');
+  await mkdir(fixes);
+  await writeFile(
+    join(fixes, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: 'ESNext',
+        module: 'NodeNext',
+        types: [],
+        plugins: [{name: 'ts7-lit-analyzer', strict: true}],
+      },
+      files: ['card.ts', 'view.ts'],
+    })
+  );
+  await writeFile(
+    join(fixes, 'card.ts'),
+    [
+      'export class Card extends HTMLElement { itemCount = 0; }',
+      "customElements.define('x-card', Card);",
+    ].join('\n')
+  );
+  await writeFile(
+    join(fixes, 'view.ts'),
+    [
+      "import {html} from 'lit';",
+      "import {classMap as classes} from 'lit/directives/class-map.js';",
+      "import './card.js';",
+      'html`🐣${1}<x-crad>${2}</x-crad>',
+      '<x-card .itemCout=${1}></x-card>',
+      '<input disabled=${false} .value=${1}>',
+      '<div title=${classes({red:true})}></div>`;',
+    ].join('\r\n')
+  );
   const repository = resolve(import.meta.dirname, '../../../..');
   const inputs = join(
     repository,

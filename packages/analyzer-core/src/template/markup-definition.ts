@@ -18,6 +18,7 @@ import {memberDeclaration} from '../registry.js';
 import type {LitBindingKind} from './lit-document.js';
 import type {MarkupPosition} from './markup-position.js';
 import type {SemanticInput} from './semantics/context.js';
+import {svgPropertyName} from './semantics/svg-data.js';
 import {Targets} from './semantics/targets.js';
 
 export type MarkupDefinitionTarget =
@@ -117,12 +118,6 @@ export function documented(
   return candidates?.length ? nearest(range, candidates) : undefined;
 }
 
-const svgReflections = new Map([
-  ['tabindex', 'tabIndex'],
-  ['xlink:href', 'href'],
-  ['class', 'className'],
-]);
-
 async function svgDefinition(
   position: MarkupName,
   targets: Targets
@@ -145,7 +140,7 @@ async function svgDefinition(
     kind === 'tag'
       ? await instance.getSymbol()
       : await instance.getProperty(
-          kind === 'property' ? name : (svgReflections.get(name) ?? name)
+          kind === 'property' ? name : svgPropertyName(name)
         );
   for (const handle of symbol?.declarations ?? []) {
     const node = await handle.resolve();

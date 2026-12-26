@@ -175,7 +175,7 @@ async function platform(tag: string) {
   return {native, attributes};
 }
 
-function bindingKey(raw: string) {
+export function bindingKey(raw: string) {
   return /^[.@]/.test(raw) ? raw : raw.replace(/^\?/, '').toLowerCase();
 }
 
@@ -221,11 +221,7 @@ export async function completeMarkup(
       const existing = new Set(position.assigned.map(bindingKey));
       const available = (name: string) =>
         !existing.has(bindingKey(modifier + name));
-      if (modifier === '.') {
-        await propertyNames(tag, targets, available, add);
-      } else {
-        await attributeNames(position, targets, available, add);
-      }
+      await bindingNames(position, targets, available, add, true);
     }
   }
   if (
@@ -373,11 +369,27 @@ async function valueChoices(
   }
 }
 
+/** Filter before resolving types so spelling queries need no presentation lookups. */
+export async function bindingNames(
+  position: MarkupPosition,
+  targets: Targets,
+  available: (name: string) => boolean,
+  add: AddChoice,
+  details: boolean
+) {
+  if (position.modifier === '.') {
+    await propertyNames(position.tagName, targets, available, add, details);
+  } else {
+    await attributeNames(position, targets, available, add, details);
+  }
+}
+
 async function propertyNames(
   tag: string,
   targets: Targets,
   available: (name: string) => boolean,
-  add: AddChoice
+  add: AddChoice,
+  details: boolean
 ) {
   const component = targets.component(tag);
   const input = targets.context;
@@ -391,16 +403,24 @@ async function propertyNames(
           !member.readonly &&
           available(member.name)
         ) {
-          const type = await input.registry.memberType(
-            component.declarationEvidence.id,
-            member.name,
-            input.options
-          );
+          const type = details
+            ? await input.registry.memberType(
+                component.declarationEvidence.id,
+                member.name,
+                input.options
+              )
+            : undefined;
           add('property', member.name, member.description, type?.text);
         }
       })
     );
-  } else if (targets.svg || (await platform(tag)).native) {
+    if (details) {
+      return;
+    }
+  }
+
+  // A correction must also consider inherited platform writes on a component.
+  if (component || targets.svg || (await platform(tag)).native) {
     const instance = await targets.instance(tag);
     const fields = (await instance?.getProperties()) ?? [];
     await settleAll(
@@ -477,7 +497,8 @@ async function attributeNames(
   position: MarkupPosition,
   targets: Targets,
   available: (name: string) => boolean,
-  add: AddChoice
+  add: AddChoice,
+  details: boolean
 ) {
   const {tagName: tag, modifier} = position;
   const component = targets.component(tag);
@@ -524,13 +545,19 @@ async function attributeNames(
         ...events.map((event) => event.name),
         ...(component.eventDispatches?.map((dispatch) => dispatch.name) ?? []),
       ]);
-      const documented = documentedEventTypes(component);
+      const documented = details ? documentedEventTypes(component) : undefined;
       await settleAll(
         [...names].map(async (name) => {
+          if (!available(name)) {
+            return;
+          }
+
           const target = await targets.event(tag, name);
-          if (available(name) && target.kind === 'known') {
-            const type = await eventTypeText(component, name, targets);
-            const documentedType = !type && documented.get(name)?.type;
+          if (target.kind === 'known') {
+            const type = details
+              ? await eventTypeText(component, name, targets)
+              : undefined;
+            const documentedType = !type && documented?.get(name)?.type;
             add('event', name, target.event?.description, type, name, {
               tagName: tag,
               ...(documentedType && {documentedType}),

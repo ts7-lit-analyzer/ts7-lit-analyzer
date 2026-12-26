@@ -100,10 +100,19 @@ export class HtmlScanner {
 
   /** Check parser recovery against the original text, with full delimiter lookahead. */
   openingTagStarts(text: string) {
+    return this.tagStarts(text, 'tag-name');
+  }
+
+  /** Ordinary closing tags, excluding literal text in comments and raw-text elements. */
+  closingTagStarts(text: string) {
+    return this.tagStarts(text, 'end-tag');
+  }
+
+  private tagStarts(text: string, state: 'tag-name' | 'end-tag') {
     const starts = new Set<number>();
     for (let index = 0; index < text.length; index++) {
       this.writeCharacter(text[index]!, text.slice(index + 1));
-      if (this.state === 'tag-name' && this.startTagStart === index) {
+      if (this.state === state && this.startTagStart === index) {
         starts.add(index);
       }
     }
