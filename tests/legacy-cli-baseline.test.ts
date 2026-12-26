@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os';
 
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {join} from 'node:path';
+import {join, normalize, sep} from 'node:path';
 import {test, type TestContext} from 'vitest';
 import {createTestProject} from './project-builder.js';
 import {pluginProject, casingProject} from './cli-fixture.js';
@@ -18,6 +18,46 @@ import {fileURLToPath} from 'node:url';
 const fixtureDirectory = fileURLToPath(
   new URL('fixtures/legacy/', import.meta.url)
 );
+
+test('the historical fixture resolves core types without owning the product SDKs', () => {
+  const packages = join(import.meta.dirname, '../packages');
+  const modules = join(fixtureDirectory, 'node_modules');
+  const legacy = realpathSync(modules) + sep;
+
+  for (const name of ['analyzer-core', 'cem-analyzer-ts7']) {
+    const sdk = realpathSync(join(packages, name, 'node_modules/typescript'));
+    assert.ok(
+      !sdk.startsWith(legacy),
+      `${name} uses the historical install at ${sdk}`
+    );
+  }
+
+  const core = realpathSync(join(packages, 'analyzer-core'));
+  assert.equal(
+    realpathSync(join(modules, '@ts7-lit-analyzer/analyzer-core')),
+    core
+  );
+
+  const check = spawnSync(
+    process.execPath,
+    [
+      join(modules, 'typescript/bin/tsc'),
+      '--project',
+      join(fixtureDirectory, 'tsconfig.json'),
+      '--listFiles',
+    ],
+    {cwd: fixtureDirectory, encoding: 'utf8'}
+  );
+
+  assert.ifError(check.error);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  const files = check.stdout.split(/\r?\n/).map(normalize);
+  assert.ok(
+    files.includes(join(fixtureDirectory, 'src/test/helpers/provider.ts'))
+  );
+
+  assert.ok(files.includes(join(core, 'dist/index.d.ts')));
+});
 
 test('legacy baseline reports an incompatible property binding', () => {
   const result = spawnSync(

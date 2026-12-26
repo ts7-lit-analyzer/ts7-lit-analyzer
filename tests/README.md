@@ -197,4 +197,25 @@ The CLI comparison against the historical product remains a manual study. Prepar
 
 The [CLI and editor suite](cli-vscode-parity.test.ts) owns the [declaration matrix](editor/metadata.ts), navigation, editor project and saved-input comparisons. Only the workspace runs these checks. The extension package can run its own editor scenarios without the CLI.
 
+After `pnpm build`, `pnpm fixtures:reference` and the [desktop setup](../packages/vscode-extension/README.md#native-preview-archive), run the [complete rule inventory](scenarios/rule-inventory.ts) on its own.
+
+```sh
+pnpm exec vitest run --config tests/vitest.config.ts --project consistency --no-cache -t 'complete rule inventory'
+```
+
+The [comparison](editor/rule-inventory.ts) checks the public core API, built CLI and [VS Code Problems](editor/rule-inventory-driver.ts) against the same marked UTF-16 ranges, rule IDs, messages and severities. A disposable project selects three saved files and enables all 24 rules. The two nullable `alt` bindings bring the total to 25 findings. An unselected file registers a component and contains a deliberate error that must stay out of the results. The unknown `.readonly` property also leaves one incomplete check, counted separately. This verifies TS7 reporting across products. Individual rule tests and historical comparisons retain their own expectations.
+
 The project's tests define current behavior. Current tests must still work when the entire historical folder is absent. Only explicit historical commands install those dependencies. Regenerate HTML data with `node tests/generate-html-data.mjs` using the pinned root dependency. The manual [historical comparison](../docs/parity.md#reproducible-baseline) keeps the TypeScript 5.2.2 upstream runner isolated. For an intentional difference, assert the current behavior first and skip only the affected historical case with a reason and decision reference in its name. Keep upstream skips separate. Unexpected failures still fail the command.
+
+### Historical installation
+
+Run `pnpm fixtures:legacy` before or after the root install. Its workspace manages only the historical package. A relative link to core keeps the `AnalyzerConfig` import available to the helpers and the CLI scope comparison. Run the root install and `pnpm build` before checking those imports. The [manual suite](legacy-cli-baseline.test.ts) checks the product SDK paths and runs the fixture's TypeScript 5.2.2 compiler. To check the adapter alone, run `pnpm --dir tests/fixtures/legacy typecheck`.
+
+At `e0e8dcd` the adapter failed that check with `TS2322`. The pinned `lit-analyzer` supplies `LitDiagnostic` with `file` and `location`. The adapter and assertions now use that type directly. The upstream cases and expected outcomes are unchanged.
+
+An older historical install may have redirected the TypeScript links in core and discovery into `tests/fixtures/legacy/node_modules`. With the root dependencies in the pnpm store, restore both links from the repository root. Clear the Vitest cache once if you ran tests with the old links. Its transformed modules can retain the historical paths even with `--no-cache`.
+
+```sh
+pnpm --filter @ts7-lit-analyzer/analyzer-core --filter @ts7-lit-analyzer/cem-analyzer-ts7 install --offline --frozen-lockfile --force
+pnpm exec vitest --config tests/vitest.config.ts --clearCache
+```

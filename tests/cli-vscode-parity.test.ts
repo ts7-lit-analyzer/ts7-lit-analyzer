@@ -16,6 +16,13 @@ import {
 
 const repository = resolve(import.meta.dirname, '..');
 
+test(
+  'Core, CLI and VS Code agree on the complete rule inventory',
+  desktopTest,
+  (context) =>
+    runDesktopDriver(context, {script: 'tests/editor/rule-inventory.ts'})
+);
+
 const bindingParity =
   'CLI and VS Code agree on SVG, registrations and a referenced count binding';
 test(bindingParity, desktopTest, async (t) => {

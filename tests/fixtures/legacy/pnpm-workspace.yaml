@@ -1,6 +1,4 @@
-packages:
-  - ../../../packages/analyzer-core
-  - ../../../packages/cem-analyzer-ts7
+packages: []
 
 lockfileIncludeTarballUrl: false
 registry: https://registry.npmjs.org/
