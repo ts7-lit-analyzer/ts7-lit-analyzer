@@ -83,6 +83,12 @@ In an analyzed Lit template, type `>` to finish an opening tag such as `<x-card>
 
 Native Preview controls automatic insertion through `js/ts.autoClosingTags.enabled`. It must support auto-insert middleware. An unsaved change deferred by `onSave` prevents automatic closing. You can also type `</` and invoke **Trigger Suggest** to complete the nearest open name when analysis is current, even with automatic closing disabled.
 
+## Fold markup
+
+Use the folding control beside the line that ends an opening tag with `>`. VS Code can collapse the lines inside a paired HTML, custom or SVG element while keeping the opening and closing lines visible. Nested elements can fold separately. If two elements start on the same line, the extension offers the outer one. VS Code combines these ranges with TypeScript folds and can choose one when their starts coincide.
+
+The body needs at least one full line between the tags. Dynamic or escaped names, implicit closing tags and ambiguous markup cannot supply a fold. The extension waits for current analysis, so with `onSave` you may need to save changes before folds reappear.
+
 ## Analyze the active file
 
 With [Native Preview connected](#enable-template-checks), open a local TypeScript, JavaScript, TSX or JSX source file. Run **TypeScript 7 Lit Analyzer: Analyze Active File** from the Command Palette.

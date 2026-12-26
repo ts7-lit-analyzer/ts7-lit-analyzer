@@ -696,7 +696,26 @@ export class EditorAnalysisCoordinator implements Disposable {
     );
   }
 
-  featureGuard(uri: Uri): () => boolean {
+  foldingBounds(uri: Uri, version: number) {
+    const doc = this.tracker.get(uri);
+    if (!doc || doc.version !== version) return;
+    const runtime = this.registry.runtimeFor(doc);
+    const bounds = runtime?.published.get(doc.fileName)?.folds;
+    if (
+      bounds &&
+      runtime?.openFiles.has(doc.uri) &&
+      this.featureGuard(uri, 'passive')()
+    ) {
+      return bounds;
+    }
+
+    return;
+  }
+
+  featureGuard(
+    uri: Uri,
+    mode: 'interactive' | 'passive' = 'interactive'
+  ): () => boolean {
     const doc = this.tracker.get(uri);
     const runtime = doc && this.registry.runtimeFor(doc);
     const run = runtime?.acceptedRun;
@@ -718,7 +737,9 @@ export class EditorAnalysisCoordinator implements Disposable {
       !!view &&
       runtime.view === view &&
       runtime.serverProject?.current() === view &&
-      !!this.server?.live(run);
+      (mode === 'passive'
+        ? !!this.server?.versionsCurrent(run)
+        : !!this.server?.live(run));
   }
 
   // Avoid promoting scheduled analysis on common triggers in ordinary source.

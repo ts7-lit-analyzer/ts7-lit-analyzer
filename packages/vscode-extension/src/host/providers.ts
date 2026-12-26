@@ -29,6 +29,7 @@ import {
 import {possibleTagRename} from '@ts7-lit-analyzer/analyzer-core';
 import {TagRenames} from './tag-renames.js';
 import {NameContinuation} from './name-continuation.js';
+import {MarkupFolding} from './markup-folding.js';
 import {MarkupQuickFixes} from './quick-fixes.js';
 import {FeatureStartup} from './feature-startup.js';
 import {EditorWork, type FeatureKind} from './work.js';
@@ -167,6 +168,7 @@ function renderDiagnostic(
 }
 
 export class LitProviders implements Publication, Disposable {
+  readonly folding: MarkupFolding;
   readonly actions: MarkupQuickFixes;
   readonly renames: TagRenames;
   private renameRegistration: Disposable;
@@ -453,7 +455,10 @@ export class LitProviders implements Publication, Disposable {
     );
     const continuation = new NameContinuation(current);
     this.continuation = continuation;
+    this.folding = new MarkupFolding(current);
     this.registrations = [
+      languages.registerFoldingRangeProvider(selector, this.folding),
+      this.folding,
       this.continuation,
       languages.registerCodeActionsProvider(selector, this.actions, {
         providedCodeActionKinds: [CodeActionKind.QuickFix],
@@ -594,6 +599,10 @@ export class LitProviders implements Publication, Disposable {
 
   current(documents: readonly TrackedDocument[]) {
     return this.liveDocuments(documents) instanceof Map;
+  }
+
+  foldingChanged() {
+    this.folding.changed();
   }
 
   outdated(documents: readonly TrackedDocument[]) {

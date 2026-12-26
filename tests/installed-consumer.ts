@@ -394,6 +394,10 @@ export {ruleLevel};`
 import * as engine from '@ts7-lit-analyzer/cem-analyzer-ts7';
 export * from '@ts7-lit-analyzer/analyzer-core';
 
+export function folds(documents: readonly core.LitTemplateDocument[], text: string): readonly core.SourceRange[] {
+  return core.markupFoldingBounds(documents, text);
+}
+
 type Queries = ${registryQueries.map((name) => JSON.stringify(name)).join(' | ')};
 const compatible: Pick<typeof engine, Queries> = core;
 const original: Pick<typeof core, Queries> = engine;
@@ -732,7 +736,7 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
     '}',
     "customElements.define('packed-element', PackedElement);",
     'html`<p>`;',
-    'html`<button class="action" type="submit"></button><packed-element draggable="move"></packed-element>`;',
+    'html`<button class="action" type="submit">\nSave\n</button><packed-element draggable="move">\nMove\n</packed-element>`;',
   ].join('\n');
   const registrySession = await corePackage.createRegistrySession({
     mode: 'standalone',
@@ -753,12 +757,18 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
       registrySession,
       {htmlTemplateTags: ['html']}
     );
-    assert.deepEqual(
-      (await analysis.analyzeFile('/virtual/index.ts')).diagnostics,
-      []
-    );
     const prefix = (name: string) => packedMarkup.indexOf(name) + name.length;
     const file = '/virtual/index.ts';
+    const output = await analysis.analyzeFile(file);
+    assert.deepEqual(output.diagnostics, []);
+    assert.deepEqual(corePackage.folds(output.documents, packedMarkup), [
+      {start: prefix('type="submit">'), end: packedMarkup.indexOf('</button>')},
+      {
+        start: prefix('draggable="move">'),
+        end: packedMarkup.indexOf('</packed-element>'),
+      },
+    ]);
+
     const offset = prefix('<p>');
     assert.deepEqual(await analysis.closingTag(file, offset), {
       range: {start: offset, end: offset},

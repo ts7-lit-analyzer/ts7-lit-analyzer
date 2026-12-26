@@ -46,6 +46,7 @@ export type PublicationResult =
     };
 
 export interface Publication {
+  foldingChanged?(): void;
   current?(documents: readonly TrackedDocument[]): boolean;
   outdated?(documents: readonly TrackedDocument[]): string | undefined;
   clear(uris: Iterable<string>): void;
@@ -242,13 +243,26 @@ export class ServerAnalysis {
     runtime.pendingEdit =
       document && observeEdit(runtime, document, debounceMs);
     runtime.acceptedRun?.controller.abort();
-    runtime.acceptedRun = undefined;
+    this.withdraw(runtime);
     runtime.stale = true;
     this.host.output.clear(
       runtime.pendingEdit?.retainSiblings
         ? [runtime.pendingEdit.before.uri]
         : runtime.openFiles
     );
+  }
+
+  private notifyFolding(runtime: ProjectRuntime) {
+    if (runtime.published.values().some((item) => item.folds)) {
+      this.host.output.foldingChanged?.();
+    }
+  }
+
+  private withdraw(runtime: ProjectRuntime) {
+    if (runtime.acceptedRun) {
+      runtime.acceptedRun = undefined;
+      this.notifyFolding(runtime);
+    }
   }
 
   private current(run: AnalysisRun): boolean {
@@ -276,14 +290,18 @@ export class ServerAnalysis {
     return false;
   }
 
-  /** Apply the same model check to early names, accepted features and
-   * publication. Cross-project contributors can have different owners. */
+  /** Passive requests must leave recovery of a missed version to ordinary triggers. */
+  versionsCurrent(run: AnalysisRun, documents = contributors(run)) {
+    return this.current(run) && (this.host.output.current?.(documents) ?? true);
+  }
+
   live(run: AnalysisRun, documents = contributors(run)) {
-    if (!this.current(run)) return false;
-    const {output} = this.host;
-    if (!output.current || output.current(documents)) return true;
-    const outdated = output.outdated?.(documents);
-    if (outdated) this.refreshDocument?.(outdated);
+    if (this.versionsCurrent(run, documents)) return true;
+    if (this.current(run)) {
+      const outdated = this.host.output.outdated?.(documents);
+      if (outdated) this.refreshDocument?.(outdated);
+    }
+
     return false;
   }
 
@@ -352,7 +370,7 @@ export class ServerAnalysis {
     }
     if (outcome.status === 'partial') {
       runtime.stale = true;
-      runtime.acceptedRun = undefined;
+      this.withdraw(runtime);
       this.logger.normal('analysis.publicationPartial', {
         projectKey: runtime.association.key,
         skippedDiagnostics: outcome.skippedDiagnostics,
@@ -366,7 +384,7 @@ export class ServerAnalysis {
     for (const [i, result] of results.entries())
       published.set(
         result.fileName,
-        publishedEvidence(result, documents[i]!.text.length)
+        publishedEvidence(result, documents[i]!.text)
       );
     runtime.published = published;
     runtime.coverage = reportCoverage(
@@ -388,7 +406,7 @@ export class ServerAnalysis {
     const association = runtime.association.project;
     if (!association || !this.current(run)) return;
 
-    runtime.acceptedRun = undefined;
+    this.withdraw(runtime);
     const documents = consumers(run);
     const files = documents.map((doc) => doc.fileName);
     if (!files.length || !this.current(run)) return;
@@ -756,6 +774,7 @@ export class ServerAnalysis {
         runtime.profileWarning = profile?.warning;
         runtime.error = undefined;
         runtime.stale = false;
+        this.notifyFolding(runtime);
         if (run.startedAt !== undefined) {
           this.logger.verbose('analysis.resources', {
             projectKey: runtime.association.key,
@@ -851,6 +870,7 @@ export class ServerAnalysis {
       }
 
       runtime.view = updated;
+      this.notifyFolding(runtime);
     }
     return result;
   }
