@@ -2,6 +2,7 @@
 !LICENSE
 !icon.png
 !dist/index.js
+!dist/project-settings.schema.json
 !dist/THIRD_PARTY_NOTICES.txt
 !dist/lit.*.json
 !syntaxes/*.LICENSE

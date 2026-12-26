@@ -91,7 +91,7 @@ To suppress diagnostics for one element and its HTML descendants, put `<!-- @ts-
 
 1. Create `rule.ts` and `rule.test.ts` in `src/template/rules/<rule-id>/`. The [slot rule](src/template/rules/no-unknown-slot/rule.ts) shows how to request metadata for lazy discovery.
 2. Use `defineRule` to set `id`, `defaults`, `strict` and any required metadata. Keep shared facts in `src/template/semantics/` and the decision, message and original UTF-16 range in the rule. Include the document with template findings so suppression works.
-3. Register the rule in [builtins.ts](src/template/rules/builtins.ts). Add its ID to the [project settings table](src/project-settings/index.ts) with its legacy alias or `undefined`.
+3. Register the rule in [builtins.ts](src/template/rules/builtins.ts). Add its ID to the [project settings table](src/project-settings/index.ts) and the [editor schema](../vscode-extension/src/project-settings.schema.json). The tests compare both lists with the built-in rules.
 
 Use `create` for independent visitors. Keep mutable state inside this factory so each file and snapshot gets fresh state. A `binding` visitor sees the original part, `write` runs after structural checks and `value` receives shared facts from the current checker.
 

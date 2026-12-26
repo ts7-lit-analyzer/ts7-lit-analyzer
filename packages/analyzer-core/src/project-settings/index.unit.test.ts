@@ -15,7 +15,6 @@ test('project levels accept scalars and a single enclosing array', () => {
         expect(
           ruleProfile({
             strict: true,
-            checkUnknownEvents: true,
             rules: {[id]: input},
           })
         ).toEqual({
@@ -24,6 +23,37 @@ test('project levels accept scalars and a single enclosing array', () => {
         });
       }
     }
+  }
+});
+
+test('retired settings cannot override or be hidden by explicit rules', () => {
+  for (const key of [
+    'skipCssChecks',
+    'skipMissingImports',
+    'skipUnknownTags',
+    'skipUnknownAttributes',
+    'skipUnknownProperties',
+    'skipUnknownSlots',
+    'skipTypeChecking',
+    'checkUnknownEvents',
+  ]) {
+    for (const value of [true, false, undefined, 'private']) {
+      const settings = {strict: true, [key]: value, rules: {[id]: [2]}};
+      expect(() => ruleProfile(settings)).toThrow(
+        'Retired setting ' + key + '. Use explicit levels in rules instead.'
+      );
+    }
+  }
+
+  const inherited = Object.create({skipUnknownTags: true});
+  expect(ruleProfile(inherited)).toEqual({strict: false, rules: {}});
+});
+
+test('only registered rule names are valid project overrides', () => {
+  for (const key of ['constructor', '__proto__', 'skipCssChecks', 'unknown']) {
+    expect(() => ruleProfile({rules: {[id]: true, [key]: false}})).toThrow(
+      'Unsupported rule rules.' + key
+    );
   }
 });
 

@@ -1344,6 +1344,45 @@ async function verifyProfiles(
 
     assert.equal(warnings.length, 1);
 
+    const retired = strict.replace(
+      '"strict": true',
+      '"strict": true, "skipUnknownTags": false'
+    );
+    await write(
+      parent,
+      retired,
+      [],
+      'retired switch with an explicit replacement'
+    );
+
+    assert.deepEqual(warnings.at(-1), {
+      projectKey: runtime.association.key,
+      reason:
+        'Retired setting skipUnknownTags. Use explicit levels in rules instead.',
+      fallback: 'default',
+    });
+
+    const completions = await choices(doc, '.count=', '.');
+    assert.ok(completions.some((item) => completionLabel(item) === 'count'));
+    await checkLink(
+      doc,
+      '.count=',
+      'count',
+      'apps/playground/inputs/src/counter-element.ts',
+      'count = 1'
+    );
+
+    assert.equal(warnings.length, 2);
+    await write(
+      parent,
+      strict,
+      expected,
+      'remove retired switch and keep explicit level'
+    );
+
+    assert.deepEqual(capture(strict), rules[0]);
+    assert.equal(warnings.length, 2);
+
     const invalid = strict.replace('[2]', '"private-invalid-value"');
     const previousWarnings = warnings.length;
     for (let i = 1; i <= 2; i++) {
@@ -1364,7 +1403,7 @@ async function verifyProfiles(
     console.log(
       'Verified inherited strict checks, multiple configurations, redirects, repair and profile isolation'
     );
-    return {profiles: rules, invalidEvent};
+    return {profiles: rules, invalidEvent, retired};
   } finally {
     logger.normal = normal;
     if ((await text(parent)) !== strict) {

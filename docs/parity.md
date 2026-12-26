@@ -107,7 +107,7 @@ Both commands support `code`, `list` and `markdown`. In the counter fixture, bot
 
 ### Command migration evidence
 
-Use the migration guide to update project settings, flags and CI scripts.[^migration]
+Use the migration guide to update project settings, flags and CI scripts.[^migration] The CLI and editor now reject eight Boolean rule switches. [Migrate them to explicit rule levels](cli-migration.md#replace-retired-rule-switches) before sharing the project configuration.
 
 | Scenario                                                                                     | Legacy CLI                                                                        | TS7 CLI                                                                                                                    |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |

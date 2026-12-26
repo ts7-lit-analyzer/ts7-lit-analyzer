@@ -44,6 +44,8 @@ This `tsconfig.json` enables the [strict profile](../../docs/parity.md#rule-matr
 
 The [VS Code extension](../vscode-extension/MARKETPLACE.md#configure-project-rules) shares the profile, rule levels and template tags. TypeScript's own `strict` setting is independent.
 
+If you still use a Boolean switch such as `skipTypeChecking`, [replace it with explicit rule levels](../../docs/cli-migration.md#replace-retired-rule-switches). The CLI exits with status 2 while a retired switch is present, even if it is false.
+
 For one run, override a rule with `off`, `warn` or `error`.
 
 ```sh

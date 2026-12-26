@@ -18,6 +18,92 @@ async function until<T>(
   throw new Error('Timed out waiting for installed extension ' + label);
 }
 
+async function verifyProjectSettings(
+  workspace: vscode.Uri,
+  extension: vscode.Uri
+) {
+  const file = vscode.Uri.joinPath(workspace, 'tsconfig.lit.json');
+  const lines = [
+    '{"compilerOptions":{"strict":true,"plugins":[',
+    '{"name":"other","skipUnknownTags":true,"rules":{"unknown":"other"}},',
+    '{"name":"ts7-lit-analyzer",',
+    '"disable":false,',
+    '"rules":{',
+    '"no-unknown-tag-name":[2],',
+    '"no-invalid-css":"warn",',
+    '"no-unknown-event":"2",',
+    '"no-missing-import":[1,2],',
+    '"unknown":true',
+    '}}]}}',
+  ];
+
+  await vscode.workspace.fs.writeFile(file, Buffer.from(lines.join('\n')));
+  const document = await vscode.workspace.openTextDocument(file);
+  const editor = await vscode.window.showTextDocument(document);
+  assert.equal(document.languageId, 'jsonc');
+
+  const suggestions = async (line: number) => {
+    const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      file,
+      document.lineAt(line).range.end
+    );
+
+    return list.items.map((item) =>
+      typeof item.label === 'string' ? item.label : item.label.label
+    );
+  };
+
+  const plugin = await until('project schema suggestions', async () => {
+    const labels = await suggestions(2);
+    return labels.includes('scssTemplateTags') ? labels : undefined;
+  });
+
+  assert.ok(plugin.includes('strict'), JSON.stringify(plugin));
+  assert.ok(
+    !plugin.some((name) => /^(skip|checkUnknownEvents)/.test(name)),
+    JSON.stringify(plugin)
+  );
+
+  const rules = await suggestions(4);
+  assert.ok(rules.includes('no-unknown-property'), JSON.stringify(rules));
+
+  // VS Code combines our schema with a remote TypeScript schema. A failed
+  // download suppresses validation, so isolate the installed schema here.
+  const schema = vscode.Uri.joinPath(
+    extension,
+    'dist',
+    'project-settings.schema.json'
+  );
+
+  assert.ok(
+    await editor.edit((edit) => {
+      edit.insert(
+        new vscode.Position(0, 1),
+        '"$schema":' + JSON.stringify(schema.toString()) + ','
+      );
+
+      edit.insert(new vscode.Position(3, 0), '"skipUnknownTags":false,');
+    })
+  );
+
+  assert.ok(await document.save());
+
+  const diagnostics = await until('project schema validation', () => {
+    const issues = vscode.languages.getDiagnostics(file);
+    return issues.some((item) => item.range.start.line === 3)
+      ? issues
+      : undefined;
+  });
+
+  const affected = new Set(diagnostics.map((item) => item.range.start.line));
+  assert.deepEqual(
+    affected,
+    new Set([3, 7, 8, 9]),
+    JSON.stringify(diagnostics)
+  );
+}
+
 async function verifySyntax(root: string, extensions: string[]) {
   const source = [
     'const vector = lit.svg`<linearGradient gradientUnits="userSpaceOnUse"><stop offset="${model.alpha}"/></linearGradient>`;',
@@ -592,6 +678,7 @@ async function verify() {
   try {
     if (process.env.LIT_SYNTAX_ONLY === '1') {
       await verifySyntax(root, ['ts', 'tsx', 'js', 'jsx']);
+      await verifyProjectSettings(workspace, extension.extensionUri);
       const sdk = await until('bundled SDK', () => events.at(-1));
       assert.equal(sdk.version, '7.0.2');
       return;

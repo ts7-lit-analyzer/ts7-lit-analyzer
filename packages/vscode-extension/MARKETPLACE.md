@@ -91,6 +91,12 @@ This example turns on strict Lit checks and makes unknown tags an error.
 
 Save `tsconfig.json` to refresh open files. If you extend another configuration, your `plugins` array replaces the inherited one.
 
+The extension includes a local schema for `tsconfig.json`, `jsconfig.json` and variants such as `tsconfig.app.json`. It suggests rule IDs and levels inside the `ts7-lit-analyzer` entry.
+
+VS Code combines this schema with others, including a remote TypeScript schema. If a schema is unavailable offline, you may still see suggestions without validation messages in the JSON editor. The analyzer independently checks the effective saved settings, including inherited entries and custom configuration names.
+
+[Replace retired switches](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/cli-migration.md#replace-retired-rule-switches) such as `skipUnknownTags` with explicit `rules` entries. Delete false switches and keep existing rule levels. If any switch remains, Output reports `configuration.invalid` and the editor uses defaults for that project until you save the correction.
+
 ## Rules at a glance
 
 | What the extension checks                                                                   | Default | Strict  |

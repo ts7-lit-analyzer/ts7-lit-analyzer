@@ -113,6 +113,13 @@ export default {
     {
       name: 'extension-licenses',
       generateBundle(_, bundle) {
+        const schema = 'project-settings.schema.json';
+        this.emitFile({
+          type: 'asset',
+          fileName: schema,
+          source: readFileSync(join(extensionSource, schema)),
+        });
+
         for (const host of ['ts', 'tsx', 'js', 'js.jsx']) {
           for (const grammar of grammars(host)) {
             this.emitFile({

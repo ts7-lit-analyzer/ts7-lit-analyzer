@@ -29,6 +29,17 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "tsconfig.json",
+          "tsconfig.*.json",
+          "jsconfig.json",
+          "jsconfig.*.json"
+        ],
+        "url": "./dist/project-settings.schema.json"
+      }
+    ],
     "configuration": {
       "title": "TypeScript 7 Lit Analyzer",
       "properties": {
