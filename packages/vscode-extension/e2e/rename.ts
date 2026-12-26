@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import {chmodSync, readFileSync, writeFileSync} from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import {basename, dirname} from 'node:path';
 import {waitForWorkspaceWatcher} from '../../../tests/editor/workspace-watcher.js';
 import * as vscode from 'vscode';
 import type {ExtensionAPI, TypeScriptSDK} from 'typescript/vscode';
+import {diskVersion} from '../src/host/project-inputs.js';
 import {execute, type TestHost} from '../test/helpers/host-api.js';
 import {change, findings, open, until, verifySdk} from './providers.js';
 
@@ -146,6 +153,144 @@ async function readiness(host: TestHost, doc: vscode.TextDocument) {
   await host.orchestration.idle();
 }
 
+function currentOwner(host: TestHost, doc: vscode.TextDocument) {
+  const owner = host.testing.coordinator();
+  const key = owner.associations.get(doc.uri.toString(true));
+  const runtime = key && owner.runtimes.get(key);
+  if (
+    !runtime ||
+    runtime.pending ||
+    runtime.acceptedRevision !== runtime.revision ||
+    !owner.featureGuard(doc.uri, 'passive')()
+  ) {
+    return;
+  }
+
+  return runtime;
+}
+
+async function claimMapKey(
+  host: TestHost,
+  doc: vscode.TextDocument,
+  position: vscode.Position,
+  label: string
+) {
+  const provider = host.testing.renames;
+  const token = new vscode.CancellationTokenSource();
+  try {
+    return await until(label + ' Lit map-key claim', async () => {
+      const project = currentOwner(host, doc)?.serverProject;
+      if (!project) {
+        return;
+      }
+
+      const owner = host.testing.coordinator();
+      const current = owner.featureGuard(doc.uri, 'passive');
+      const target = await provider.prepareRename(doc, position, token.token);
+      if (!target || !current() || host.testing.coordinator() !== owner) {
+        return;
+      }
+
+      const tag = 'x-card';
+      const column = doc.lineAt(position).text.indexOf(tag);
+      const start = position.with({character: column});
+      const range = new vscode.Range(start, start.translate(0, tag.length));
+      assert.equal(target.placeholder, tag, label);
+      assert.ok(target.range.isEqual(range), label);
+      return {project, current};
+    });
+  } finally {
+    token.dispose();
+  }
+}
+
+interface RenameMutation {
+  file: string;
+  text: string;
+}
+
+async function rejectRename(
+  host: TestHost,
+  doc: vscode.TextDocument,
+  position: vscode.Position,
+  label: string,
+  mutation?: RenameMutation
+) {
+  const {project, current} = await claimMapKey(host, doc, position, label);
+  const provider = host.testing.renames;
+  const provide = provider.provideRenameEdits;
+  const verify = project.verifyProjectInputs;
+  const replacement = 'x-panel';
+  const phases: string[] = [];
+  const answers: Array<vscode.WorkspaceEdit | undefined> = [];
+
+  provider.provideRenameEdits = async (...args) => {
+    const [source, key, name] = args;
+    if (
+      source !== doc ||
+      !key.isEqual(position) ||
+      name !== replacement ||
+      !current()
+    ) {
+      phases.push('unexpected or stale request');
+      return provide.call(provider, ...args);
+    }
+
+    phases.push('requested');
+    if (mutation) {
+      project.verifyProjectInputs = async (signal, matches) => {
+        phases.push('checking');
+        const valid = await verify.call(project, signal, matches);
+        if (valid && !signal.aborted && current()) {
+          phases.push('verified');
+          writeFileSync(mutation.file, mutation.text);
+          phases.push('written');
+        }
+
+        return valid;
+      };
+    }
+
+    const answer = await provide.call(provider, ...args);
+    answers.push(answer);
+    phases.push('returned');
+    return answer;
+  };
+
+  // The provider catches validation failures. Check the evidence outside it.
+  try {
+    const command = await edits(doc, position, replacement);
+    const [lit] = answers;
+    const context = JSON.stringify({
+      label,
+      phases,
+      lit: lit ? participants(lit) : null,
+      command: command ? participants(command) : null,
+    });
+
+    assert.deepEqual(
+      phases,
+      mutation
+        ? ['requested', 'checking', 'verified', 'written', 'returned']
+        : ['requested', 'returned'],
+      context
+    );
+
+    assert.equal(lit?.size, 0, context);
+    assert.equal(command?.size, 0, context);
+    if (mutation) {
+      assert.ok(
+        existsSync(mutation.file) &&
+          readFileSync(mutation.file, 'utf8') === mutation.text,
+        context
+      );
+    }
+  } finally {
+    provider.provideRenameEdits = provide;
+    project.verifyProjectInputs = verify;
+  }
+}
+
 async function rejection(host: TestHost, doc: vscode.TextDocument) {
   await readiness(host, doc);
   const provider = host.testing.renames;
@@ -155,31 +300,65 @@ async function rejection(host: TestHost, doc: vscode.TextDocument) {
   const before = readFileSync(second, 'utf8');
   const added = vscode.Uri.joinPath(directory, 'dormant', 'new-file.ts');
   await waitForWorkspaceWatcher(dirname(added.fsPath));
-  const reject = async () => {
-    const result = await edits(doc, position);
-    assert.equal(result.size, 0);
-  };
+
+  // Idle alone cannot acknowledge a notification still in the OS queue.
+  async function reconcile(mode: number) {
+    const version = diskVersion(second);
+    assert.ok(version);
+    host.testing.coordinator().external(second, false);
+    await host.orchestration.idle();
+    await until(
+      'accepted second.ts on disk',
+      () => currentOwner(host, doc)?.diskVersions.get(second) === version
+    );
+
+    assert.equal(diskVersion(second), version);
+    assert.equal(statSync(second).mode & 0o777, mode);
+    assert.equal(readFileSync(second, 'utf8'), before);
+  }
+
   chmodSync(second, 0o444);
   try {
-    await reject();
+    await reconcile(0o444);
+    await rejectRename(host, doc, position, 'read-only participant');
   } finally {
     chmodSync(second, 0o644);
   }
 
+  await reconcile(0o644);
   await readiness(host, doc);
   const background = await vscode.workspace.openTextDocument(
     vscode.Uri.joinPath(directory, 'empty.ts')
   );
+
   assert.ok(
     !host.orchestration
       .snapshot()
       .documents.some((input) => input.uri === background.uri.toString(true))
   );
-  assert.deepEqual(participants(await edits(doc, position)), expected);
-  const runtime = [...host.testing.coordinator().runtimes.values()].find(
-    (rt) => !!rt.serverProject
-  );
-  const project = runtime?.serverProject;
+
+  const original = await edits(doc, position);
+  assert.deepEqual(participants(original), expected);
+
+  async function checkRecovery(extra?: vscode.Uri) {
+    await claimMapKey(host, doc, position, 'recovery');
+    const result = await edits(doc, position);
+    const files = extra
+      ? [...expected, [basename(extra.fsPath), 2]].sort()
+      : expected;
+
+    assert.deepEqual(participants(result), files);
+    for (const [uri, changes] of original.entries()) {
+      assert.deepEqual(result.get(uri), changes, basename(uri.fsPath));
+    }
+
+    if (extra) {
+      const source = vscode.Uri.file(second);
+      assert.deepEqual(result.get(extra), original.get(source));
+    }
+  }
+
+  const project = currentOwner(host, doc)?.serverProject;
   assert.ok(project);
   const scope = project.templates.current();
   const verify = project.verifyProjectInputs;
@@ -189,16 +368,18 @@ async function rejection(host: TestHost, doc: vscode.TextDocument) {
     let calls = 0;
     project.verifyProjectInputs = async (...args) => {
       calls++;
-      const result = await verify(...args);
+      const result = await verify.call(project, ...args);
       token.cancel();
       return result;
     };
+
     assert.ok(await provider.prepareRename(doc, position, token.token));
     assert.equal(
       (await provider.provideRenameEdits(doc, position, 'x-next', token.token))
         ?.size,
       0
     );
+
     assert.equal(calls, 1);
     assert.equal(project.templates.current(), scope);
     assert.ok(
@@ -206,39 +387,43 @@ async function rejection(host: TestHost, doc: vscode.TextDocument) {
         .snapshot()
         .documents.some((input) => input.uri === background.uri.toString(true))
     );
-
-    project.verifyProjectInputs = async (...args) => {
-      const result = await verify(...args);
-      writeFileSync(second, before + '\nexport const changed=true;');
-      return result;
-    };
-    await reject();
-    writeFileSync(second, before);
-    project.verifyProjectInputs = verify;
-    await readiness(host, doc);
-
-    project.verifyProjectInputs = async (...args) => {
-      const current = await verify(...args);
-      assert.ok(current);
-      writeFileSync(added.fsPath, before);
-      return current;
-    };
-    await reject();
   } finally {
     token.dispose();
     project.verifyProjectInputs = verify;
   }
 
-  assert.equal(readFileSync(added.fsPath, 'utf8'), before);
-  await until('new consumer in the reconciled project', async () => {
-    try {
-      return (await edits(doc, position)).get(added)?.length === 2;
-    } catch {
-      return false;
+  try {
+    await rejectRename(host, doc, position, 'changed participant', {
+      file: second,
+      text: before + '\nexport const changed=true;',
+    });
+  } finally {
+    writeFileSync(second, before);
+  }
+
+  await reconcile(0o644);
+  await checkRecovery();
+  assert.ok(!existsSync(added.fsPath));
+  try {
+    await rejectRename(host, doc, position, 'new consumer', {
+      file: added.fsPath,
+      text: before,
+    });
+
+    await until('new consumer in the reconciled project', () => {
+      const inputs = currentOwner(host, doc)?.serverProject?.inputs();
+      return inputs?.sources.includes(added.fsPath);
+    });
+
+    await checkRecovery(added);
+  } finally {
+    if (existsSync(added.fsPath)) {
+      await vscode.workspace.fs.delete(added);
     }
-  });
-  await vscode.workspace.fs.delete(added);
+  }
+
   await readiness(host, doc);
+  await checkRecovery();
 }
 
 async function deferred(host: TestHost, doc: vscode.TextDocument) {

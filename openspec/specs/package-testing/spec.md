@@ -218,6 +218,13 @@ Verification SHALL exercise actual provider results and coexistence in an isolat
 - **THEN** normalized file, UTF-16 range, severity, rule, message and suppression agree, and an unsaved fix affects only the editor until saved
 - **AND** the extension package remains independently testable without importing or invoking the CLI
 
+#### Scenario: Exercise a claimed rename across disk changes
+
+- **WHEN** an isolated editor requests a local tag rename on a verified global map key with a read-only participant, a participant changed during validation or a matching consumer added during validation
+- **THEN** each case verifies the intended precondition and requires the actual command to return an empty edit
+- **AND** the two in-flight checks independently confirm that the mutation occurred on a valid plan before normal watcher delivery
+- **AND** after reconciliation a fresh request includes the full current set of occurrences, including the new consumer
+
 ### Requirement: Production editor batch and reuse measurements
 
 The project SHALL provide repeatable comparisons of time to correct Problems for one and four open consumers through the production editor path. Separate work observations SHALL count actual checks independently of API calls, retries, starts and fully accepted publications.
