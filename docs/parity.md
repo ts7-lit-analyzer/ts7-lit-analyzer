@@ -12,7 +12,7 @@ In templates that use Material Web, the TS7 CLI caught all 696 injected binding 
 
 ### What's missing
 
-The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Auto-imports and HTML formatting are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
+The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Auto-imports are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
 
 ### What's outside the first release
 
@@ -144,7 +144,7 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | Tag closing                                   | [Legacy HTML service][legacy-close] and 2.0.3 probe  | [Native Preview][closing-editor] closes static tags. [Core][closing-core] also completes the nearest name after `</`.         |
 | Local custom element tag rename               | [Tag visitor][legacy-rename] and 2.0.3 probe         | [Core][rename-core] and [VS Code][rename-editor] cover one registration, global type-map keys and paired HTML tags.           |
 | Markup folding                                | [Outlining visitor][legacy-fold] and 2.0.3 probe     | [Core][fold-core] locates paired bodies. [VS Code][fold-editor] folds whole lines alongside TypeScript ranges.                |
-| HTML formatting                               | Pending, no upstream fixture                         | No Lit-specific providers.                                                                                                    |
+| HTML formatting                               | 2.0.3 analyzer probe, no upstream fixture            | [VS Code][format-editor] adds [HTML indentation][format-core] to Native Preview document and selection edits.                 |
 | Unsaved buffers and project references        | Partially verified for unsaved edits to the counter  | Tracks unsaved edits and reads referenced projects. Live rebuilding of the entire reference graph remains unverified.         |
 | Public indexing API                           | Pinned [indexer tests][legacy-index]                 | [`indexFile`][index-guide] exports verified markup references in source order. [TS7 cases][index-tests] cover both modes.     |
 
@@ -153,6 +153,8 @@ In a direct 2.0.3 analyzer check, a dynamic tag could produce a synthetic closin
 In a two-file control, `lit-analyzer` 2.0.3 returned four markup locations for `x-card` after analysis. The registration and global map key were absent from those locations. Native Preview 1.0.2 with SDK 7.1.0-beta alone rejected requests on both tags and the registration. Starting on the global map key changed just that key. The TS7 Lit provider returned all six locations. The [editor test][rename-editor] also covers an authored declaration file and an unopened JSX source containing a Lit template. Check [the supported entry points and limits][rename-guide] before applying a rename.
 
 In the 2.0.3 analyzer, `getOutliningSpansInFile` returned spans for both elements in `<div><span>Hello</span></div>` on one line. The [TS7 extension](../packages/vscode-extension/MARKETPLACE.md#fold-markup) requires a full intervening line and explicit tags. In VS Code 1.140.0, Native Preview 1.0.2 supplied function and template folds. The Lit provider added the nested element ranges. When a template and an element started on the same line, VS Code kept one fold at that start.
+
+In a `lit-analyzer` 2.0.3 control, formatting collapsed a double space in text and damaged the boundary of a multiline interpolation. TS7 limits its [HTML edits](../packages/vscode-extension/MARKETPLACE.md#format-html-indentation) to existing line prefixes. With VS Code 1.140.0, Native Preview 1.0.2 and SDK 7.1.0-beta, the native document response indented a `return` statement. Lit used that new indentation for the template. The native selection response was empty, and Lit indented only the selected lines. [Repeat the two commands](../packages/vscode-extension/README.md#run-the-checks) to check cancellation and restart recovery too.
 
 ### TS7 coverage limits
 
@@ -184,6 +186,8 @@ In the 2.0.3 analyzer, `getOutliningSpansInFile` returned spans for both element
 [legacy-fold]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/document-analyzer/html/lit-html-document-analyzer.ts#L119
 [fold-core]: ../packages/analyzer-core/test/markup-folding.test.ts
 [fold-editor]: ../packages/vscode-extension/e2e/folding.ts
+[format-core]: ../packages/analyzer-core/test/markup-formatting.test.ts
+[format-editor]: ../packages/vscode-extension/e2e/formatting.ts
 [legacy-index]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/test/indexer/index-entries.ts
 [index-guide]: ../packages/analyzer-core/README.md#index-markup-references
 [index-tests]: ../packages/analyzer-core/test/markup-index.test.ts

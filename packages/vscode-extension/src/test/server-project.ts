@@ -51,6 +51,9 @@ export function candidate(
       throw new Error('Unexpected stylesheet query');
     },
     templates: {
+      async formatHtml() {
+        throw new Error('Unexpected HTML formatting request');
+      },
       async renameTag() {
         throw new Error('Unexpected tag rename');
       },

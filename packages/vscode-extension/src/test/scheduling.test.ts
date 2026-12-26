@@ -459,6 +459,73 @@ suite('Editor scheduling with a controlled clock', () => {
     assert.equal(read(), folds);
   });
 
+  test('formatting requires the accepted run, live contributors and a current owner through delivery', async ({
+    onTestFinished,
+  }) => {
+    const {coordinator, host, runtime, session, uri, a, b, editB, starts} =
+      await observedTabs();
+    onTestFinished(() => coordinator.dispose());
+    const read = () => coordinator.formatting(uri, a.version);
+    const request = read();
+    assert.ok(request && request.current());
+    assert.equal(coordinator.formatting(uri, a.version + 1), undefined);
+    const run = runtime.acceptedRun!;
+    session.templates.formatHtml = async (file, _formatting, options) => {
+      assert.equal(file, a.fileName);
+      assert.equal(options?.signal, run.controller.signal);
+      return [];
+    };
+    await request.format({insertSpaces: true, tabSize: 2});
+
+    host.output.current = (docs) => !docs.some((doc) => doc.uri === b.uri);
+    coordinator['server']!.refreshDocument = () =>
+      assert.fail('Unexpected promotion');
+    assert.equal(request.current(), false);
+    assert.equal(read(), undefined);
+    assert.equal(runtime.pending, undefined);
+    host.output.current = () => true;
+    runtime.acceptedRun = {...run};
+    assert.equal(request.current(), false);
+    const fresh = read();
+    assert.ok(fresh && fresh.current());
+    editB('latest');
+    const pending = runtime.pending;
+    assert.ok(pending);
+    assert.equal(fresh.current(), false);
+    assert.equal(read(), undefined);
+    assert.equal(runtime.pending, pending);
+    clock.tick(settings.debounceMs - 1);
+    await coordinator['scheduler'].settled();
+    assert.deepEqual(starts, []);
+  });
+
+  test('formatting cannot bypass save deferral, eviction or disconnect', async ({
+    onTestFinished,
+  }) => {
+    const {coordinator, host, runtime, sibling, b, edit, save, checked} =
+      await observedTabs({...settings, trigger: 'onSave'});
+    onTestFinished(() => coordinator.dispose());
+    const read = () => coordinator.formatting(sibling, b.version);
+    const before = read();
+    assert.ok(before && before.current());
+    edit('later');
+    assert.equal(read(), undefined);
+    assert.equal(before.current(), false);
+    clock.tick(1000);
+    await coordinator.idle();
+    assert.deepEqual(checked, []);
+    save();
+    await coordinator.idle();
+    const after = read();
+    assert.ok(after && after.current());
+    runtime.resident = false;
+    assert.equal(after.current(), false);
+    assert.equal(read(), undefined);
+    runtime.resident = true;
+    host.current = () => false;
+    assert.equal(read(), undefined);
+  });
+
   test('folding follows retained siblings through save deferral and expires with the owner', async ({
     onTestFinished,
   }) => {

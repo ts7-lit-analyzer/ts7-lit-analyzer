@@ -25,12 +25,14 @@ import {
 const tagRename = process.argv.includes('--rename');
 const closing = process.argv.includes('--closing');
 const folding = process.argv.includes('--folding');
+const formatting = process.argv.includes('--formatting');
 const markup = process.argv.includes('--markup');
 const matrix = process.argv.includes('--matrix');
 const consumers = matrix || process.argv.includes('--consumers');
 const isolation = process.argv.includes('--isolation');
 const selective = isolation || process.argv.includes('--selective');
 const providers =
+  formatting ||
   tagRename ||
   folding ||
   closing ||
@@ -190,6 +192,32 @@ try {
       "\uFEFFimport {html} from 'lit';\r\nhtml`😀 <x-card></x-card>`;"
     );
     await writeFile(join(src, 'empty.ts'), "export const message = 'x-card';");
+  } else if (formatting) {
+    await writeFile(
+      join(workspace, 'response.ts'),
+      [
+        "import { html } from 'lit';",
+        'const price = 3;',
+        'export const card = html`',
+        '<section>',
+        '<x-card .price=${price}>',
+        '<span>Test  🍎</span>',
+        '</x-card>',
+        '</section>',
+        '`;',
+        'export function render() {',
+        'return html`',
+        '<main>',
+        '<p>${price}</p>',
+        '<p>${ 1 + 1 }</p>',
+        '<p>${',
+        '1 + 1',
+        '}</p>',
+        '</main>',
+        '`;',
+        '}',
+      ].join('\r\n')
+    );
   } else if (folding) {
     const siblings = Array.from(
       {length: 16},
@@ -413,6 +441,22 @@ try {
   for (const bundled of sdks) {
     const userData = bundled ? join(root, 'bundled') : profile;
     const settingsPath = await configure(userData, bundled ? undefined : sdk);
+    if (formatting) {
+      const settings = JSON.parse(await readFile(settingsPath, 'utf8'));
+      await writeFile(
+        settingsPath,
+        JSON.stringify({
+          ...settings,
+          'workbench.startupEditor': 'none',
+          'chat.disableAIFeatures': true,
+          'editor.detectIndentation': false,
+          'editor.insertSpaces': true,
+          'editor.tabSize': 2,
+          'editor.defaultFormatter': 'TypeScriptTeam.native-preview',
+        })
+      );
+    }
+
     if (markup) {
       const settings = JSON.parse(await readFile(settingsPath, 'utf8'));
       await writeFile(
@@ -432,28 +476,30 @@ try {
     const before = await readFile(settingsPath, 'utf8');
     await runSourceTests({
       ...testHost(native.executable, [
-        folders,
+        formatting ? workspace : folders,
         `--user-data-dir=${userData}`,
         extensionsFlag,
       ]),
       extensionDevelopmentPath: providers ? extensionRoot : driver,
       extensionTestsPath: join(
         import.meta.dirname,
-        tagRename
-          ? 'rename.ts'
-          : folding
-            ? 'folding.ts'
-            : closing
-              ? 'closing.ts'
-              : markup
-                ? 'markup.ts'
-                : consumers
-                  ? '../../../tests/performance/editor/consumers.ts'
-                  : selective
-                    ? 'selective.ts'
-                    : providers
-                      ? 'providers.ts'
-                      : 'probe.ts'
+        formatting
+          ? 'formatting.ts'
+          : tagRename
+            ? 'rename.ts'
+            : folding
+              ? 'folding.ts'
+              : closing
+                ? 'closing.ts'
+                : markup
+                  ? 'markup.ts'
+                  : consumers
+                    ? '../../../tests/performance/editor/consumers.ts'
+                    : selective
+                      ? 'selective.ts'
+                      : providers
+                        ? 'providers.ts'
+                        : 'probe.ts'
       ),
       extensionTestsEnv: {
         ...(consumers

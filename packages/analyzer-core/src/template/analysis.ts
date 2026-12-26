@@ -10,6 +10,7 @@ import {
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import {renameTag, type TagRename} from './tag-rename.js';
 import {automaticClose} from './markup-closing.js';
+import {formatHtml, type HtmlFormattingOptions} from './markup-formatting.js';
 import {bindingOrder} from './binding-order.js';
 import {markupActions, type MarkupCodeAction} from './markup-actions.js';
 import {
@@ -125,6 +126,13 @@ export interface PropertyDefinition {
 }
 
 export interface TemplateAnalysisSession {
+  /** Indent recognized HTML in a current file without starting analysis. */
+  formatHtml(
+    fileName: string,
+    formatting: HtmlFormattingOptions,
+    options?: DiscoveryOperationOptions
+  ): Promise<readonly TemplateEdit[]>;
+
   /** Project a static close only from a current, already analyzed file. */
   closingTag(
     fileName: string,
@@ -328,6 +336,45 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         newName
       )
     );
+  }
+
+  async formatHtml(
+    fileName: string,
+    formatting: HtmlFormattingOptions,
+    options?: DiscoveryOperationOptions
+  ): Promise<readonly TemplateEdit[]> {
+    const view = this.registry.current();
+    const result = this.results.get(fileName);
+    if (!view || !result?.documents.length || options?.signal?.aborted) {
+      return [];
+    }
+
+    try {
+      const source = await contextFor(this.registry).read(
+        view,
+        async (access) => {
+          const file = await readProgramSource(access.program, fileName);
+          access.assertCurrent();
+          return file?.text;
+        }
+      );
+
+      if (
+        source === undefined ||
+        options?.signal?.aborted ||
+        this.results.get(fileName) !== result
+      ) {
+        return [];
+      }
+
+      return formatHtml(result, source, formatting);
+    } catch (error) {
+      if (options?.signal?.aborted || this.registry.current() !== view) {
+        return [];
+      }
+
+      throw error;
+    }
   }
 
   async closingTag(

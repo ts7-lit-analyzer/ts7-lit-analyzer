@@ -6,6 +6,7 @@ import {
 } from './work.js';
 import {
   type DiscoveryOptions,
+  type HtmlFormattingOptions,
   type LazyRegistrySession,
 } from '@ts7-lit-analyzer/analyzer-core';
 import {
@@ -710,6 +711,39 @@ export class EditorAnalysisCoordinator implements Disposable {
     }
 
     return;
+  }
+
+  /** A native formatting response can only use an already accepted analysis. */
+  formatting(uri: Uri, version: number) {
+    const doc = this.tracker.get(uri);
+    if (!doc || doc.version !== version) {
+      return;
+    }
+
+    const runtime = this.registry.runtimeFor(doc);
+    const project = runtime?.serverProject;
+    const run = runtime?.acceptedRun;
+    if (
+      !project ||
+      !run ||
+      !runtime.openFiles.has(doc.uri) ||
+      !runtime.published.has(doc.fileName)
+    ) {
+      return;
+    }
+
+    const current = this.featureGuard(uri, 'passive');
+    if (!current()) {
+      return;
+    }
+
+    return {
+      current,
+      format: (options: HtmlFormattingOptions) =>
+        project.templates.formatHtml(doc.fileName, options, {
+          signal: run.controller.signal,
+        }),
+    };
   }
 
   featureGuard(
