@@ -147,6 +147,8 @@ export interface FrameworkStrategy {
   staticConfiguration?(name: string): 'direct' | 'unsupported' | undefined;
   /** Can this input supply local member configuration evidence? */
   mayConfigureMembers?(source: SourceFile): boolean;
+  /** Could this expression or body use a binding that supplies metadata? */
+  mayUseConfiguration?(node: Node): boolean;
   /** Syntactic screen shared by discovery and implementation-only edits. */
   isCandidateCall(call: CallExpression): boolean;
   index(

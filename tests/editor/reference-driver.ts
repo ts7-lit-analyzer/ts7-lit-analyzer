@@ -96,13 +96,12 @@ async function verifyReference(workspace: string) {
     );
     throw error;
   }
-  if (process.env.REFERENCE_CONSTANT_OPTIONS) {
-    // The inline alias above proves that the component and the provider are ready.
-    assert.ok(
-      candidates?.includes('action-disabled'),
-      'Missing inherited action-disabled completion'
-    );
-  }
+
+  assert.ok(
+    candidates?.includes('action-disabled'),
+    'Missing inherited action-disabled completion'
+  );
+
   const finish = new vscode.WorkspaceEdit();
   finish.insert(source, completionPosition, 'label="Choose" ');
   assert.equal(await vscode.workspace.applyEdit(finish), true);

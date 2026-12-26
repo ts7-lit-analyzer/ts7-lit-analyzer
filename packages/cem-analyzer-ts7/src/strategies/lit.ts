@@ -61,8 +61,10 @@ import {
   type MutableFragment,
 } from './abstract.js';
 import {addReactiveProperty, type OptionReference} from './lit-options.js';
+import {optionIdentifier, PropertyConstants} from './lit-constants.js';
 
 interface DecoratorIdentity {
+  constants?: PropertyConstants;
   bindings?: FrameworkStrategyContext['bindings'];
   customElement: Set<number>;
   property: Set<number>;
@@ -72,6 +74,42 @@ interface DecoratorIdentity {
 
 export class LitFrameworkStrategy implements FrameworkStrategy {
   readonly name = 'lit';
+  private readonly optionNames = new WeakMap<SourceFile, Set<string>>();
+
+  mayUseConfiguration(node: Node) {
+    const source = node.getSourceFile();
+    // Include rejected arguments too. Removing the last escape can turn
+    // an unresolved configuration into a proven mapping.
+    let names = this.optionNames.get(source);
+    if (!names) {
+      names = new Set<string>();
+      const calls = source.text.includes('@')
+        ? frameworkNodes(source).calls
+        : [];
+
+      for (const call of calls) {
+        if (
+          isDecorator(call.parent) &&
+          isPropertyDeclaration(call.parent.parent) &&
+          call.arguments[0]
+        ) {
+          const argument = optionIdentifier(call.arguments[0]);
+          if (argument) {
+            names.add(argument.text);
+          }
+        }
+      }
+
+      this.optionNames.set(source, names);
+    }
+
+    const referencesOption = (part: Node): boolean =>
+      isIdentifier(part)
+        ? names.has(part.text)
+        : !!part.forEachChild(referencesOption);
+
+    return names.size > 0 && referencesOption(node);
+  }
 
   isCandidateCall(call: CallExpression) {
     return (
@@ -141,6 +179,9 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
       context.bindings
     );
     const fragments = new Map<string, MutableFragment>();
+    if (depth === 'full') {
+      decorators.constants = new PropertyConstants();
+    }
 
     const references: OptionReference[] | undefined = supplementary
       ? []
@@ -341,6 +382,10 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
 
     for (const group of compiledGroups) {
       for (const fragment of group.values()) append(fragment);
+    }
+
+    if (decorators.constants) {
+      await decorators.constants.resolve(checker, context.program);
     }
 
     if (ancestors && depth === 'full') {
@@ -557,7 +602,8 @@ async function collectPropertyDecorators(
       decorator,
       'decorator',
       references,
-      kind === 'state'
+      kind === 'state',
+      kind === 'property' ? decorators.constants : undefined
     );
   }
 }
@@ -725,7 +771,8 @@ async function collectCompiledDecorator(
         entry,
         'compiled-decorator',
         references,
-        kind === 'state'
+        kind === 'state',
+        kind === 'property' && supplementary ? decorators.constants : undefined
       );
     }
   }

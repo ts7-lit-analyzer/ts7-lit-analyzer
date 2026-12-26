@@ -497,7 +497,7 @@ for (const eagerness of ['eager', 'lazy'] as const) {
     }
   });
 
-  test.skip(`FIXME #99: ${eagerness} resolves constant decorator overrides and disabled attributes`, async (t) => {
+  test(`${eagerness} resolves constant decorator overrides and disabled attributes`, async (t) => {
     const text = `
       import {Base} from './base.js';
       import {property} from 'lit/decorators.js';
@@ -507,29 +507,44 @@ for (const eagerness of ['eager', 'lazy'] as const) {
         @property(options) override readOnly = true;
         @property(disabled) override labelText = '';
       }
+      export class Peer extends HTMLElement {
+        @property(options) label = '';
+      }
+      customElements.define('x-peer', Peer);
+      customElements.define('x-base', Base);
       customElements.define('x-child', Child);
     `;
-    const options = {
-      mode: 'standalone' as const,
-      currentDirectory: '/virtual',
-      rootFiles: [childFile],
-      files: Object.entries({...registryFiles, [childFile]: text}).map(
-        ([fileName, text]) => ({fileName, text})
-      ),
-      compilerOptions: {experimentalDecorators: true},
-    };
-    const lazy =
-      eagerness === 'lazy'
-        ? await createRegistrySession({...options, eagerness})
-        : undefined;
-    const session = lazy ?? (await createRegistrySession(options));
+
+    async function open(source: string) {
+      const options = {
+        mode: 'standalone' as const,
+        currentDirectory: '/virtual',
+        rootFiles: [childFile],
+        files: Object.entries({...registryFiles, [childFile]: source}).map(
+          ([fileName, text]) => ({fileName, text})
+        ),
+        compilerOptions: {experimentalDecorators: true},
+      };
+      const lazy =
+        eagerness === 'lazy'
+          ? await createRegistrySession({...options, eagerness})
+          : undefined;
+      const session = lazy ?? (await createRegistrySession(options));
+      const enriched = (scope: RegistryView) =>
+        lazy
+          ? lazy.enrich(
+              scope.components().map((entry) => entry.declarationEvidence.id)
+            )
+          : scope;
+      const initial = lazy
+        ? await lazy.collectScope([childFile])
+        : await session.collect();
+
+      return {session, enriched, view: await enriched(initial)};
+    }
+
+    const {session, enriched, view} = await open(text);
     t.onTestFinished(() => session.dispose());
-    const initial = lazy
-      ? await lazy.collectScope([childFile])
-      : await session.collect();
-    const view = lazy
-      ? await lazy.enrich([component(initial, 'Child').declarationEvidence.id])
-      : initial;
     const child = component(view, 'Child');
     assert.equal(resolveAttribute(child, 'aka')?.property?.name, 'readOnly');
     for (const name of [
@@ -544,6 +559,121 @@ for (const eagerness of ['eager', 'lazy'] as const) {
     assert.equal(
       capabilityStatus(child, AnalysisCapability.attributes),
       'complete'
+    );
+
+    const renamed = text.replace("'aka'", "'replacement'");
+    const escaped = renamed + '\nconsume(options);';
+    for (const [source, alias] of [
+      [renamed, 'replacement'],
+      [escaped, undefined],
+      [text, 'aka'],
+    ] as const) {
+      const next = await enriched(
+        source === text
+          ? await session.removeOverlays([childFile])
+          : await session.update([{fileName: childFile, text: source}])
+      );
+      const fresh = await open(source);
+      try {
+        for (const [name, field] of [
+          ['Child', 'readOnly'],
+          ['Peer', 'label'],
+        ] as const) {
+          const record = component(next, name);
+          const expected = component(fresh.view, name);
+          assert.deepEqual(
+            record.memberConfigurations,
+            expected.memberConfigurations
+          );
+          assert.deepEqual(record.analysis.issues, expected.analysis.issues);
+          assert.deepEqual(
+            record.declaration.attributes,
+            alias ? [{name: alias, fieldName: field}] : []
+          );
+          assert.equal(
+            capabilityStatus(record, AnalysisCapability.attributes),
+            alias ? 'complete' : 'incomplete'
+          );
+        }
+
+        assert.equal(
+          resolveAttribute(component(next, 'Base'), 'base-read-only')?.property
+            ?.name,
+          'readOnly'
+        );
+        assert.equal(
+          resolveAttribute(child, 'aka')?.property?.name,
+          'readOnly'
+        );
+        assert.equal(
+          resolveAttribute(component(view, 'Peer'), 'aka')?.property?.name,
+          'label'
+        );
+      } finally {
+        await fresh.session.dispose();
+      }
+    }
+  });
+
+  test(`${eagerness} inherits both compiled action aliases and the declared Boolean member`, async (t) => {
+    const app = join(import.meta.dirname, 'fixtures/reference/apps/catalog');
+    const options = {
+      mode: 'consumer' as const,
+      configFileName: join(app, 'tsconfig.json'),
+    };
+    const lazy =
+      eagerness === 'lazy'
+        ? await createRegistrySession({...options, eagerness})
+        : undefined;
+    const session = lazy ?? (await createRegistrySession(options));
+    t.onTestFinished(() => session.dispose());
+    const scope = lazy
+      ? await lazy.collectScope([join(app, 'src/main.ts')])
+      : await session.collect();
+    const view = lazy
+      ? await lazy.enrich([
+          component(scope, 'ShopAction').declarationEvidence.id,
+        ])
+      : scope;
+    const action = component(view, 'ShopAction');
+    assert.equal(
+      resolveAttribute(action, 'action-label')?.property?.name,
+      'label'
+    );
+    assert.equal(
+      resolveAttribute(action, 'action-disabled')?.property?.name,
+      'disabled'
+    );
+    const config = action.memberConfigurations?.find(
+      (item) => item.memberName === 'disabled'
+    );
+    assert.ok(config);
+    assert.equal(config.origin, 'compiled-decorator');
+    assert.match(config.fileName, /action-base\.js$/);
+    const binding = action.bindingEvidence?.find(
+      (item) => item.name === 'action-disabled'
+    );
+    assert.ok(binding);
+    assert.equal(binding.source, 'implementation');
+    assert.match(binding.owner, /action-base\.d\.ts#ActionBase$/);
+    assert.deepEqual(
+      config.options.find((item) => item.name === 'type')?.value,
+      {kind: 'reference', name: 'Boolean'}
+    );
+    const runtime = await readFile(config.fileName, 'utf8');
+    const alias = config.options.find((item) => item.name === 'attribute')!;
+    assert.equal(
+      runtime.slice(alias.range.start, alias.range.end),
+      "'action-disabled'"
+    );
+    assert.equal(
+      runtime.slice(config.range.start, config.range.end),
+      'property(disabledOptions)'
+    );
+    assert.equal(
+      (await session.memberType(action.declarationEvidence.id, 'disabled'))
+        ?.text,
+      'boolean'
     );
   });
 

@@ -87,9 +87,6 @@ try {
     extensionTestsEnv: {
       REFERENCE_WORKSPACE: workspace,
       REFERENCE_NODE: process.execPath,
-      REFERENCE_CONSTANT_OPTIONS: process.argv.includes('--constant-options')
-        ? '1'
-        : '',
     },
   });
 } finally {

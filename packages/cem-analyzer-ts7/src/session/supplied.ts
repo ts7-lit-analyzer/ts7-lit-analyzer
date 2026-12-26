@@ -29,6 +29,7 @@ import {
   decision,
 } from '../work.js';
 import {implementationEdit, sideEffectEdit} from './implementation-edit.js';
+import {mayUseConfiguration} from '../strategies/index.js';
 import {lookup} from '../graph/lookup.js';
 import {getModuleSpecifiers, usageKey} from '../graph/module-graph.js';
 import type {ComponentRegistry} from '../registry/component-registry.js';
@@ -67,7 +68,7 @@ function discoveryInputs(file: SourceFile) {
         isTemplateExpression(template) &&
         template.templateSpans.every(
           ({expression}) =>
-            isIdentifier(expression) ||
+            (isIdentifier(expression) && !mayUseConfiguration(expression)) ||
             isStringLiteral(expression) ||
             isNumericLiteral(expression)
         )
@@ -216,7 +217,8 @@ export async function observedEdits(
       old,
       current,
       previous.project.checker,
-      project.checker
+      project.checker,
+      mayUseConfiguration
     );
     if (binding) {
       result.edits.set(fileName, binding);

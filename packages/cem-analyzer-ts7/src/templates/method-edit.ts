@@ -173,7 +173,8 @@ function simpleRead(node: Expression): boolean {
 function substitutions(
   {template}: TaggedTemplateExpression,
   start: number,
-  end: number
+  end: number,
+  contributes: (node: Node) => boolean
 ) {
   if (template.kind === SyntaxKind.NoSubstitutionTemplateLiteral) return [];
   let previous = template.head.end;
@@ -186,6 +187,7 @@ function substitutions(
     if (to <= start || from >= end) stable.push(text);
     else if (
       !simpleRead(span.expression) ||
+      contributes(span.expression) ||
       text.includes('/*') ||
       text.includes('//')
     )
@@ -241,15 +243,16 @@ export async function observedBindingEdit(
   before: SourceFile,
   after: SourceFile,
   prior: Checker,
-  next: Checker
+  next: Checker,
+  contributes: (node: Node) => boolean
 ): Promise<TemplateEdit | undefined> {
   const change = difference(before, after);
   if (!change) return;
   const {old, current, edit} = change;
   if (inStaticPart(change)) return edit;
   const {start, end, delta} = edit;
-  const left = substitutions(old, start, end);
-  const right = substitutions(current, start, end + delta);
+  const left = substitutions(old, start, end, contributes);
+  const right = substitutions(current, start, end + delta, contributes);
   if (
     !left ||
     !right ||

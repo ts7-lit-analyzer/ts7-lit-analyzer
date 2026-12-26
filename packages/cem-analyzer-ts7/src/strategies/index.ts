@@ -1,6 +1,7 @@
 import {
   isClassDeclaration,
   type ClassDeclaration,
+  type Node,
   type SourceFile,
 } from 'typescript/ast';
 
@@ -40,6 +41,12 @@ export const builtInFrameworkStrategies: readonly FrameworkStrategy[] = [
   vanillaFrameworkStrategy,
   litFrameworkStrategy,
 ];
+
+export function mayUseConfiguration(node: Node) {
+  return builtInFrameworkStrategies.some((strategy) =>
+    strategy.mayUseConfiguration?.(node)
+  );
+}
 
 /** Only exclude a source when no built-in strategy can supply a write. */
 export function mayConfigureMembers(source: SourceFile) {

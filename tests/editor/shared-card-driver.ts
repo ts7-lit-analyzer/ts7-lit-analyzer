@@ -176,7 +176,7 @@ async function verifyExamples(host: TestHost) {
     ['data-presence.ts', 4],
     ['listeners.ts', 1],
     ['tuple-properties.ts', 1],
-    ['property-options.ts', 3],
+    ['property-options.ts', 4],
   ] as const) {
     const expected = fresh(project, file).sort();
     assert.equal(expected.length, count, file);
