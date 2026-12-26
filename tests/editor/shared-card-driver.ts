@@ -14,6 +14,7 @@ import {
 import {problemLine} from './problem-line.js';
 import {waitForWorkspaceWatcher} from './workspace-watcher.js';
 import type {TestHost} from '../../packages/vscode-extension/test/helpers/host-api.js';
+import type {ProjectRuntime} from '../../packages/vscode-extension/src/host/project-runtime.js';
 
 const workspace = process.env.REFERENCE_WORKSPACE;
 const apps = ['catalog', 'offers', 'playground'];
@@ -465,6 +466,68 @@ async function verifyListenerEdit(
   assert.deepEqual(report(), saved);
 }
 
+async function verifyConditionalEdit(
+  host: TestHost,
+  catalog: vscode.TextDocument,
+  runtime: ProjectRuntime,
+  saved: string[]
+) {
+  const currentIssues = () => runtime.published.get(catalog.fileName)?.issues;
+  const inline =
+    'when(selected, () => html`<p>Selected: ${selected?.name}</p>`)';
+  const uncertain = inline.slice(0, -1) + ', () => undefined as unknown)';
+  const start = catalog.getText().indexOf(inline);
+  assert.ok(start >= 0);
+  assert.deepEqual(currentIssues(), []);
+  assert.deepEqual(freshCoverage('catalog', 'src/main.ts'), []);
+
+  for (const [before, after] of [
+    [inline, uncertain],
+    [uncertain, inline],
+  ]) {
+    const previous = runtime.acceptedRevision;
+    await change(catalog, before, after);
+    await until(
+      'current Catalog conditional coverage',
+      () =>
+        runtime.acceptedRevision > previous &&
+        !runtime.stale &&
+        runtime.published.get(catalog.fileName)?.sourceLength ===
+          catalog.getText().length
+    );
+    await host.orchestration.idle();
+    assert.deepEqual(
+      findings(catalog).map((item) => problemLine(catalog, item)),
+      saved
+    );
+    assert.deepEqual(
+      currentIssues()?.map(({code, range}) => ({code, range})),
+      after === uncertain
+        ? [
+            {
+              code: 'binding-type-unavailable',
+              range: {start, end: start + after.length},
+            },
+          ]
+        : []
+    );
+    assert.equal(
+      runtime.coverage?.analysis
+        .get('binding-type-unavailable')
+        ?.owners.has(catalog.fileName) ?? false,
+      after === uncertain
+    );
+  }
+
+  if (catalog.isDirty) {
+    assert.ok(await catalog.save());
+    await host.orchestration.idle();
+  }
+
+  assert.deepEqual(fresh('catalog'), saved);
+  assert.deepEqual(currentIssues(), []);
+}
+
 export async function run() {
   assert.ok(workspace);
   const extension = vscode.extensions.getExtension<TestHost>(
@@ -501,6 +564,10 @@ export async function run() {
   const watches = coordinator.server.watches;
   assert.ok(watches);
   assert.equal(new Set(runtimes).size, 3);
+
+  await verifyConditionalEdit(host, docs[0], runtimes[0], initial[0]);
+  assert.deepEqual(report(), initial);
+
   const file = join(workspace, 'packages/components/src/product-card.ts');
   await waitForWorkspaceWatcher(dirname(file));
   await host.orchestration.idle();
