@@ -89,6 +89,16 @@ Use the folding control beside the line that ends an opening tag with `>`. VS Co
 
 The body needs at least one full line between the tags. Dynamic or escaped names, implicit closing tags and ambiguous markup cannot supply a fold. The extension waits for current analysis, so with `onSave` you may need to save changes before folds reappear.
 
+## Format HTML indentation
+
+Run **Format Document** or **Format Selection** with **TypeScript Native Preview** as the formatter. In a recognized multiline Lit HTML template, each root tag on a new line starts one level beyond the line containing the opening backtick. Children and attribute continuations add a level. Closing tags and a separate `>` or `/>` align with the opening tag. A final backtick on its own line returns to the surrounding indentation.
+
+The extension uses the requested spaces or tabs. For a selection, include each line's leading whitespace and the start of its tag, attribute or delimiter. Native Preview still formats the surrounding script and can format code inside expressions.
+
+Lit only changes indentation on existing lines. It preserves prose, comments, attribute values and expressions, including nested templates. It skips preformatted text, code, raw text, CSS, SVG and MathML. Custom CSS such as `white-space: pre` can still make indentation visible.
+
+The extension leaves your formatter choice alone. If the markup is incomplete, the analysis is still pending or a native edit conflicts, you may get only the TypeScript edits. With `onSave`, save the file before requesting formatting again.
+
 ## Analyze the active file
 
 With [Native Preview connected](#enable-template-checks), open a local TypeScript, JavaScript, TSX or JSX source file. Run **TypeScript 7 Lit Analyzer: Analyze Active File** from the Command Palette.
@@ -159,7 +169,7 @@ To catch misspelled event names, add `"no-unknown-event": "warn"` to `rules`. Se
 
 Keep [lit-plugin](https://marketplace.visualstudio.com/items?itemName=runem.lit-plugin) if you need the classic TypeScript service. With Native Preview, this extension checks local components and installed packages. In our [VS Code comparison](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/parity.md#choosing-a-vs-code-extension), both extensions caught the counter error above. On a Material Web button, only the TS7 extension flagged a numeric ID bound to the inherited `.value` property and showed that it expects a string.
 
-The extension can warn about a missing component import in strict mode. You still need to add the import yourself. [Auto-imports and HTML formatting](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10) are planned.
+The extension can warn about a missing component import in strict mode. You still need to add the import yourself. [Auto-imports](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10) are planned.
 
 ## Missing results?
 

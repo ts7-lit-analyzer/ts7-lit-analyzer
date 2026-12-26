@@ -21,6 +21,7 @@ import {
 } from './host/native-connection.js';
 import {NativeProjectRouter} from './host/native-project-router.js';
 import {registerTagClosing} from './host/tag-closing.js';
+import {registerHtmlFormatting} from './host/html-formatting.js';
 import {LitProviders} from './host/providers.js';
 import {applyQuickFix} from './host/quick-fixes.js';
 import {StylesheetProviders} from './host/stylesheet-providers.js';
@@ -44,6 +45,7 @@ export async function activate(
   let coordinator: EditorAnalysisCoordinator | undefined;
   let native: NativeAPI | undefined;
   let tagClosing: ReturnType<typeof registerTagClosing>;
+  let formatting: ReturnType<typeof registerHtmlFormatting>;
   let closing = false;
   const draining = new Set<Promise<void>>();
   const providers = new LitProviders(() => coordinator, logger);
@@ -61,6 +63,8 @@ export async function activate(
     coordinator = undefined;
     tagClosing?.dispose();
     tagClosing = undefined;
+    formatting?.dispose();
+    formatting = undefined;
     stylesheets.connection(undefined);
     providers.reset();
     if (previous) {
@@ -106,6 +110,7 @@ export async function activate(
     coordinator.initialize();
     if (native) {
       tagClosing = registerTagClosing(native, coordinator);
+      formatting = registerHtmlFormatting(native, coordinator);
     }
 
     providers.ready();

@@ -32,7 +32,7 @@ export type EditProjection =
 
 export type EditableDocument = LitTemplateDocument | CssTemplateDocument;
 
-function splitCharacter(text: string, offset: number) {
+export function splitCharacter(text: string, offset: number) {
   return (
     (text[offset - 1] === '\r' && text[offset] === '\n') ||
     (/[\uD800-\uDBFF]/.test(text[offset - 1] ?? '') &&
@@ -40,9 +40,46 @@ function splitCharacter(text: string, offset: number) {
   );
 }
 
+/** Require a decoded line break backed by that same physical source break. */
+export function physicalBreakEnd(
+  document: EditableDocument,
+  source: string,
+  offset: number
+) {
+  if (document.virtualText[offset - 1] !== '\n') {
+    return;
+  }
+
+  const mapping =
+    document.mappings[virtualCharacterIndex(document.mappings, offset - 1)];
+  if (!mapping) {
+    return;
+  }
+
+  const {kind, sourceRange, virtualRange} = mapping;
+  if (kind === 'exact') {
+    const end = sourceRange.start + offset - virtualRange.start;
+    return source[end - 1] === '\n' ? end : undefined;
+  }
+
+  if (
+    kind === 'enclosing' &&
+    virtualRange.start === offset - 1 &&
+    virtualRange.end === offset &&
+    source[sourceRange.start] === '\r' &&
+    sourceRange.end ===
+      sourceRange.start + (source[sourceRange.start + 1] === '\n' ? 2 : 1)
+  ) {
+    return sourceRange.end;
+  }
+
+  return;
+}
+
 export function exactTemplateRange(
   doc: EditableDocument,
-  {start, end}: SourceRange
+  {start, end}: SourceRange,
+  source?: string
 ): SourceRange | undefined {
   if (
     !('elements' in doc) &&
@@ -57,6 +94,18 @@ export function exactTemplateRange(
   const at = doc.mappings[index];
   const before =
     at && start > at.virtualRange.start ? at : doc.mappings[index - 1];
+  if (
+    source !== undefined &&
+    'elements' in doc &&
+    start === end &&
+    end === doc.virtualText.length &&
+    before?.kind === 'enclosing' &&
+    physicalBreakEnd(doc, source, end) === doc.templateRange.end - 1
+  ) {
+    const point = doc.templateRange.end - 1;
+    return {start: point, end: point};
+  }
+
   const mapping = start === end && at?.kind !== 'exact' ? before : at;
   if (mapping?.kind !== 'exact' || end > mapping.virtualRange.end)
     return undefined;
@@ -72,22 +121,30 @@ export function exactTemplateRange(
   return {start: start + shift, end: end + shift};
 }
 
-function apply(text: string, edits: readonly TemplateEdit[]) {
+function apply(
+  text: string,
+  edits: readonly TemplateEdit[],
+  bounds?: SourceRange
+) {
   const parts: string[] = [];
-  let offset = 0;
+  let offset = bounds?.start ?? 0;
   for (const {range, newText} of edits) {
     parts.push(text.slice(offset, range.start), newText);
     offset = range.end;
   }
 
-  parts.push(text.slice(offset));
+  parts.push(text.slice(offset, bounds?.end));
   return parts.join('');
 }
 
 // New delimiters can span adjacent edits, or appear after deleting the text
 // between two unchanged characters. Check both joins in the combined result.
-function unsafeJoins(text: string, edits: readonly TemplateEdit[]) {
-  let shift = 0;
+function unsafeJoins(
+  text: string,
+  edits: readonly TemplateEdit[],
+  startOffset: number
+) {
+  let shift = -startOffset;
   for (const {range, newText} of edits) {
     const start = range.start + shift;
     for (const edge of [start, start + newText.length]) {
@@ -341,7 +398,7 @@ function projectExactEdits(
     )
       return {ok: false, reason: 'invalid'};
 
-    const mapped = exactTemplateRange(document, range);
+    const mapped = exactTemplateRange(document, range, source);
     if (
       !mapped ||
       splitCharacter(virtualText, start) ||
@@ -359,8 +416,18 @@ function projectExactEdits(
   }
 
   const updated = apply(virtualText, edits);
-  if (unsafeJoins(apply(source, projected), projected))
+  // Edits are inside the template delimiters. Avoid copying the entire file
+  // for every independent template in a document formatting request.
+  if (
+    unsafeJoins(
+      apply(source, projected, templateRange),
+      projected,
+      templateRange.start
+    )
+  ) {
     return {ok: false, reason: 'unsafe'};
+  }
+
   if (
     'elements' in document
       ? !preservesHtmlRegions(document, edits, updated)

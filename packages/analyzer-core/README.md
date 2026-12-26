@@ -84,6 +84,14 @@ After analysis, call `await templates.closingTag(fileName, offset, {signal})` wi
 
 For an empty name after `</`, call `templates.complete`. Use the item's `insertText` and `range` to preserve an existing `>`.
 
+### Format HTML indentation
+
+After analysis, call `await templates.formatHtml(fileName, {insertSpaces: true, tabSize: 2}, {signal})`. The result contains only indentation edits in original UTF-16 offsets. Check the source version before applying them. To limit edits, pass a half-open source `range` alongside `tabSize`. Include the whole indentation and at least the first character of the structural token.
+
+Pass other edits to be applied at the same time as `concurrentEdits`, using the same original offsets. A change to leading whitespace on the opening backtick's line becomes the new base indentation. An ambiguous base or a conflict with template markup yields no HTML edits. Neither a cache miss nor a stale result starts analysis.
+
+The operation accepts tab sizes from 1 to 16. The total requested indentation across selected lines, including unchanged prefixes, is limited to 1,048,576 UTF-16 units. Exceeding either limit returns an empty list. See the [editor guide](../vscode-extension/MARKETPLACE.md#format-html-indentation) for supported lines and protected regions.
+
 ### Projecting edits
 
 Choose a document from `result.documents` (HTML and SVG) or `result.cssDocuments` (CSS and SCSS). Call `templates.projectEdits(result, document, edits)` on the same session to map virtual edits back to source. Each edit uses a half-open UTF-16 range in the virtual document.

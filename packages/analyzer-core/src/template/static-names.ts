@@ -13,7 +13,7 @@ import type {LitElementRecord} from './lit-document.js';
 import type {SourceMapping} from './source-map.js';
 import {hasInvalidEscape} from './source-map.js';
 
-const rawText =
+export const rawText =
   /^(?:script|style|title|textarea|plaintext|xmp|iframe|noembed|noframes|noscript)$/i;
 export const voidElement =
   /^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;

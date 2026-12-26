@@ -12,6 +12,7 @@ for (const [scenario, driver, option] of [
   ['local element rename', 'run.ts', '--rename'],
   ['native tag closing', 'run.ts', '--closing'],
   ['native and Lit markup folding', 'run.ts', '--folding'],
+  ['native and Lit HTML formatting', 'run.ts', '--formatting'],
   ['markup editing and suggestions', 'run.ts', '--markup'],
 ]) {
   test(scenario, desktopTest, (context) =>
