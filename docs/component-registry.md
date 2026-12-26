@@ -58,6 +58,12 @@ Discovery follows verified exports and inherited members, including supported bu
 
 Use `resolveAttribute` for the active mapping. To explain a decision, inspect `bindingEvidence`. A `confirmed` entry supplies a name, `disabled` records a verified opt-out and `unverified` means this source cannot establish the binding. Missing evidence makes no claim.
 
+### Inherited attributes through a local mixin
+
+The [field example](../tests/fixtures/reference/packages/metadata/src/fields.ts) declares `MixedField` with `extends withExtra(BaseField)`. TypeScript emits a base of type `Constructor<{active: boolean}> & typeof BaseField`. The installed JavaScript supplies the local helper and the Lit decorators. Discovery keeps `name` and the Boolean alias `is-ready` on both `MixedField` and the direct subclass `PlainField`. The new field `active` has no attribute mapping.
+
+This check covers a module-local function that takes one base and returns its local subclass unchanged. The emitted constructor forwards its arguments and initializes simple instance fields with literals. The checker verifies the constructor contribution and checks for conflicts with the base, including consumer augmentations. A replaced helper, competing bases, a conflicting field or missing JavaScript leaves unsupported mappings incomplete. The declaration still supplies property types. A verified subclass can rename or disable a mapping.
+
 ### Finding a manifest
 
 Discovery reads the `customElements` field in `package.json`. API callers can override the path per package through `metadata.manifests`. Use a relative JSON path inside the resolved package root and CEM schema `1.0.0`. The optional `metadata.allowRead` callback can restrict access further.

@@ -73,6 +73,8 @@ In a separate strict run on the [219 restored production files](research/2026-12
 | A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.            |
 | A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Resolves `options` and recognizes `aka`.                      | Keeps the property type but misses `aka`. Use `@property({attribute: 'aka'})` to make the alias visible.[^property-options] |
 
+[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#113](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/113) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer-ts7/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/33).
+
 ### VS Code and styles
 
 | Scenario                                                   | Legacy                                                             | TS7                                                                                                                      |

@@ -67,7 +67,10 @@
       }
     },
     {
-      "files": ["tests/fixtures/reference/packages/metadata/src/cards.ts"],
+      "files": [
+        "tests/fixtures/reference/packages/metadata/src/cards.ts",
+        "tests/fixtures/reference/packages/metadata/src/fields.ts"
+      ],
       "rules": {
         "typescript/no-explicit-any": "off"
       }

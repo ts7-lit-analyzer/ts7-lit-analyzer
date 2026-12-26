@@ -4,6 +4,7 @@ export interface FixtureOptions {
   count?: number;
   installed?: boolean;
   baseSource?: string;
+  includeFields?: boolean;
   declarationMap?: boolean;
   peer?: boolean;
 }
@@ -123,6 +124,17 @@ const cards = readFileSync(
   'utf8'
 ).trimEnd();
 
+export const fieldTemplates = [
+  'html`<plain-field name="one" ?is-ready=${true} .ready=${\'bad\'}></plain-field>`;',
+  'html`<mixed-field name="one" ?is-ready=${true} .ready=${\'bad\'}></mixed-field>`;',
+].join('\n');
+
+export const fieldBindings = [
+  "import {html} from 'lit';",
+  "import 'metadata-kit/cards';",
+  fieldTemplates,
+].join('\n');
+
 export async function fixture(
   root: string,
   {
@@ -131,6 +143,7 @@ export async function fixture(
     count = 1,
     installed = false,
     baseSource = base,
+    includeFields = false,
     declarationMap = false,
     peer = false,
   }: FixtureOptions = {}
@@ -164,7 +177,20 @@ export async function fixture(
   const src = declarationMap ? join(pkg, 'src') : pkg;
   await mkdir(src, {recursive: true});
   await write(src, 'base.ts', baseSource);
-  await write(src, 'cards.ts', cards);
+  const fieldSource = includeFields
+    ? await readFile(
+        join(
+          import.meta.dirname,
+          '../fixtures/reference/packages/metadata/src/fields.ts'
+        ),
+        'utf8'
+      )
+    : '';
+  await write(
+    src,
+    'cards.ts',
+    fieldSource ? cards + '\n' + fieldSource : cards
+  );
   await write(
     src,
     'extra.ts',
@@ -231,6 +257,12 @@ customElements.define('x-peer', Peer);
   if (baseSource === base)
     assert.doesNotMatch(await artifact('base.d.ts'), /appearance/);
   assert.match(await artifact('cards.d.ts'), /Ctor<Extra> & typeof Base/);
+  if (includeFields) {
+    assert.match(
+      await artifact('cards.d.ts'),
+      /Constructor<\{\s*active: boolean;\s*\}> & typeof BaseField/
+    );
+  }
   if (!runtime) {
     for (const name of ['index', 'base', 'extra', 'cards'])
       await rm(join(pkg, 'dist', name + '.js'));

@@ -26,6 +26,7 @@ import {
   referencedSymbol,
   type ClassLikeDeclaration,
 } from '../strategies/abstract.js';
+import {preservesLocalBase} from './local-mixin.js';
 import type {ModuleSyntax} from './syntax.js';
 
 type DeclarationLink = (
@@ -144,7 +145,8 @@ export async function mixinInput(
   intersection: IntersectionTypeNode,
   cls: ClassLikeDeclaration,
   js: ModuleSyntax,
-  signatureFor: ReturnType<typeof mixinExports>
+  signatureFor: ReturnType<typeof mixinExports>,
+  checkerSources: Set<string>
 ) {
   const heritage = cls.heritageClauses?.find(
     (c) => c.token === SyntaxKind.ExtendsKeyword
@@ -164,10 +166,30 @@ export async function mixinInput(
   const parent = call.arguments[0].text;
   const helper = call.expression.text;
   const entry = js.imports.get(helper);
-  if (!entry?.from || js.unsafe.has(helper) || js.unsafe.has(parent)) return;
   const added = intersection.types.map(argument).find(Boolean);
+  if (!added || js.unsafe.has(helper) || js.unsafe.has(parent)) {
+    return;
+  }
+
+  if (!entry) {
+    if (!js.classes.has(parent) && !js.imports.has(parent)) {
+      return;
+    }
+
+    checkerSources.add(intersection.getSourceFile().fileName);
+    const preserved = await preservesLocalBase(
+      checker,
+      intersection,
+      added,
+      call.expression,
+      parent
+    );
+
+    return preserved ? parent : undefined;
+  }
+
   if (
-    !added ||
+    !entry.from ||
     !isImportTypeNode(added) ||
     added.isTypeOf ||
     added.attributes ||
