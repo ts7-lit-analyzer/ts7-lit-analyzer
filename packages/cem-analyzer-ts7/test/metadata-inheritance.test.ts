@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {test} from 'vitest';
 
 import dedent from 'ts-dedent';
+import {createTestProject} from '../../../tests/project-builder.js';
+import {
+  fieldBindings,
+  fixture,
+} from '../../../tests/helpers/declaration-metadata.js';
 
 import {
+  AnalysisCapability,
   createDiscoverySession,
   type DiscoveryResult,
   type DiscoverySession,
@@ -279,3 +287,139 @@ test('a compiled mixin preserves the unique class constructor as documentation o
     }
   );
 });
+
+for (const installed of [false, true]) {
+  const layout = installed ? 'copied' : 'linked';
+  for (const runtime of [true, false]) {
+    const artifacts = runtime ? 'JS and declarations' : 'declarations alone';
+    test(`local mixin in a ${layout} package with ${artifacts}`, async (t) => {
+      const {root} = createTestProject(t.onTestFinished);
+      const app = await fixture(root, {
+        installed,
+        runtime,
+        includeFields: true,
+      });
+      const consumer = join(app, 'view.ts');
+      await writeFile(consumer, fieldBindings);
+
+      const options = {
+        mode: 'consumer',
+        currentDirectory: app,
+        configFileName: join(app, 'tsconfig.json'),
+      } as const;
+
+      for (const eagerness of ['eager', 'lazy'] as const) {
+        const lazy =
+          eagerness === 'lazy'
+            ? await createDiscoverySession({...options, eagerness})
+            : undefined;
+        const session = lazy ?? (await createDiscoverySession(options));
+        t.onTestFinished(() => session.dispose());
+
+        const result = lazy
+          ? await collectFields(lazy, consumer, installed)
+          : await session.collect();
+        const attributes = (name: string) =>
+          component(result, name)
+            .declaration.attributes?.map((a) => a.name)
+            .sort();
+        const mixed = component(result, 'MixedField');
+        const plain = component(result, 'PlainField');
+        assert.deepEqual(
+          attributes('PlainField'),
+          runtime ? ['is-ready', 'name'] : []
+        );
+        assert.deepEqual(attributes('MixedField'), attributes('PlainField'));
+        assert.deepEqual(
+          attributes('MixedTextField'),
+          runtime ? ['status'] : []
+        );
+        assert.deepEqual(
+          attributes('RenamedField'),
+          runtime ? ['available', 'name'] : []
+        );
+        assert.deepEqual(attributes('PrivateField'), runtime ? ['name'] : []);
+        assert.ok(mixed.members.some((item) => item.memberName === 'active'));
+
+        if (runtime) {
+          const evidence = mixed.bindingEvidence?.find(
+            (item) => item.name === 'is-ready'
+          );
+          assert.ok(evidence);
+          assert.equal(evidence.source, 'implementation');
+          assert.match(evidence.owner, /cards\.d\.ts#BaseField$/);
+          assert.equal(
+            evidence.owner,
+            plain.bindingEvidence?.find((item) => item.name === 'is-ready')
+              ?.owner
+          );
+          assert.equal(
+            component(result, 'PrivateField').bindingEvidence?.find(
+              (entry) => entry.memberName === 'ready'
+            )?.status,
+            'disabled'
+          );
+
+          for (const [member, name] of [
+            ['ready', 'Boolean'],
+            ['name', 'String'],
+          ]) {
+            const configuration = mixed.memberConfigurations?.find(
+              (entry) => entry.memberName === member
+            );
+            assert.deepEqual(
+              configuration?.options.find((option) => option.name === 'type')
+                ?.value,
+              {kind: 'reference', name}
+            );
+            assert.deepEqual(
+              configuration,
+              plain.memberConfigurations?.find(
+                (entry) => entry.memberName === member
+              )
+            );
+          }
+        } else {
+          for (const record of [plain, mixed]) {
+            assert.ok(
+              record.analysis.incomplete & AnalysisCapability.attributes
+            );
+            assert.equal(record.memberConfigurations?.length ?? 0, 0);
+          }
+        }
+
+        for (const [name, type] of [
+          ['MixedField', 'boolean'],
+          ['MixedTextField', 'string'],
+        ]) {
+          const field = component(result, name);
+          if (lazy) {
+            const write = await lazy.getMemberWriteType(
+              field.declarationEvidence.id,
+              'ready'
+            );
+            assert.equal(write?.text, type);
+          } else {
+            const write = field.members.find(
+              (member) => member.memberName === 'ready'
+            )?.writeType;
+            assert.ok(write);
+            assert.equal(await session.getTypeText(write), type);
+          }
+        }
+      }
+    });
+  }
+}
+
+async function collectFields(
+  lazy: LazyDiscoverySession,
+  file: string,
+  reverse: boolean
+) {
+  const scope = await lazy.collectScope([file]);
+  const ids = scope.components
+    .filter((record) => record.declaration.name.endsWith('Field'))
+    .map((record) => record.declarationEvidence.id);
+  return lazy.enrich(reverse ? ids.reverse() : ids);
+}

@@ -92,7 +92,42 @@ async function verify(
   assert.ok(runtime.serverProject);
   const view = runtime.serverProject.current();
   assert.ok(view);
-  for (const error of initialErrors) {
+  const source = doc.getText();
+  const fieldErrors = diagnostics.filter(
+    (diagnostic) => doc.getText(diagnostic.range) === 'ready'
+  );
+  if (matrix && !linked) {
+    assert.equal(fieldErrors.length, 2);
+    for (const tag of ['plain-field', 'mixed-field']) {
+      const template = source.indexOf('<' + tag);
+      assert.ok(template >= 0);
+      const start = source.indexOf('.ready=', template) + 1;
+      const error = fieldErrors.find(
+        ({range}) => doc.offsetAt(range.start) === start
+      );
+      assert.ok(error, tag);
+      assert.equal(doc.offsetAt(error.range.end), start + 'ready'.length);
+      assert.equal(error.code, 'no-incompatible-type-binding');
+      assert.equal(
+        error.message,
+        `Type '"bad"' is not assignable to 'boolean'.`
+      );
+    }
+
+    const [analysis] = await runtime.serverProject.templates.analyzeFiles([
+      doc.fileName,
+    ]);
+    const start = source.indexOf('<plain-field');
+    assert.deepEqual(
+      analysis.issues.filter(
+        ({code, range}) =>
+          code === 'unknown-template-member' && (!range || range.start >= start)
+      ),
+      []
+    );
+  }
+
+  for (const error of [...initialErrors, ...fieldErrors]) {
     const {start, end} = error.range;
     assert.equal(error.severity, vscode.DiagnosticSeverity.Error);
     assert.ok(
@@ -123,7 +158,6 @@ async function verify(
     'extra.d.ts',
     'index.d.ts',
   ]);
-  const source = doc.getText();
   const position = (offset: number) => doc.positionAt(offset);
   const complete = (offset: number) =>
     command('vscode.executeCompletionItemProvider', doc.uri, position(offset));
@@ -151,6 +185,21 @@ async function verify(
       ),
     };
   }
+  if (matrix && !linked) {
+    const start = source.indexOf('<mixed-field');
+    for (const [name, type] of [
+      ['name=', 'string'],
+      ['is-ready=', 'boolean'],
+    ]) {
+      const attribute = await inspect(source.indexOf(name, start) + 1);
+      assert.deepEqual(attribute.definitions, ['cards.d.ts']);
+      assert.ok(
+        attribute.hover.some((text) => text.includes(type)),
+        name
+      );
+    }
+  }
+
   for (const name of ['x-direct', 'x-mixed', 'x-reexport', 'x-documented']) {
     const record: WebComponentRecord | undefined = view.byTagName(name);
     assert.ok(record);
