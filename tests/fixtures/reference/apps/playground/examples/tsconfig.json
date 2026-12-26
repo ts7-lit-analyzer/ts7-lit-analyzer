@@ -17,6 +17,7 @@
     "directives.ts",
     "tuple-properties.ts",
     "listeners.ts",
+    "native-attributes.ts",
     "event-evidence.ts"
   ]
 }

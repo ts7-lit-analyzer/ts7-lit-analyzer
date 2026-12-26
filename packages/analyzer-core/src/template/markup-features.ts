@@ -12,7 +12,10 @@ import {settleAll} from './binding-context.js';
 import {valueInserter} from './edit-projection.js';
 import type {MarkupLocation, MarkupPosition} from './markup-position.js';
 import type {SemanticInput} from './semantics/context.js';
-import {builtInHtmlVocabulary} from './semantics/html-data.js';
+import {
+  builtInHtmlVocabulary,
+  withCustomAttribute,
+} from './semantics/html-data.js';
 import {Targets, type AttributeTarget} from './semantics/targets.js';
 import {acceptsBoolean} from './lit-binding.js';
 
@@ -548,13 +551,20 @@ async function attributeNames(
     }
   } else {
     const toggle = modifier === '?';
-    for (const {name, description, boolean} of attributes.values()) {
+    for (const native of attributes.values()) {
+      const {name, description} = native;
       if (
         available(name) &&
-        (!toggle || boolean) &&
         !name.startsWith('on') &&
         (!component || !targets.attributeResolution(tag, name))
       ) {
+        if (toggle) {
+          const custom = targets.context.htmlData?.attribute(tag, name);
+          if (withCustomAttribute(native, custom).conversion !== 'Boolean') {
+            continue;
+          }
+        }
+
         add(toggle ? 'toggle' : 'attribute', name, description);
       }
     }
@@ -738,18 +748,20 @@ export async function markupHover(
         typeText = await checker.typeToString(property);
       }
     } else {
+      const target = attributeTarget ?? (await targets.attribute(tag, name));
       const native = targets.svg
         ? undefined
-        : (await platform(tag)).attributes.get(name);
-      const target = await targets.attribute(tag, name);
+        : (await builtInHtmlVocabulary()).attribute(tag, name);
       if (!native && target.kind !== 'known') {
         return;
       }
-      documentation = native?.description ?? target.description;
+
+      documentation = target.description ?? native?.description;
+      const conversion = target.conversion ?? native?.conversion;
       typeText =
-        native?.boolean || target.conversion === 'Boolean'
+        conversion === 'Boolean'
           ? 'boolean'
-          : target.conversion === 'Number'
+          : conversion === 'Number'
             ? 'number'
             : 'string';
     }

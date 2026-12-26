@@ -7,10 +7,15 @@ customElements.define("x-card", Card);
 testRule('no-unknown-property', {
   valid: [
     markup('<input .readOnly=${true}>'),
+    markup('<time .dateTime=${"2026-01-01"}></time>'),
     markup('<input .value=${""}>'),
     card + markup('<x-card .count=${1}></x-card>'),
   ],
   invalid: [
+    {
+      code: markup('<time .[|datetime|]=${"2026-01-01"}></time>'),
+      message: "Unknown property 'datetime' on <time>.",
+    },
     {
       code: markup('<input .[|readonly|]=${true}>'),
       message: "Unknown property 'readonly' on <input>.",
