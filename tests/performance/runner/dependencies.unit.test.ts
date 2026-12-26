@@ -1,16 +1,209 @@
+import {existsSync, realpathSync, symlinkSync} from 'node:fs';
+import {join} from 'node:path';
 import {expect, test} from 'vitest';
 import {
   graph,
   manifest,
+  ownership,
   productGraph,
   readLock,
   requireCompatible,
 } from './dependencies.js';
+import {linkDependencies} from './revisions.js';
 import {createTestProject} from '../../project-builder.js';
 
 const lock = readLock('pnpm-lock.yaml');
 const original = productGraph('.');
 const read = (directory: string) => manifest('.', directory);
+
+const core = 'packages/analyzer-core';
+const editor = 'packages/vscode-extension';
+const cli = 'packages/analyzer-cli';
+const name = '@jridgewell/sourcemap-codec';
+const pin = lock.importers[core].dependencies![name];
+const key = name + '@' + pin.version;
+const storePath =
+  'node_modules/.pnpm/@jridgewell+sourcemap-codec@' + pin.version;
+
+function moved(to = editor) {
+  const edited = structuredClone(lock);
+  delete edited.importers[core].dependencies![name];
+  delete edited.importers[editor].devDependencies![name];
+  edited.importers[to].dependencies![name] = {...pin};
+  return edited;
+}
+
+function resolved(edited: typeof lock) {
+  return graph(edited, (folder) => {
+    const pkg = read(folder);
+    for (const section of [
+      'dependencies',
+      'devDependencies',
+      'optionalDependencies',
+    ] as const) {
+      pkg[section] = Object.fromEntries(
+        Object.entries(edited.importers[folder][section] ?? {}).map(
+          ([dependency, entry]) => [dependency, entry.specifier]
+        )
+      );
+    }
+
+    return pkg;
+  });
+}
+
+test('one runtime leaf can change owner in either direction, including a retained test copy', () => {
+  const baseline = resolved(moved());
+  expect(ownership(original, original, original, original)).toBeUndefined();
+  for (const [installed, current] of [
+    [core, original],
+    [editor, baseline],
+  ] as const) {
+    expect(ownership(current, current, baseline, original)).toEqual({
+      name,
+      version: pin.version,
+      installed,
+      base: editor,
+      head: core,
+    });
+    expect(ownership(current, current, original, baseline)).toEqual({
+      name,
+      version: pin.version,
+      installed,
+      base: core,
+      head: editor,
+    });
+  }
+
+  expect(() => ownership(original, baseline, baseline, original)).toThrow(
+    'installed dependencies'
+  );
+  expect(() =>
+    ownership(original, original, baseline, resolved(moved(cli)))
+  ).toThrow('base and head');
+});
+
+test('a transfer cannot hide a different resolution or an ambiguous owner', () => {
+  function reject(change: (edited: typeof lock) => void) {
+    const edited = moved();
+    change(edited);
+    expect(() =>
+      ownership(original, original, resolved(edited), original)
+    ).toThrow('Incompatible pnpm');
+  }
+
+  reject((edited) => {
+    edited.importers[cli].dependencies![name] = pin;
+  });
+  reject((edited) => {
+    edited.importers[cli].optionalDependencies = {[name]: pin};
+  });
+  reject((edited) => {
+    delete edited.importers[editor].dependencies![name];
+  });
+  reject((edited) => {
+    edited.importers[editor].dependencies![name].specifier = '^' + pin.version;
+  });
+  reject((edited) => {
+    edited.packages[key].resolution!.integrity = 'different';
+  });
+  reject((edited) => {
+    edited.snapshots[key].dependencies = {commander: '14.0.3'};
+  });
+  reject((edited) => {
+    edited.importers['../outside'] = {dependencies: {[name]: pin}};
+  });
+  const stale = structuredClone(lock);
+  stale.importers[editor].devDependencies![name].version = '0.0.0';
+  expect(() =>
+    ownership(original, graph(stale, read), resolved(moved()), original)
+  ).toThrow('Unverified installed');
+});
+
+test('identical unsupported resolutions remain ineligible to move', () => {
+  for (const change of [
+    (edited: typeof lock) => {
+      delete edited.packages[key].resolution;
+    },
+    (edited: typeof lock) => {
+      edited.snapshots[key].dependencies = {commander: '14.0.3'};
+    },
+    (edited: typeof lock) => {
+      Object.assign(edited.packages[key], {
+        peerDependencies: {typescript: '*'},
+      });
+    },
+  ]) {
+    const before = moved();
+    const after = structuredClone(lock);
+    change(before);
+    change(after);
+    const current = resolved(after);
+    expect(() =>
+      ownership(current, current, resolved(before), current)
+    ).toThrow('Incompatible pnpm');
+  }
+});
+
+test('a core-only build uses the installed editor runtime link and cannot borrow test dependencies', ({
+  onTestFinished,
+}) => {
+  const {root, write} = createTestProject(onTestFinished);
+  const baseline = resolved(moved());
+  const transfer = ownership(baseline, baseline, baseline, original);
+  const product = join(root, 'product');
+  const runtime = join('node_modules', name);
+  const pkg = JSON.stringify({name, version: pin.version});
+  write(
+    'product/' + core + '/package.json',
+    JSON.stringify({
+      dependencies: {[name]: pin.version},
+      devDependencies: {vitest: '5.1.2'},
+    })
+  );
+  write(core + '/' + runtime + '/package.json', pkg);
+  write(editor + '/node_modules/@jridgewell/.keep', '');
+  const source = join(storePath, runtime);
+  write(join(source, 'package.json'), pkg);
+  const link = () => linkDependencies(product, core, transfer, root);
+  expect(link).toThrow('ENOENT');
+  symlinkSync(join(root, source), join(root, editor, runtime), 'dir');
+  link();
+  expect(realpathSync(join(product, core, runtime))).toBe(join(root, source));
+  expect(existsSync(join(product, core, 'node_modules/vitest'))).toBe(false);
+  expect(existsSync(join(product, editor))).toBe(false);
+});
+
+test('a replaced runtime link or a stale package manifest fails before linking', ({
+  onTestFinished,
+}) => {
+  const transfer = ownership(original, original, resolved(moved()), original);
+  for (const [location, version, failure, move] of [
+    ['test-tools', pin.version, 'origin', undefined],
+    [storePath, '0.0.0', 'version', undefined],
+    [storePath + '_patch_hash=abc123', pin.version, 'origin', transfer],
+    ['node_modules/.pnpm/installed', pin.version, 'origin', transfer],
+  ] as const) {
+    const {root, write} = createTestProject(onTestFinished);
+    write(
+      'product/' + core + '/package.json',
+      JSON.stringify({
+        dependencies: {[name]: pin.version},
+      })
+    );
+    const source = join(location, 'node_modules', name);
+    write(join(source, 'package.json'), JSON.stringify({name, version}));
+    write(join(core, 'node_modules/@jridgewell/.keep'), '');
+    symlinkSync(
+      join(root, source),
+      join(root, core, 'node_modules', name),
+      'dir'
+    );
+    expect(() =>
+      linkDependencies(join(root, 'product'), core, move, root)
+    ).toThrow(failure);
+  }
+});
 
 test('the installed product graph matches the checked-in graph, independent of test tools', () => {
   const edited = structuredClone(lock);

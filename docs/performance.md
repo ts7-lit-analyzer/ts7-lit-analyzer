@@ -64,6 +64,14 @@ A capture stores local product inputs under `.test-dist/perf-snapshots/`. Keep t
 
 Only compare trusted revisions. The runner checks the installed and requested product dependency graphs, including the SDK and build tools. A test-only lockfile difference can be compatible. Missing driver APIs, incompatible dependencies or mismatched samples fail the check. To compare two generations of the runner itself, run each revision's own suite separately and check the inputs and work counts before comparing the two independent series.
 
+### Check the comparison inputs
+
+The installed product graph must match the checkout. Each revision builds with its own declared dependencies. One pinned runtime library may move between two directly connected workspace packages if each revision has exactly one runtime owner. The runner requires the same registry package, SHA-512 integrity and empty dependency snapshot. The installed link must point directly to the exact unpatched package in pnpm 12's isolated virtual store. Changes to peer or transitive resolutions, optional dependencies, tools or workspace links fail the comparison. The JSON field `inputs.ownership` identifies the package, version and owners on both revisions and in the installation. Test helpers resolve their own tools outside the product build.
+
+For `cli-reference`, `inputs.referenceContracts` records each revision's expected results and their origin by version. Both builds run the same three applications before and after the same edit. Version 1 covers the initial diagnostics. Versions 2, 3 and 4 incorporate the reviewed changes to data attributes, conditional children and property literals respectively. Current single runs and end-to-end checks use version 4.
+
+The only supported declaration in the private root `package.json` is numeric `4` under `testContracts.cli-reference`. Review all six answers and add explicit support before declaring a new version. The runner rejects invalid declarations without falling back to an earlier contract. For revisions predating `testContracts`, only the four reviewed assertion files are recognized by SHA-256. A changed working tree or snapshot supplies the recorded digest. Otherwise the runner reads the file from the original commit. An unrecognized file prevents measurement of that scenario.
+
 ## Read and render results
 
 Interactive terminals show tables. When redirected, standard output contains one versioned JSON document. Setup and progress use standard error. Use `--format json`, `--format markdown` or `--format terminal` to override the default. `--json` remains a shorthand. The separate `--capture` command prints the snapshot identifier for shell use, or a JSON object with `--json`.
@@ -81,6 +89,7 @@ Rendering reads the saved report without running fixtures or products. `--verbos
 - **Single measurements** use five fresh sessions for timed operations. The center is the median of session medians. MAD measures the dispersion of those medians. The p95 is the nearest-rank percentile across pooled repeats. Operations with only one value per session omit p95. Each memory workload records one instrumented trial per control without a relative verdict.
 - **Paired measurements** alternate launch order for six pairs by default. The median table reports the median of within-pair differences and percentages. These can differ from subtracting the displayed medians. The separate p95 table compares the two pooled percentiles directly. Positive deltas mean slower. Use an even `--pairs` value, for example 12 on a noisy machine.
 - **Work and memory** come from independent instrumented processes. Peak Node RSS includes the driver and its TypeScript loader. Native RSS is sampled and may miss peaks. Editor RSS covers the shared Extension Host. Compare like measurements using the same loader on both sides.
+- **Navigation work** reports canonical declaration reads and bytes under `canonical.reads` and `canonical.bytes` at each cold, first and warm checkpoint. The separate `bytes` counter tracks map and source inputs. Earlier reports retain their original counter names.
 
 ## Interpret the decision
 

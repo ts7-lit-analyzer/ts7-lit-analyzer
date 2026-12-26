@@ -10,6 +10,7 @@ import {
   type Report,
 } from '../reporting/report.js';
 import type {Scenario} from '../types.js';
+import type {ReferenceVersion} from '../../scenarios/reference-apps.js';
 import {execute} from './execute.js';
 import {
   capture,
@@ -53,9 +54,18 @@ function describe({kind, id, revision}: Endpoint) {
   return {kind, id, revision};
 }
 
-async function drivers(root: string): Promise<readonly Scenario[]> {
+async function drivers(root: string, version?: ReferenceVersion) {
   const file = pathToFileURL(join(root, 'tests/performance/registry.ts'));
-  return (await import(file.href)).registry;
+  const {registry, referenceApps}: typeof import('../registry.js') =
+    await import(file.href);
+  if (!version) {
+    return registry;
+  }
+
+  const reference = referenceApps(version);
+  return registry.map((item) =>
+    item.name === reference.name ? reference : item
+  );
 }
 
 function find(items: readonly Scenario[], name: string) {
@@ -139,16 +149,23 @@ async function measure(
   }
 
   if (comparison && base) {
-    await withBuilds(
-      {base, head},
-      selected.map((item) => item.product),
-      async (builds) => {
-        report.inputs = {...report.inputs, workload: builds.workload};
-        const before = await drivers(builds.roots.base);
-        const after = await drivers(builds.roots.head);
-        await run(after, before);
-      }
-    );
+    await withBuilds({base, head}, selected, async (builds) => {
+      report.inputs = {
+        ...report.inputs,
+        workload: builds.workload,
+        ownership: builds.ownership,
+        referenceContracts: builds.referenceContracts,
+      };
+      const before = await drivers(
+        builds.roots.base,
+        builds.referenceContracts?.base.version
+      );
+      const after = await drivers(
+        builds.roots.head,
+        builds.referenceContracts?.head.version
+      );
+      await run(after, before);
+    });
   } else {
     if (values.prepare || values.build) setup('build');
     report.inputs = {...report.inputs, workload: workload()};

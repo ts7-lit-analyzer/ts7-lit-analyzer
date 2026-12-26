@@ -4,21 +4,24 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
-import type {Product, Side} from '../types.js';
+import {dirname, join, resolve, sep} from 'node:path';
+import type {Product, Selection, Side} from '../types.js';
 import {
+  buildTool,
   manifest,
+  ownership,
   packages,
   productGraph,
-  requireCompatible,
 } from './dependencies.js';
 import {
   materialize,
+  referenceContract,
   restoreWorkload,
   workload,
   type Endpoint,
@@ -29,34 +32,101 @@ function link(source: string, destination: string) {
   symlinkSync(realpathSync(source), destination, 'junction');
 }
 
-function linkDependencies(root: string, folder: string) {
-  const pkg = manifest('.', folder);
-  const external = {
-    ...pkg.devDependencies,
+type Ownership = ReturnType<typeof ownership>;
+
+function installedPackage(
+  checkout: string,
+  folder: string,
+  name: string,
+  version: string,
+  transfer: Ownership
+) {
+  const path = join(checkout, folder, 'node_modules', name);
+  const target = realpathSync(path);
+  const store = join(realpathSync(checkout), 'node_modules/.pnpm');
+  assert.ok(
+    resolve(dirname(path), readlinkSync(path)) === target &&
+      target.startsWith(store + sep) &&
+      target.endsWith(sep + join('node_modules', name)),
+    'Unexpected installed package origin for ' + path
+  );
+
+  if (transfer?.name === name) {
+    // A plain pnpm 12 registry leaf has no patch or peer suffix.
+    const key = name.replace('/', '+') + '@' + transfer.version;
+    assert.equal(
+      target,
+      join(store, key, 'node_modules', name),
+      'Unexpected transferred package origin for ' + path
+    );
+  }
+
+  const actual = manifest(target, '.');
+  assert.equal(actual.name, name, 'Installed package mismatch for ' + path);
+  assert.equal(
+    actual.version,
+    version,
+    'Installed version mismatch for ' + path
+  );
+  return target;
+}
+
+export function linkDependencies(
+  root: string,
+  folder: string,
+  transfer: Ownership,
+  checkout = '.'
+) {
+  const pkg = manifest(root, folder);
+  const dependencies = {
+    ...Object.fromEntries(
+      Object.entries(pkg.devDependencies ?? {}).filter(([name]) =>
+        buildTool(folder, name)
+      )
+    ),
     ...pkg.dependencies,
     ...pkg.optionalDependencies,
   };
-  for (const [name, version] of Object.entries(external)) {
-    const path = join(folder, 'node_modules', name);
+
+  for (const [name, version] of Object.entries(dependencies)) {
+    const destination = join(root, folder, 'node_modules', name);
     if (version.startsWith('workspace:')) {
       const target = join(root, 'packages', name.split('/').at(-1)!);
       assert.equal(manifest(target, '.').name, name);
-      link(target, join(root, path));
+      link(target, destination);
     } else {
-      const actual = manifest(path, '.');
-      assert.equal(actual.name, name);
-      assert.equal(
-        actual.version,
-        version,
-        'Installed version mismatch for ' + path
-      );
-      link(path, join(root, path));
+      const owner = transfer?.name === name ? transfer.installed : folder;
+      const source = installedPackage(checkout, owner, name, version, transfer);
+      link(source, destination);
     }
   }
 }
 
-function build(root: string, products: Product[]) {
-  linkDependencies(root, '.');
+/** Only the frozen drivers can resolve these tools. */
+function linkDrivers(
+  root: string,
+  folder: string,
+  directories: string[],
+  transfer: Ownership
+) {
+  const pkg = manifest('.', folder);
+  const tools = {...pkg.devDependencies};
+  if (transfer?.installed === folder) {
+    tools[transfer.name] = transfer.version;
+  }
+
+  for (const [name, version] of Object.entries(tools)) {
+    if (!buildTool(folder, name)) {
+      const source = installedPackage('.', folder, name, version, transfer);
+      for (const directory of directories) {
+        link(source, join(root, folder, directory, 'node_modules', name));
+      }
+    }
+  }
+}
+
+function build(root: string, products: Product[], transfer: Ownership) {
+  linkDependencies(root, '.', transfer);
   const compiler = join(root, 'node_modules/typescript/bin/tsc');
   for (const name of packages) {
     if (name === 'analyzer-cli' && !products.includes('cli')) continue;
@@ -64,7 +134,7 @@ function build(root: string, products: Product[]) {
 
     const folder = join('packages', name);
     const cwd = join(root, folder);
-    linkDependencies(root, folder);
+    linkDependencies(root, folder, transfer);
     const options = {
       cwd,
       stdio: ['ignore', 2, 2] as ['ignore', number, number],
@@ -86,16 +156,23 @@ function build(root: string, products: Product[]) {
       options
     );
   }
+
+  linkDrivers(root, '.', ['tests'], transfer);
+  if (products.includes('editor')) {
+    linkDrivers(root, 'packages/vscode-extension', ['test', 'e2e'], transfer);
+  }
 }
 
 type Builds = {
   roots: Record<Side, string>;
   workload: ReturnType<typeof workload>;
+  ownership: Ownership;
+  referenceContracts?: Record<Side, ReturnType<typeof referenceContract>>;
 };
 
 export async function withBuilds<T>(
   sources: Record<Side, Endpoint>,
-  products: Product[],
+  selection: readonly Pick<Selection, 'name' | 'product'>[],
   measure: (builds: Builds) => Promise<T>
 ) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'lit-compare-')));
@@ -103,21 +180,45 @@ export async function withBuilds<T>(
     const frozen = join(dir, 'workload');
     const inputs = workload(frozen);
     const roots = {base: join(dir, 'base'), head: join(dir, 'head')};
-    const expected = productGraph('.');
-    requireCompatible(
-      expected,
+    materialize(sources.base, roots.base);
+    materialize(sources.head, roots.head);
+    const transfer = ownership(
+      productGraph('.'),
       productGraph('.', 'node_modules/.pnpm/lock.yaml'),
-      'installed dependencies'
+      productGraph(roots.base),
+      productGraph(roots.head)
     );
 
-    for (const side of ['base', 'head'] as const) {
-      materialize(sources[side], roots[side]);
-      requireCompatible(expected, productGraph(roots[side]), side);
-      restoreWorkload(frozen, roots[side]);
+    if (transfer) {
+      const {name, version, installed} = transfer;
+      const source = installedPackage('.', installed, name, version, transfer);
+      for (const owner of new Set([transfer.base, transfer.head])) {
+        if (manifest('.', owner).devDependencies?.[name]) {
+          assert.equal(
+            installedPackage('.', owner, name, version, transfer),
+            source,
+            'Ambiguous installed runtime dependency ' + name
+          );
+        }
+      }
     }
 
-    for (const root of Object.values(roots)) build(root, products);
-    return await measure({roots, workload: inputs});
+    const reference = selection.some((item) => item.name === 'cli-reference');
+    const builds: Builds = {roots, workload: inputs, ownership: transfer};
+    if (reference) {
+      builds.referenceContracts = {
+        base: referenceContract(sources.base, roots.base),
+        head: referenceContract(sources.head, roots.head),
+      };
+    }
+
+    const products = selection.map((item) => item.product);
+    for (const root of Object.values(roots)) {
+      restoreWorkload(frozen, root);
+      build(root, products, transfer);
+    }
+
+    return await measure(builds);
   } finally {
     rmSync(dir, {recursive: true, force: true, maxRetries: 3});
   }
