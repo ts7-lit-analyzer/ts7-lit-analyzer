@@ -47,6 +47,7 @@ export interface AttributeTarget {
   description?: string;
   choices?: ReadonlySet<string>;
   conversion?: Conversion;
+  genericPresence?: true;
   type?: Type;
   acceptsBooleanText?: boolean;
   keywords?: ReadonlySet<string>;
@@ -54,6 +55,14 @@ export interface AttributeTarget {
   config?: MemberConfiguration;
   resolution?: AttributeResolution;
   fieldName?: string;
+}
+
+function genericDataAttribute(name: string): AttributeTarget | undefined {
+  if (!/^data-.+/.test(name)) {
+    return;
+  }
+
+  return {kind: 'known', name, conversion: 'String', genericPresence: true};
 }
 
 export interface EventTarget {
@@ -257,6 +266,15 @@ export class Targets {
     return pending;
   }
 
+  async hasReceiver(tag: string) {
+    if (this.component(tag)) {
+      return true;
+    }
+
+    const instance = await this.instance(tag);
+    return !!instance && !instance.isErrorType();
+  }
+
   private async lookup(tag: string) {
     if (this.conflict(tag)) return;
     const {checker, program} = this.context.checks;
@@ -424,16 +442,11 @@ export class Targets {
     name: string
   ): Promise<AttributeTarget> {
     if (this.svg) {
-      const instance = await this.instance(tag);
-      if (!instance || instance.isErrorType()) {
+      if (!(await this.hasReceiver(tag))) {
         return {kind: 'unavailable'};
       }
 
-      if (
-        hasSvgAttribute(tag, name) ||
-        /^data-.+/.test(name) ||
-        isAriaAttribute(name)
-      ) {
+      if (hasSvgAttribute(tag, name) || isAriaAttribute(name)) {
         return {
           kind: 'known',
           conversion: 'String',
@@ -441,7 +454,7 @@ export class Targets {
         };
       }
 
-      return {kind: 'missing'};
+      return genericDataAttribute(name) ?? {kind: 'missing'};
     }
 
     if (this.conflict(tag)) return {kind: 'unavailable'};
@@ -477,8 +490,9 @@ export class Targets {
 
     name = name.toLowerCase();
     const custom = this.context.htmlData?.attribute(tag, name);
-    if (/^data-.+/.test(name)) {
-      return custom ?? {kind: 'known', name, conversion: 'String'};
+    const data = genericDataAttribute(name);
+    if (data) {
+      return custom ?? data;
     }
 
     const html = await builtInHtmlVocabulary();
@@ -512,8 +526,7 @@ export class Targets {
       return {kind: 'missing'};
     }
 
-    const instance = await this.instance(tag);
-    if (!instance || instance.isErrorType()) {
+    if (!(await this.hasReceiver(tag))) {
       return custom ?? {kind: 'unavailable'};
     }
 

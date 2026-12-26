@@ -2,6 +2,7 @@ import {markup, testRule} from '../../../../test/rule-fixture.js';
 
 testRule('no-boolean-in-attribute-binding', {
   valid: [
+    markup('<div data-loading=${"false"}></div>'),
     markup('<input disabled>'),
     markup('<input required="">'),
     markup('<div aria-expanded=${true}></div>'),
@@ -11,6 +12,11 @@ testRule('no-boolean-in-attribute-binding', {
     markup('<svg aria-expanded=${false}></svg>'),
   ],
   invalid: [
+    {
+      code: markup('<div [|data-loading|]=${false}></div>'),
+      message:
+        "Serialize the boolean value for 'data-loading' explicitly as text.",
+    },
     {
       code: markup('<input [|disabled|]=${false}>'),
       message:

@@ -692,6 +692,154 @@ for (const mode of modes) {
     assert.ok(properties.some(({label}) => label === 'text'));
   });
 
+  test(`${mode} keeps data vocabulary and generic presence separate`, async (t) => {
+    const source =
+      imports +
+      [
+        markup('<div ?data-loading=${true} ?data-open=${true}></div>'),
+        markup('<div data-loading="other" ?data-present=${"false"}></div>'),
+        markup('<span ?data-loading=${true}></span>'),
+        markup('<svg><g ?data-loading=${true} ?data-present=${"no"}/></svg>'),
+      ].join('\n');
+    const {registry} = await project(t, source, mode);
+    const plain = createTemplateAnalysisSession(registry, {strict: true});
+    const custom = createTemplateAnalysisSession(registry, {
+      strict: true,
+      htmlData: [
+        {attributes: [{name: 'data-present', values: 'v'}]},
+        {
+          tag: 'div',
+          attributes: [
+            {name: 'data-loading', values: ['ready']},
+            {name: 'data-open'},
+          ],
+        },
+      ],
+    });
+
+    for (const session of [plain, custom, plain]) {
+      const result = await session.analyzeFile(fileName);
+      const mismatch = 'no-incompatible-type-binding';
+      const toggle = 'no-invalid-boolean-binding';
+      const present = [mismatch, 'data-present'];
+      assert.deepEqual(result.issues, []);
+      assert.deepEqual(
+        result.diagnostics.map(({source: id, range}) => [
+          id,
+          source.slice(range.start, range.end),
+        ]),
+        session === custom
+          ? [
+              [toggle, 'data-loading'],
+              [toggle, 'data-open'],
+              [mismatch, 'data-loading'],
+              present,
+              present,
+            ]
+          : [present, present]
+      );
+
+      const offset = source.indexOf('?data-present') + 2;
+      const hover = await session.hover(fileName, offset);
+      assert.equal(hover?.typeText, session === custom ? 'boolean' : 'string');
+      assert.equal(await session.definition(fileName, offset), undefined);
+      const toggles = await session.complete(fileName, offset);
+      assert.equal(
+        toggles.some(({label}) => label === 'data-present'),
+        session === custom
+      );
+    }
+  });
+
+  test(`${mode} applies HTML casing only to HTML data names and requires a suffix`, async (t) => {
+    const source =
+      imports +
+      markup('<div ?DATA-FLAG=${true} ?data-=${false}></div>') +
+      markup('<svg><g ?DATA-FLAG=${true} ?data-=${true}/></svg>');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze({strict: true});
+    assert.deepEqual(result.names, ['data-', 'DATA-FLAG', 'data-']);
+    assert.deepEqual(result.ids, Array(3).fill('no-unknown-attribute'));
+    assert.deepEqual(result.codes, Array(3).fill('unknown-template-member'));
+  });
+
+  test(`${mode} keeps native data toggles incomplete without DOM declarations`, async (t) => {
+    const source =
+      imports +
+      markup(
+        '<div ?data-a=${true} ?data-b=${"false"} data-c=${true} data-d="text"></div>' +
+          '<svg><g ?data-e=${true} ?data-f=${"false"}/></svg>'
+      );
+    const {analyze} = await project(
+      t,
+      source,
+      mode,
+      {},
+      {lib: ['lib.es2022.d.ts']}
+    );
+    const result = await analyze({strict: true});
+    assert.deepEqual(result.ids, ['no-boolean-in-attribute-binding']);
+    assert.deepEqual(result.names, ['data-c']);
+    assert.deepEqual(
+      result.issues.map(({code, range}) => {
+        assert.ok(range);
+        return [code, source.slice(range.start, range.end)];
+      }),
+      [
+        ['binding-type-unavailable', 'data-a'],
+        ['binding-type-unavailable', 'data-b'],
+        ['unknown-template-member', 'data-e'],
+        ['unknown-template-member', 'data-f'],
+      ]
+    );
+  });
+
+  test(`${mode} requires an unambiguous receiver for data toggles`, async (t) => {
+    const source =
+      imports +
+      [
+        'class First extends HTMLElement {}',
+        'class Other extends HTMLElement {}',
+        'customElements.define("x-conflict", First);',
+        'const scoped = new CustomElementRegistry();',
+        'scoped.define("x-conflict", Other);',
+        'declare global {',
+        '  interface HTMLElementTagNameMap { "x-broken": MissingType }',
+        '  interface SVGElementTagNameMap { broken: MissingType }',
+        '}',
+        markup('<x-conflict ?data-a=${true} ?data-b=${"false"}></x-conflict>'),
+        markup('<x-missing ?data-c=${true} ?data-d=${"false"}></x-missing>'),
+        markup('<svg><missing ?data-e=${true} ?data-f=${"false"}/></svg>'),
+        markup('<x-broken ?data-g=${true} ?data-h=${"false"}></x-broken>'),
+        markup('<svg><broken ?data-i=${true} ?data-j=${"false"}/></svg>'),
+      ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze({strict: true});
+    assert.deepEqual(result.ids, [
+      'no-unknown-tag-name',
+      'no-unknown-tag-name',
+    ]);
+    assert.deepEqual(result.names, ['x-missing', 'missing']);
+    assert.deepEqual(
+      result.issues.map(({code, range}) => {
+        assert.ok(range);
+        return [code, source.slice(range.start, range.end)];
+      }),
+      [
+        ['unknown-template-member', 'data-a'],
+        ['unknown-template-member', 'data-b'],
+        ['binding-type-unavailable', 'data-c'],
+        ['binding-type-unavailable', 'data-d'],
+        ['unknown-template-member', 'data-e'],
+        ['unknown-template-member', 'data-f'],
+        ['binding-type-unavailable', 'data-g'],
+        ['binding-type-unavailable', 'data-h'],
+        ['unknown-template-member', 'data-i'],
+        ['unknown-template-member', 'data-j'],
+      ]
+    );
+  });
+
   test(`${mode} keeps presence overrides for native text local to one session`, async (t) => {
     const source =
       imports +

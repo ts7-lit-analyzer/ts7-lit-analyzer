@@ -1,4 +1,3 @@
-import type {Conversion} from './conversion.js';
 import type {EventListenerCompatibility} from '../compatibility.js';
 import {TypeFlags, type Type} from 'typescript/async';
 import {
@@ -54,12 +53,11 @@ export type ValueFacts =
   | {
       kind: 'toggle';
       target: Type | undefined;
-      conversion: Conversion;
+      acceptsBoolean: boolean;
       inputs: readonly {
         source: Type;
         compatibility: Awaited<ReturnType<typeof classifyBooleanSource>>;
       }[];
-      acceptsBoolean: boolean | undefined;
     }
   | AttributeFacts;
 
@@ -194,13 +192,20 @@ export async function inspectValue(
 
   if (kind === 'boolean-attribute') {
     const {type: target, conversion} = attribute;
-    if (!conversion || (attribute.config && !target)) {
+    if (
+      !conversion ||
+      (attribute.config && !target) ||
+      (attribute.genericPresence && !(await targets.hasReceiver(tag)))
+    ) {
       incomplete();
       return;
     }
-    const accepts = target ? await acceptsBoolean(target) : undefined;
+
+    const accepts = target
+      ? await acceptsBoolean(target)
+      : conversion === 'Boolean' || attribute.genericPresence === true;
     const inputs = [];
-    if (accepts ?? conversion === 'Boolean') {
+    if (accepts) {
       for (const source of sources) {
         const compatibility = await classifyBooleanSource(source);
         inputs.push({source, compatibility});
@@ -212,13 +217,7 @@ export async function inspectValue(
       }
     }
 
-    return {
-      kind: 'toggle',
-      target,
-      conversion,
-      inputs,
-      acceptsBoolean: accepts,
-    };
+    return {kind: 'toggle', target, inputs, acceptsBoolean: accepts};
   }
 
   return attributeFacts(attribute, binding, segments, checks.checker, () =>

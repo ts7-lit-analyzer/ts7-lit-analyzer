@@ -26,6 +26,7 @@ testRule('no-incompatible-type-binding', {
     markup('<input .value=${noChange}>'),
     markup('<input type="email">'),
     markup('<input ?disabled=${null}>'),
+    markup('<div ?data-loading=${undefined}></div>'),
     navigation + markup('<x-navigation .icons=${typed}></x-navigation>'),
     list + markup('<item-list .items=${names}></item-list>'),
     list + markup('<item-list .getItems=${() => names}></item-list>'),
@@ -54,6 +55,10 @@ testRule('no-incompatible-type-binding', {
     {
       code: markup('<input ?[|disabled|]=${1}>'),
       message: "Type '1' is not assignable to 'boolean | null | undefined'.",
+    },
+    {
+      code: markup('😀<div ?[|data-loading|]=${"false"}></div>'),
+      message: `Type '"false"' is not assignable to 'boolean | null | undefined'.`,
     },
     {
       code:

@@ -12,6 +12,7 @@
   },
   "files": [
     "cases.ts",
+    "data-presence.ts",
     "property-options.ts",
     "bindings.ts",
     "directives.ts",
