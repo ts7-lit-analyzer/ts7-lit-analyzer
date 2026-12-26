@@ -57,6 +57,102 @@ function records(result: DiscoveryResult) {
   );
 }
 
+test('active reads intern registered expressions separately from equal member types', async (t) => {
+  const context = new ProjectContext(new API({cwd: '/virtual'}), 0);
+  t.onTestFinished(() => context.dispose());
+  const text = [
+    "import './widget.js';",
+    'declare const value: number;',
+    'html`<p>${value}</p>`;',
+  ].join('\n');
+  const session = await createEmbeddedDiscovery(
+    {...options(), files: [...files.slice(2), {fileName: root, text}]},
+    context
+  );
+  const {state} = session as unknown as {state: DiscoverySnapshot};
+  const register = vi.spyOn(state.semantics, 'registerNodeAtRange');
+  const [template] = await session.extractTaggedTemplates(root);
+  const {range} = template.expressions[0];
+  const registered = register.mock.calls[0][2];
+  const reference = await context.readActive(async (access) => {
+    const fetch = vi.spyOn(state.semantics.program, 'getSourceFile');
+    const node = await access.expressionNode(root, range);
+    assert.ok(node);
+    assert.equal(node, registered);
+    const first = await access.expressionReference(node);
+    assert.ok(first);
+    assert.equal(await access.expressionReference(node), first);
+    assert.equal(fetch.mock.calls.length, 0);
+    return first;
+  });
+
+  assert.equal(await session.getTypeAtRange(root, range), reference);
+  const view = await session.collect();
+  const member = view.components
+    .find((record) => record.declaration.name === 'Widget')!
+    .members.find((entry) => entry.memberName === 'count')!.type!;
+  assert.notEqual(member.id, reference.id);
+  assert.equal(await session.isAssignable(reference, member), true);
+
+  await context.readActive(async (previous) => {
+    const old = await previous.expressionNode(root, range);
+    assert.ok(old);
+    await session.update([
+      {fileName: root, text: text.replace('number', 'string')},
+    ]);
+    assert.equal(await previous.expressionReference(old), reference);
+    await context.readActive(async (current) => {
+      const node = await current.expressionNode(root, range);
+      assert.ok(node);
+      await assert.rejects(current.expressionReference(old), /lease/);
+      const fresh = await current.expressionReference(node);
+      assert.ok(fresh);
+      assert.equal(await session.getTypeText(fresh), 'string');
+    });
+  });
+
+  assert.equal(await session.getTypeText(member), 'number');
+  await assert.rejects(session.getTypeText(reference), /snapshot/);
+});
+
+test('a different client or an expired lease cannot provide expression evidence', async (t) => {
+  const open = async () => {
+    const context = new ProjectContext(new API({cwd: '/virtual'}));
+    t.onTestFinished(() => context.dispose());
+    const session = await createEmbeddedDiscovery(options(), context);
+    const {state} = session as unknown as {state: DiscoverySnapshot};
+    return {context, handles: state.semantics.handles};
+  };
+  const first = await open();
+  const second = await open();
+  const start = files[1].text.lastIndexOf('value');
+  const range = {start, end: start + 'value'.length};
+
+  const expired = await first.context.readActive(async (access) => {
+    const node = await access.expressionNode(root, range);
+    assert.ok(node);
+    const type = await access.checker.getTypeAtLocation(node);
+    assert.ok(type);
+    await second.context.readActive(async (other) => {
+      const local = await other.expressionNode(root, range);
+      assert.ok(local);
+      assert.ok(await other.expressionSource(root));
+      const check = vi.spyOn(other.checker, 'getTypeAtLocation');
+      await assert.rejects(other.expressionReference(node), /lease/);
+      // @ts-expect-error Native types cannot be submitted for interning.
+      await assert.rejects(other.expressionReference(type), /lease/);
+      assert.equal(check.mock.calls.length, 0);
+      assert.ok(await other.expressionReference(local));
+    });
+
+    return () => access.expressionReference(node);
+  });
+
+  const store = vi.spyOn(first.handles, 'storeSnapshotType');
+  await assert.rejects(expired(), /expired/);
+  assert.equal(store.mock.calls.length, 0);
+});
+
 for (const consumer of [false, true]) {
   for (const lazy of [false, true]) {
     const input = options(consumer);

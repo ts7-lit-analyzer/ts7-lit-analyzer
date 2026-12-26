@@ -5,11 +5,7 @@ import type {
   WebComponentRecord,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7';
 
-/**
- * The narrow semantic surface the registry delegates to. The engine session
- * implements it; the registry never dereferences handles or re-implements
- * checker operations.
- */
+/** The registry session supplies member queries and checker comparisons. */
 export interface SemanticProvider {
   getMemberType(
     componentId: string,

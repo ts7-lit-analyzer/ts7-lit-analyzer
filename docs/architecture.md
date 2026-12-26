@@ -69,6 +69,8 @@ Suppose `<x-counter>` has a `count` setter that accepts `number | string` and a 
 
 **Both types in an assignability check must come from the same project and snapshot.** A snapshot identifies a version of the TypeScript program. A registry generation identifies the component information available for that version. Loading more member details can advance the generation without changing the snapshot.
 
+Core can query the active program before an eager session publishes its first registry view. A lazy session first needs a scope. A position selects the deepest containing node, while an exact range can select the complete call around it. Discovery reuses the nodes registered during template extraction and owns opaque references. Core resolves both operands and calls the checker within one snapshot lease. An overlapping update can replace the active program while that comparison finishes on its original checker.
+
 A batch checks its files against one final generation. If a competing refresh replaces that view, the old operation cannot publish its results. The core keeps the snapshot alive until pending reads finish, even if the caller cancels the request. A new snapshot resolves any reusable member references through its own checker.
 
 ### Continuous editor observation

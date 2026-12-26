@@ -29,17 +29,17 @@ The purpose of a type check determines where it belongs. Discovery can use the c
 
 ## BD-3: Discovery exposes general-purpose type queries
 
-**Today.** [SnapshotSemantics](../packages/cem-analyzer-ts7/src/semantics/snapshot-semantics.ts) combines a checker and snapshot-local references with expression lookup and assignability. The class is internal. The [standalone session](../packages/cem-analyzer-ts7/src/session/session.ts) exposes these operations through opaque references. The embedded API gives core access to the captured checker through [SnapshotAccess](../packages/cem-analyzer-ts7/src/session/project-context.ts).
+**Implemented in [#125](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/125).** The [registry session](../packages/analyzer-core/src/session.ts) selects consumer expressions by position or exact range under a [project read lease](../packages/cem-analyzer-ts7/src/session/project-context.ts). Discovery owns the shared node index and stores expression types separately from member references. An expression expires with its snapshot even when its type matches a retained member.
 
 Three paths use assignability for different purposes.
 
-| Path                                                                                                      | Current behavior                                                                                        | Intended owner            |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
-| [Registry query](../packages/analyzer-core/src/session.ts)                                                | Delegates a comparison of two references to `DiscoverySession.isAssignable`.                            | Core for consumer queries |
-| [Lit property binding](../packages/analyzer-core/src/template/rules/no-incompatible-type-binding/rule.ts) | The rule already checks the expression against the write type directly with the captured checker.       | Core                      |
-| [Installed mixin recovery](../packages/cem-analyzer-ts7/src/recovery/mixin.ts)                            | Checks whether the declared base satisfies the mixin's constraint as one part of verifying inheritance. | Discovery                 |
+| Path                                                                                                      | Current behavior                                                                                        | Owner     |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------- |
+| [Registry query](../packages/analyzer-core/src/session.ts)                                                | Resolves both references in one read and compares them with the captured checker.                       | Core      |
+| [Lit property binding](../packages/analyzer-core/src/template/rules/no-incompatible-type-binding/rule.ts) | The rule already checks the expression against the write type directly with the captured checker.       | Core      |
+| [Installed mixin recovery](../packages/cem-analyzer-ts7/src/recovery/mixin.ts)                            | Checks whether the declared base satisfies the mixin's constraint as one part of verifying inheritance. | Discovery |
 
-**Proposed change.** Move consumer expression lookup and general-purpose comparisons into core using the existing embedded context. Discovery retains member type resolution, reference ownership and internal checks needed to recover public API facts. The mixin check must work for standalone callers even when no template is analyzed. This narrows the original BD-3 proposal in [#91](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91), which also proposed moving that check.
+**Standalone compatibility.** The [discovery session](../packages/cem-analyzer-ts7/src/session/session.ts) still supports position and range queries, type display and comparisons without core. Installed mixin verification also runs independently of template analysis. These operations remain part of the [standalone contract](../openspec/specs/ts7-component-discovery/spec.md#requirement-generic-discovery-operations-after-binding-migration).
 
 ## BD-4: Discovery owns analyzer-wide tracing
 

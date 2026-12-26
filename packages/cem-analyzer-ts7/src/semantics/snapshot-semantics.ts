@@ -49,10 +49,7 @@ export class SnapshotSemantics {
     const node = sourceFile
       ? findDeepestNodeAtPosition(sourceFile, position)
       : undefined;
-    const type = node ? await this.checker.getTypeAtLocation(node) : undefined;
-    return type && !type.isErrorType()
-      ? this.handles.storeSnapshotType(type)
-      : undefined;
+    return node && this.expressionReference(node);
   }
 
   async getTypeAtRange(
@@ -60,7 +57,15 @@ export class SnapshotSemantics {
     range: SourceRange
   ): Promise<SemanticReference | undefined> {
     const node = await this.expressionNode(fileName, range);
-    const type = node ? await this.checker.getTypeAtLocation(node) : undefined;
+    return node && this.expressionReference(node);
+  }
+
+  async expressionReference(
+    node: Node,
+    checkLease?: () => void
+  ): Promise<SemanticReference | undefined> {
+    const type = await this.checker.getTypeAtLocation(node);
+    checkLease?.();
     return type && !type.isErrorType()
       ? this.handles.storeSnapshotType(type)
       : undefined;
@@ -134,12 +139,8 @@ export class SnapshotSemantics {
   }
 }
 
-/**
- * Finds the complete expression instead of relying on TS7's token-level
- * getTypeAtPosition, which may return the leftmost token's type.
- * See https://github.com/microsoft/TypeScript/issues/65932.
- */
-function findDeepestNodeAtPosition(
+/** A position selects the deepest node, unlike an exact expression range. */
+export function findDeepestNodeAtPosition(
   node: Node,
   position: number
 ): Node | undefined {

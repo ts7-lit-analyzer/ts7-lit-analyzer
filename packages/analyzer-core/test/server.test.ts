@@ -2,7 +2,7 @@ import {createTestProject} from '../../../tests/project-builder.js';
 import assert from 'node:assert/strict';
 import {vi, test, type TestContext} from 'vitest';
 import {mkdir, writeFile, readFile, rm} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
 import {API} from 'typescript/async';
 import type {LazyRegistrySession} from '@ts7-lit-analyzer/analyzer-core';
 import {createSourceValidator} from '../dist/server/synchronization.js';
@@ -97,6 +97,30 @@ async function fixture(t: TestContext) {
   t.onTestFinished(() => connection.dispose());
   return {api, connection, sources, reads, close, acquire};
 }
+
+test('registry queries resolve relative names in the supplied project without a new snapshot', async (t) => {
+  const {connection, sources, reads} = await fixture(t);
+  const text = sources.get(app)! + 'declare const value: number; value;';
+  sources.set(app, text);
+  const association = (await connection.defaultProject(app))!;
+  const project = await connection.openProject(association, [app]);
+  const registry = Reflect.get(
+    project.templates,
+    'registry'
+  ) as LazyRegistrySession;
+  const before = reads.mock.calls.length;
+  const file = relative(association.currentDirectory, app);
+  const start = text.lastIndexOf('value');
+  const reference = await registry.getTypeAtPosition(file, start);
+  assert.ok(reference);
+  assert.equal(
+    await registry.getTypeAtRange(file, {start, end: start + 5}),
+    reference
+  );
+  assert.equal(await registry.getTypeText(reference), 'number');
+  assert.equal(await registry.isAssignable(reference, reference), true);
+  assert.equal(reads.mock.calls.length, before);
+});
 
 test('mapped syntax selects only matching named declarations without adopting sources', async (t) => {
   const {connection, api, sources, reads} = await fixture(t);
