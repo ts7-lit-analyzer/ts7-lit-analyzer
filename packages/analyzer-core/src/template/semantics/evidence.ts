@@ -1,5 +1,8 @@
-import {countWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
-import {registrationLayout, type RegistryView} from '../../registry.js';
+import {
+  countWork,
+  registrationLayout,
+} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import type {RegistryView} from '../../registry.js';
 
 /** Share only positions and names whose keys were verified by the registry. */
 interface Evidence {

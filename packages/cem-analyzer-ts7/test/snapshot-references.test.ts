@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {vi, test} from 'vitest';
+import {vi, test, type TestContext} from 'vitest';
 
 import {
   createDiscoverySession,
+  createRegistryView,
   type DiscoveryResult,
   type DiscoverySession,
   type SemanticReference,
@@ -70,135 +71,246 @@ function component(result: DiscoveryResult, fileName: string) {
   return record;
 }
 
+test('a retained view outlives the session without keeping its checker accessible', async (t) => {
+  const session = await createDiscoverySession(options);
+  t.onTestFinished(() => session.dispose());
+  const result = await session.collect();
+  const view = createRegistryView(result);
+  const record = component(result, retained);
+  const count = record.members.find(
+    (member) => member.memberName === 'count'
+  )?.type;
+
+  assert.ok(count);
+  assert.equal(await session.getTypeText(count), 'number');
+
+  await session.dispose();
+  assert.equal(view.byTagName('x-retained'), record);
+  assert.equal(view.byDeclarationId(record.declarationEvidence.id), record);
+  await assert.rejects(session.getTypeText(count), /disposed/);
+});
+
+async function checkSuccessor(
+  session: DiscoverySession,
+  before: DiscoveryResult,
+  expression: SemanticReference,
+  reverse: boolean,
+  lazyWrite?: SemanticReference
+) {
+  const view = createRegistryView(before);
+  const record = view.byTagName('x-retained');
+  const other = view.byTagName('x-changed');
+  assert.ok(record && other);
+  const count = record.members.find(
+    (member) => member.memberName === 'count'
+  )?.type;
+
+  const stale = other.members.find(
+    (member) => member.memberName === 'count'
+  )?.type;
+
+  const label = record.members.find((member) => member.memberName === 'label');
+  const signature = record.members.find(
+    (member) => member.memberName === 'run'
+  )?.signature;
+
+  const write = lazyWrite ?? label?.writeType;
+  assert.ok(count && stale && label?.type && write && signature);
+  const origins = [expression, count, stale, label.type, write, signature];
+  assert.equal(new Set(origins.map(({id}) => id)).size, origins.length);
+  assert.equal(await session.isAssignable(expression, count), true);
+  assert.equal(await session.isAssignable(expression, label.type), true);
+  assert.equal(await session.isAssignable(expression, write), false);
+
+  const next = createRegistryView(
+    await session.update([
+      {fileName: changed, text: files[1].text.replace('= 2', "= 'new'")},
+    ])
+  );
+
+  assert.notEqual(view.snapshotId, next.snapshotId);
+  assert.equal(next.byTagName('x-retained'), record);
+  assert.notEqual(next.byTagName('x-changed'), other);
+  assert.equal(view.byTagName('x-changed'), other);
+
+  const {collector, semantics} = snapshotState(session);
+  const collect = vi.spyOn(collector, 'collectClassSemantics');
+  const invalid = /different project or snapshot/;
+  await assert.rejects(session.getTypeText(signature), invalid);
+  await assert.rejects(
+    semantics.handles.resolveOperationHandle(count, 'signature'),
+    invalid
+  );
+
+  const foreign = await createDiscoverySession(options);
+  try {
+    const foreignRecord = component(await foreign.collect(), retained);
+    const foreignType = foreignRecord.members.find(
+      (member) => member.memberName === 'count'
+    )?.type;
+
+    assert.ok(foreignType);
+    assert.notEqual(foreignType.projectId, count.projectId);
+    await assert.rejects(session.getTypeText(foreignType), invalid);
+  } finally {
+    await foreign.dispose();
+  }
+
+  if (reverse) {
+    await assert.rejects(session.getTypeText(stale), invalid);
+    await assert.rejects(session.getTypeText(expression), invalid);
+  }
+
+  assert.equal(collect.mock.calls.length, 0);
+  const [countText, readText, writeText, method] = await Promise.all([
+    session.getTypeText(count),
+    session.getTypeText(label.type),
+    session.getTypeText(write),
+    semantics.handles.resolveOperationHandle(signature, 'signature'),
+  ]);
+
+  assert.deepEqual(
+    [countText, readText, writeText],
+    ['number', 'number', 'string']
+  );
+
+  assert.equal((await method.getParameters())[0].name, 'value');
+  assert.equal(collect.mock.calls.length, lazyWrite ? 0 : 1);
+  collect.mockRestore();
+  await assert.rejects(session.getTypeText(expression), invalid);
+  await assert.rejects(session.getTypeText(stale), invalid);
+  return next;
+}
+
 for (const reverse of [false, true]) {
   const order = reverse ? [changed, retained] : [retained, changed];
 
-  test(`same-type references after an eager edit, first root ${order[0]}`, async () => {
+  test(`same-type references after an eager edit, first root ${order[0]}`, async (t) => {
     const session = await createDiscoverySession({
       ...options,
       rootFiles: [...order, consumer],
     });
-    try {
-      const result = await session.collect();
-      const record = component(result, retained);
-      const count = record.members.find((m) => m.memberName === 'count')!;
-      const other = component(result, changed).members.find(
-        (m) => m.memberName === 'count'
-      )!;
-      const label = record.members.find((m) => m.memberName === 'label')!;
-      const run = record.members.find((m) => m.memberName === 'run')!;
-      assert.ok(
-        count.type &&
-          other.type &&
-          label.type &&
-          label.writeType &&
-          run.signature
-      );
-      const [template] = await session.extractTaggedTemplates(consumer);
-      const expression = await session.getTypeAtRange(
-        consumer,
-        template.expressions[0].range
-      );
-      assert.ok(expression);
-      assert.equal(await session.isAssignable(expression, count.type), true);
-      assert.equal(
-        await session.isAssignable(expression, label.writeType),
-        false
-      );
-      const next = await session.update([
-        {fileName: changed, text: files[1].text.replace('= 2', "= 'new'")},
-      ]);
-      assert.equal(component(next, retained), record);
-      const {collector, semantics} = snapshotState(session);
-      const collect = vi.spyOn(collector, 'collectClassSemantics');
-      await assert.rejects(
-        session.getTypeText(run.signature),
-        /different project or snapshot/
-      );
-      assert.equal(collect.mock.calls.length, 0);
 
-      const [countText, readText, writeText, signature] = await Promise.all([
-        session.getTypeText(count.type),
-        session.getTypeText(label.type),
-        session.getTypeText(label.writeType),
-        semantics.handles.resolveOperationHandle(run.signature, 'signature'),
-      ]);
-      assert.deepEqual(
-        [countText, readText, writeText],
-        ['number', 'number', 'string']
-      );
-      assert.equal((await signature.getParameters())[0].name, 'value');
-      assert.equal(collect.mock.calls.length, 1);
-      await assert.rejects(
-        session.getTypeText(expression),
-        /different project or snapshot/
-      );
-      await assert.rejects(
-        session.getTypeText(other.type),
-        /different project or snapshot/
-      );
-    } finally {
-      await session.dispose();
-    }
+    t.onTestFinished(() => session.dispose());
+    const result = await session.collect();
+    const [template] = await session.extractTaggedTemplates(consumer);
+    const expression = await session.getTypeAtRange(
+      consumer,
+      template.expressions[0].range
+    );
+
+    assert.ok(expression);
+    const next = await checkSuccessor(session, result, expression, reverse);
+    const fresh = next
+      .byTagName('x-changed')
+      ?.members.find((member) => member.memberName === 'count')?.type;
+    assert.ok(fresh);
+    assert.equal(fresh.snapshotId, next.snapshotId);
+    assert.equal(await session.getTypeText(fresh), 'string');
   });
 
-  test(`same-type lazy references after querying ${order[0]} first`, async () => {
+  async function lazyQueries(t: TestContext) {
     const session = await createDiscoverySession({
       ...options,
       eagerness: 'lazy',
     });
-    try {
-      const indexed = await session.collectScope(options.rootFiles);
-      const [template] = await session.extractTaggedTemplates(consumer);
-      const range = template.expressions[0].range;
-      const early = reverse
-        ? undefined
-        : await session.getTypeAtRange(consumer, range);
-      if (!reverse) assert.ok(early);
-      const id = (file: string) =>
-        component(indexed, file).declarationEvidence.id;
-      assert.equal(
-        await session.getMemberType(id(retained), 'count'),
-        undefined
-      );
-      await session.enrich(order.map(id));
-      const refs = new Map<string, SemanticReference>();
-      for (const file of order) {
-        const query = await session.getMemberType(id(file), 'count');
-        assert.ok(query);
-        refs.set(file, query.reference);
-      }
-      const read = await session.getMemberType(id(retained), 'label');
-      const write = await session.getMemberWriteType(id(retained), 'label');
-      assert.ok(read && write);
-      const expression = await session.getTypeAtRange(consumer, range);
-      assert.ok(expression);
-      if (early) assert.equal(expression, early);
-      assert.equal(
-        await session.isAssignable(expression, read.reference),
-        true
-      );
-      assert.equal(
-        await session.isAssignable(expression, write.reference),
-        false
-      );
-      const next = await session.update([
-        {fileName: changed, text: files[1].text.replace('= 2', "= 'new'")},
-      ]);
-      assert.notEqual(indexed.snapshotId, next.snapshotId);
-      assert.equal(await session.getTypeText(refs.get(retained)!), 'number');
-      assert.equal(await session.getTypeText(write.reference), 'string');
-      await assert.rejects(
-        session.getTypeText(refs.get(changed)!),
-        /different project or snapshot/
-      );
-      await assert.rejects(
-        session.getTypeText(expression),
-        /different project or snapshot/
-      );
-    } finally {
-      await session.dispose();
+
+    t.onTestFinished(() => session.dispose());
+    const indexed = await session.collectScope(options.rootFiles);
+    const [template] = await session.extractTaggedTemplates(consumer);
+    const range = template.expressions[0].range;
+    const early = reverse
+      ? undefined
+      : await session.getTypeAtRange(consumer, range);
+
+    if (!reverse) {
+      assert.ok(early);
     }
+
+    const id = (file: string) =>
+      component(indexed, file).declarationEvidence.id;
+
+    assert.equal(await session.getMemberType(id(retained), 'count'), undefined);
+    await session.enrich(order.map(id));
+    const refs = new Map<string, SemanticReference>();
+    for (const file of order) {
+      const query = await session.getMemberType(id(file), 'count');
+      assert.ok(query);
+      refs.set(file, query.reference);
+    }
+
+    const read = await session.getMemberType(id(retained), 'label');
+    const write = await session.getMemberWriteType(id(retained), 'label');
+    assert.ok(read && write);
+    const expression = await session.getTypeAtRange(consumer, range);
+    assert.ok(expression);
+    if (early) {
+      assert.equal(expression, early);
+    }
+
+    return {session, indexed, id, refs, read, write, expression};
+  }
+
+  test(`only reused lazy members survive without materialization, first lookup ${order[0]}`, async (t) => {
+    const {session, indexed, refs, read, write, expression} =
+      await lazyQueries(t);
+
+    assert.equal(await session.isAssignable(expression, read.reference), true);
+    assert.equal(
+      await session.isAssignable(expression, write.reference),
+      false
+    );
+
+    const next = await session.update([
+      {fileName: changed, text: files[1].text.replace('= 2', "= 'new'")},
+    ]);
+
+    assert.notEqual(indexed.snapshotId, next.snapshotId);
+    const invalid = /different project or snapshot/;
+    for (const file of order) {
+      const lookup = session.getTypeText(refs.get(file)!);
+      if (file === retained) {
+        assert.equal(await lookup, 'number');
+      } else {
+        await assert.rejects(lookup, invalid);
+      }
+    }
+
+    assert.equal(await session.getTypeText(read.reference), 'number');
+    assert.equal(await session.getTypeText(write.reference), 'string');
+    await assert.rejects(session.getTypeText(expression), invalid);
+  });
+
+  test(`materialized lazy references after querying ${order[0]} first`, async (t) => {
+    const {session, id, refs, read, write, expression} = await lazyQueries(t);
+    const result = await session.materializeTypes();
+    for (const file of order) {
+      const count = component(result, file).members.find(
+        (member) => member.memberName === 'count'
+      );
+
+      assert.deepEqual(count?.type, refs.get(file));
+    }
+
+    const next = await checkSuccessor(
+      session,
+      result,
+      expression,
+      reverse,
+      write.reference
+    );
+
+    assert.equal(await session.getTypeText(refs.get(retained)!), 'number');
+    assert.equal(await session.getTypeText(read.reference), 'number');
+    assert.equal(await session.getTypeText(write.reference), 'string');
+    await session.enrich([id(changed)]);
+    const fresh = await session.getMemberType(id(changed), 'count');
+    assert.equal(fresh?.text, 'string');
+    assert.equal(fresh.reference.snapshotId, next.snapshotId);
+    await assert.rejects(
+      session.getTypeText(refs.get(changed)!),
+      /different project or snapshot/
+    );
   });
 }
 

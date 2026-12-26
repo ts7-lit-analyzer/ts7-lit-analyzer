@@ -4,22 +4,58 @@ The CLI and VS Code use the registry to find the component behind a tag, resolve
 
 ## Role
 
-`cem-analyzer-ts7` discovers public component APIs and maintains the internal registry used for lazy collection. Today, `analyzer-core` exposes a read-only `RegistryView` over the resulting records. Its `RegistrySession` coordinates updates for one TypeScript project. Template analysis uses the same program and checker as discovery.
-
-[BD-6](known-deviations.md#bd-6-framework-neutral-registry-queries-live-in-core) proposes making the view and lookup helpers available directly from discovery. The examples below use the current core API.
+`cem-analyzer-ts7` discovers public component APIs, maintains the index for lazy collection and publishes read-only views. The `RegistrySession` in `analyzer-core` coordinates updates for one TypeScript project. Template analysis uses the same program and checker as discovery.
 
 A component can come from another file or an installed dependency. Including it in discovery makes its API available to the selected templates. The host still decides which files to check.
 
 For a full index, call `collect` on an eager session. In a lazy session, start with `collectScope` to index the selected files and their dependencies. Calling `collect` alone returns the current view without expanding that scope.
 
+## Query discovery directly
+
+Import the view and lookup functions from `@ts7-lit-analyzer/cem-analyzer-ts7` to build an index without loading the Lit analyzer. This example starts a consumer session in the project directory and checks an installed component.
+
+```ts
+import {
+  createDiscoverySession,
+  createRegistryView,
+  memberDeclaration,
+  resolveAttribute,
+} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+
+const session = await createDiscoverySession({
+  mode: 'consumer',
+  configFileName: 'tsconfig.json',
+});
+
+try {
+  const view = createRegistryView(await session.collect());
+  const card = view.byTagName('x-direct');
+  const field = card && resolveAttribute(card, 'appearance')?.property;
+  if (card && field) {
+    console.log(field.name, memberDeclaration(card, field.name));
+  }
+} finally {
+  await session.dispose();
+}
+```
+
+Pass each new result from `update` or lazy `enrich` to `createRegistryView`. A view keeps its snapshot ID, generation, overlays, issues and any observed importers or module-resolution fallback count. You can reuse the input arrays. The view shares the original `ProjectIdentity` object, component records and their nested evidence. Treat those objects as immutable. After disposal you can still inspect the view, but the closed session can no longer resolve semantic references.
+
+`components()` returns all records in collection order. A tag lookup includes alternate and scoped registrations and returns the first matching record. For competing declarations, inspect each record's `registrations` and `declarationEvidence`. Lit analysis in core withholds ambiguous or scoped binding targets.
+
+**Compatibility for the [indexing API audit](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10).** Existing imports from `@ts7-lit-analyzer/analyzer-core` remain valid. Both roots export `createRegistryView`, the record lookup and coverage helpers below and the types `RegistryView`, `AttributeResolution`, `CapabilityStatus` and `MetadataCoverage`. With a shared installation of discovery, the functions are identical. Core sessions already return views and continue to own project coordination, overlay updates and the presentation of provisional documentation.
+
 ## Key entities
 
-| To find                                           | Use                                                                                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| A component by tag or declaration                 | `RegistryView.byTagName` or `byDeclarationId`. A miss returns `undefined`.                                              |
-| Its public API, registration and source locations | The returned `WebComponentRecord`. Its `declaration` follows the Custom Elements Manifest (CEM) format.                 |
-| How the consumer imports the component            | `consumerProvenance` records import paths and export aliases. Re-exports and symlinks can lead to the same declaration. |
-| A property's read or write type                   | `memberType` for reads and `memberWriteType` for assignments. A setter can accept a different type from the getter.     |
+| To find                                           | Use                                                                                                                                                       |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A component by tag or declaration                 | `RegistryView.byTagName` or `byDeclarationId`. A miss returns `undefined`.                                                                                |
+| A field, method or attribute                      | `findMember`, `findProperty` and `resolveAttribute` return the recorded member, field or attribute mapping.                                               |
+| Inherited declarations                            | `superclassReference` gives the base class reference. `memberDeclaration` locates the declaring member.                                                   |
+| Optional metadata                                 | `findEvent` and `findSlot` retrieve documented items. `optionalMetadataCoverage` distinguishes documented, undocumented, incomplete and uncollected data. |
+| Its public API, registration and source locations | The returned `WebComponentRecord`. Its `declaration` follows the Custom Elements Manifest (CEM) format.                                                   |
+| How the consumer imports the component            | `consumerProvenance` records import paths and export aliases. Re-exports and symlinks can lead to the same declaration.                                   |
+| A property's read or write type                   | Core sessions use `memberType` and `memberWriteType`. Lazy discovery sessions use `getMemberType` and `getMemberWriteType`.                               |
 
 **Check coverage before interpreting a missing member.** Use `capabilityStatus` separately for registration, semantics, attributes, events, slots and CSS.
 

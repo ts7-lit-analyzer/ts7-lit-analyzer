@@ -39,7 +39,7 @@
 
 Discovery still provides template extraction and general-purpose type queries. Preserve its [standalone contract](../../openspec/specs/ts7-component-discovery/spec.md#requirement-generic-discovery-operations-after-binding-migration) during the [planned migration](../../docs/known-deviations.md). Keep new consumer expression analysis in core.
 
-[BD-6](../../docs/known-deviations.md#bd-6-framework-neutral-registry-queries-live-in-core) proposes moving `RegistryView` and framework-neutral lookups to `cem-analyzer-ts7`. Keep the existing core exports compatible. Retain session coordination and the combination of verified records with provisional documentation for language features in core. Never let presentation data become typing evidence.
+Re-export [framework-neutral queries and registry views](../../docs/component-registry.md#query-discovery-directly) from discovery to preserve existing core imports. Retain session coordination and the combination of verified records with provisional documentation for language features in core. Never let presentation data become typing evidence.
 
 ## Required checks
 

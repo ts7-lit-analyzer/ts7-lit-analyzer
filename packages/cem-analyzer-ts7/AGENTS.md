@@ -21,7 +21,7 @@
 
 ## Entry points and snapshot ownership
 
-- `@ts7-lit-analyzer/cem-analyzer-ts7` exposes `createDiscoverySession`, records and opaque references. Standalone sessions own their TypeScript client and snapshots. Keep native objects out of the root API.
+- `@ts7-lit-analyzer/cem-analyzer-ts7` exposes `createDiscoverySession`, records, opaque references and [read-only registry views](../../docs/component-registry.md#query-discovery-directly). Standalone sessions own their TypeScript client and snapshots. Keep native objects out of the root API.
 - `@ts7-lit-analyzer/cem-analyzer-ts7/embedded` borrows the caller's project context. Detach on disposal and leave the caller's client open.
 - Share one final program and checker per snapshot. Keep expression references snapshot-local. Identify member references by owner, member and access role, even for identical native types.
 - Track dependencies, invalidate affected facts and reuse records only when their evidence remains valid. Discovery determines which member references and source ranges can carry forward.
@@ -31,7 +31,7 @@
 
 Preserve [standalone extraction, expression queries and assignability](../../openspec/specs/ts7-component-discovery/spec.md#requirement-generic-discovery-operations-after-binding-migration) until the contract changes. Do not extend [BD-1 through BD-4](../../docs/known-deviations.md) with new template processing, general-purpose type queries or analyzer-wide tracing.
 
-[BD-6](../../docs/known-deviations.md#bd-6-framework-neutral-registry-queries-live-in-core) proposes exposing `RegistryView` and framework-neutral lookups through this package. They are currently exported by `analyzer-core`. Preserve existing imports until migration and keep the mutable discovery indexes private.
+Keep [registry views](src/registry/view.ts) independent of mutable discovery indexes and checker leases. Preserve record identity and share only an opaque layout identity with core after checking the project and ordered lookup keys.
 
 ## Required checks
 

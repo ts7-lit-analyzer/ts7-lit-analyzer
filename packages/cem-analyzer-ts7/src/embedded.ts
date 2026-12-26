@@ -1,3 +1,4 @@
+export {registrationLayout, successorView} from './registry/view.js';
 export {currentSnapshotOnly, forEnrichment} from './session/operations.js';
 export {ManifestReadBudget} from './recovery/artifacts.js';
 export {

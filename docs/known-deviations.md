@@ -55,13 +55,11 @@ Three paths use assignability for different purposes.
 
 ## BD-6: Framework-neutral registry queries live in core
 
-**Today.** Discovery's [registration index](../packages/cem-analyzer-ts7/src/registry/registration-index.ts) tracks project-wide registrations. Its [component registry](../packages/cem-analyzer-ts7/src/registry/component-registry.ts) manages lazy scope, enrichment and record reuse. Core builds a read-only [RegistryView](../packages/analyzer-core/src/registry.ts) over the same records, indexing them by tag name and declaration ID. A standalone documentation generator currently needs core or its own lookup code to resolve an attribute alias to a declared property.
+**Resolved in [#128](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/128).** The [discovery view](../packages/cem-analyzer-ts7/src/registry/view.ts) indexes the records returned by discovery independently of its mutable registration index. [Standalone callers](component-registry.md#query-discovery-directly) can resolve tags, declarations, inherited members and optional metadata without loading core. Core re-exports the same public functions and types.
 
-**Proposed change.** Expose `RegistryView`, `createRegistryView` and the framework-neutral queries from `cem-analyzer-ts7`. These include member, property, attribute, event and slot lookups, declaration and superclass references, and coverage status. Re-export them from core so existing callers can keep their imports.
+The [registry session](../packages/analyzer-core/src/session.ts) in core coordinates the TypeScript context, scope, overlays and disposal. Its [presentation entries](../packages/analyzer-core/src/registry.ts) join provisional manifest documentation with current records. Only verified evidence can establish a binding target.
 
-The [registry session](../openspec/specs/component-registry/spec.md#requirement-discovery-backed-registry-session) stays in core. It coordinates the TypeScript context, scope, overlays and disposal. Core also keeps `componentEntry`, which combines verified component records with provisional manifest documentation for language features. The documentation alone cannot establish a binding target.
-
-A published view must remain usable after the internal registry advances. The two indexes can therefore have separate lifetimes. Moving the view must preserve record identity, snapshot and generation information, and reuse of unchanged lookup positions. Core's [template evidence cache](../packages/analyzer-core/src/template/semantics/evidence.ts) relies on that reuse. The migration needs an OpenSpec change covering the standalone API, compatibility exports and [registry lookup behavior](../openspec/specs/component-registry/spec.md#requirement-component-lookup-by-tag-and-declaration-identity).
+When the project and ordered lookup keys match, discovery reuses positions and supplies an opaque identity for core's [template evidence cache](../packages/analyzer-core/src/template/semantics/evidence.ts). Each view still reads its own records and ranges. Changes to supplemental files can require fresh verification of other records. A retained view keeps the facts from before the rebuild without holding a checker lease.
 
 ## BD-7: Rules and language features resolve some facts separately
 
@@ -117,7 +115,7 @@ The command sets the policy status after publication. An execution failure, a fa
 
 Template extraction, edit classification and expression lookup share source ranges and snapshot lifetimes. Moving them together reduces the risk of indexing a file twice or losing access to the previous checker. Tracing has a separate constraint around asynchronous attribution. The startup scanner can move independently because it only needs text and an offset. Its main risk is delaying the first request after window restore.
 
-BD-7 can use the current registry interface while BD-6 changes where it is exported. Shared resolution works through that interface regardless of which package owns the index. The CLI settings and outcome changes are independent of the registry changes.
+The shared resolution in BD-7 continues to use the registry interface re-exported by core after BD-6. The CLI settings and outcome changes are independent of the registry changes.
 
 BD-5 and BD-10 can share text scanning utilities, but waiting for startup and retrying completion have different triggers. Neither requires BD-11, which starts from an already resolved definition.
 
