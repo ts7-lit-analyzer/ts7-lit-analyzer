@@ -15,6 +15,7 @@ import {
 } from 'typescript/ast';
 import type {SourceRange} from '../contracts.js';
 import {memberDeclaration} from '../registry.js';
+import type {LitBindingKind} from './lit-document.js';
 import type {MarkupPosition} from './markup-position.js';
 import type {SemanticInput} from './semantics/context.js';
 import {Targets} from './semantics/targets.js';
@@ -36,6 +37,14 @@ export interface MarkupDefinition {
   originRange: SourceRange;
   target: MarkupDefinitionTarget;
   additionalTargets?: readonly MarkupDefinitionTarget[];
+}
+
+export interface MarkupName {
+  kind: 'tag' | Exclude<LitBindingKind, 'element' | 'child'>;
+  tagName: string;
+  name: string;
+  namespace: 'html' | 'svg';
+  originRange: SourceRange;
 }
 
 function nearest(
@@ -115,18 +124,18 @@ const svgReflections = new Map([
 ]);
 
 async function svgDefinition(
-  position: MarkupPosition,
+  position: MarkupName,
   targets: Targets
 ): Promise<MarkupDefinition | undefined> {
-  const {tagName, modifier, range, name, kind} = position;
+  const {tagName, originRange, name, kind} = position;
   const instance = await targets.instance(tagName);
-  if (!instance || instance.isErrorType() || modifier === '@') {
+  if (!instance || instance.isErrorType() || kind === 'event-listener') {
     return;
   }
 
   if (
-    kind === 'binding' &&
-    modifier !== '.' &&
+    kind !== 'tag' &&
+    kind !== 'property' &&
     (await targets.attribute(tagName, name)).kind !== 'known'
   ) {
     return;
@@ -136,7 +145,7 @@ async function svgDefinition(
     kind === 'tag'
       ? await instance.getSymbol()
       : await instance.getProperty(
-          modifier === '.' ? name : (svgReflections.get(name) ?? name)
+          kind === 'property' ? name : (svgReflections.get(name) ?? name)
         );
   for (const handle of symbol?.declarations ?? []) {
     const node = await handle.resolve();
@@ -157,7 +166,7 @@ async function svgDefinition(
     }
 
     return {
-      originRange: range,
+      originRange,
       target: {
         kind: 'svg',
         fileName: node.getSourceFile().fileName,
@@ -191,6 +200,34 @@ export async function markupDefinition(
     return;
   }
 
+  const kind =
+    position.kind === 'tag'
+      ? 'tag'
+      : modifier === '.'
+        ? 'property'
+        : modifier === '@'
+          ? 'event-listener'
+          : modifier === '?'
+            ? 'boolean-attribute'
+            : 'attribute';
+
+  return nameDefinition(
+    {
+      kind,
+      tagName,
+      name,
+      originRange: range,
+      namespace: position.namespace ?? 'html',
+    },
+    targets
+  );
+}
+
+export async function nameDefinition(
+  position: MarkupName,
+  targets: Targets
+): Promise<MarkupDefinition | undefined> {
+  const {tagName, kind, name, originRange: range} = position;
   if (position.namespace === 'svg') {
     return svgDefinition(position, targets.forNamespace('svg'));
   }
@@ -205,7 +242,7 @@ export async function markupDefinition(
       ? {originRange: range, target}
       : documented(component, range, tagName, 'tag', 'tagname');
   }
-  if (modifier === '@') {
+  if (kind === 'event-listener') {
     if ((await targets.event(tagName, name)).kind !== 'known') {
       return;
     }
@@ -220,14 +257,14 @@ export async function markupDefinition(
   }
 
   const field =
-    modifier === '.'
+    kind === 'property'
       ? name
       : targets.attributeResolution(tagName, name)?.attribute.fieldName;
   const target = field && memberDeclaration(component, field);
   if (target && target.identifierRange) {
     return {originRange: range, target};
   }
-  return modifier === '.'
+  return kind === 'property'
     ? documented(component, range, name, 'prop', 'property')
     : documented(component, range, name, 'attr', 'attribute');
 }

@@ -12,7 +12,7 @@ In templates that use Material Web, the TS7 CLI caught all 696 injected binding 
 
 ### What's missing
 
-The extension has no auto-imports for custom elements or other Lit quick fixes. Tag renaming, auto-close, HTML formatting and folding, and a public indexing API are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
+The extension has no auto-imports for custom elements or other Lit quick fixes. Tag renaming, auto-close, HTML formatting and folding are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
 
 ### What's outside the first release
 
@@ -142,7 +142,7 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | Diagnostics and quick fixes                   | Partially verified for missing imports               | Both hosts report diagnostics. The extension has no Lit quick fixes.                                                          |
 | Rename, formatting, folding and auto-close    | Pending, no upstream fixture                         | No Lit-specific providers.                                                                                                    |
 | Unsaved buffers and project references        | Partially verified for unsaved edits to the counter  | Tracks unsaved edits and reads referenced projects. Live rebuilding of the entire reference graph remains unverified.         |
-| Public indexing API                           | Upstream reference for indexing                      | No public equivalent yet.                                                                                                     |
+| Public indexing API                           | Pinned [indexer tests][legacy-index]                 | [`indexFile`][index-guide] exports verified markup references in source order. [TS7 cases][index-tests] cover both modes.     |
 
 ### TS7 coverage limits
 
@@ -162,6 +162,12 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | SVG Boolean values             | Both profiles require [explicit text](svg.md#pass-boolean-values-as-text) for `focusable` and `preserveAlpha`. The `?` prefix controls attribute presence.                                                                                              |
 | Highlighting                   | Grammars recognize `html`, `svg` and `css` spellings in TS, TSX, JS and JSX. Highlighting can differ from semantic checks for renamed imports or unrelated functions with the same name.                                                                |
 | Editor updates                 | VS Code checks open project files on typing or saving. Closed files and dependencies can supply metadata. The extension keeps up to eight projects by default.                                                                                          |
+| Markup index                   | Only exact opening tags and binding names with definition targets qualify. Events require documentation or dispatch evidence. Assignments and metadata alone can lack a target. See the [installed client][index-client].                               |
+
+[legacy-index]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/test/indexer/index-entries.ts
+[index-guide]: ../packages/analyzer-core/README.md#index-markup-references
+[index-tests]: ../packages/analyzer-core/test/markup-index.test.ts
+[index-client]: ../tests/installed-consumer.ts
 
 ## Rule matrix
 

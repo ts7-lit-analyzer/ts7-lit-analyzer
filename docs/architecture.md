@@ -109,4 +109,4 @@ Invalid rule settings stop the CLI. VS Code logs `configuration.invalid` and use
 
 ## Planned work
 
-Lit quick fixes, tag renaming, formatting, folding, automatic tag closing and a public indexing API remain planned. See the [accepted specifications](../openspec/specs/) for current requirements and [OpenSpec changes](../openspec/changes/) for proposals and implementation tasks.
+Lit quick fixes, tag renaming, formatting, folding and automatic tag closing remain planned. See the [accepted specifications](../openspec/specs/) for current requirements and [OpenSpec changes](../openspec/changes/) for proposals and implementation tasks.

@@ -7,8 +7,18 @@ import {
   type ManifestClassDocumentation,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import {bindingOrder} from './binding-order.js';
-import {markupDefinition, type MarkupDefinition} from './markup-definition.js';
 import {
+  markupDefinition,
+  type MarkupDefinition,
+  type MarkupName,
+} from './markup-definition.js';
+import {
+  indexMarkup,
+  markupNames,
+  type MarkupIndexResult,
+} from './markup-index.js';
+import {
+  definitionReceivers,
   markupPosition,
   svgChildContext,
   type MarkupPosition,
@@ -125,6 +135,11 @@ export interface TemplateAnalysisSession {
     position: number,
     options?: DiscoveryOperationOptions
   ): Promise<MarkupDefinition | undefined>;
+  /** Index verified opening tags and binding names in original source order. */
+  indexFile(
+    fileName: string,
+    options?: DiscoveryOperationOptions
+  ): Promise<MarkupIndexResult>;
   documentColors(
     fileName: string,
     options?: DiscoveryOperationOptions
@@ -802,6 +817,31 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     );
   }
 
+  async indexFile(fileName: string, options?: DiscoveryOperationOptions) {
+    countWork('queries');
+    const result = await this.analysisForFile(fileName, options);
+    throwIfCancelled(options);
+    let view = assertAnalysisView(this.registry, result);
+    const names = markupNames(result.documents);
+    if (this.registry.eagerness === 'lazy') {
+      const missing = new Set<string>();
+      for (const name of names) {
+        const id = this.missingReceiver(view, name, 'definition');
+        if (id) {
+          missing.add(id);
+        }
+      }
+
+      if (missing.size) {
+        view = await this.enrichView(view, [...missing], options);
+      }
+    }
+
+    return this.readFeature(fileName, view, options, (input) =>
+      indexMarkup(fileName, names, input)
+    );
+  }
+
   async documentColors(fileName: string, options?: DiscoveryOperationOptions) {
     const result = await this.analysisForFile(fileName, options);
     throwIfCancelled(options);
@@ -868,11 +908,11 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
 
   private missingReceiver(
     view: RegistryView,
-    position: MarkupPosition,
+    position: MarkupPosition | MarkupName,
     mode: 'completion' | 'hover' | 'definition',
     documentation?: MarkupDocumentation
   ) {
-    if (position.namespace && position.kind !== 'value') {
+    if (position.namespace === 'svg' && position.kind !== 'value') {
       return;
     }
 
@@ -953,6 +993,24 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
       position && this.missingReceiver(view, position, mode, documentation);
     if (missing) view = await this.enrichView(view, [missing], options);
 
+    return this.readFeature(fileName, view, options, (input) =>
+      style && styleOffset !== undefined
+        ? this.withDocumentation(
+            styleOffset,
+            input,
+            (at, context) => cssOperation(style, at, context),
+            documentation
+          )
+        : this.withDocumentation(position!, input, operation, documentation)
+    );
+  }
+
+  private async readFeature<T>(
+    fileName: string,
+    view: RegistryView,
+    options: DiscoveryOperationOptions | undefined,
+    operation: (input: SemanticInput) => Promise<T>
+  ): Promise<T> {
     const value = await contextFor(this.registry).read(view, async (access) => {
       const checks = new BindingContext(
         access,
@@ -960,27 +1018,14 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         fileName,
         options
       );
-      const input = {
+      const answer = await operation({
         checks,
         view,
         registry: this.registry,
         options: currentSnapshotOnly(options),
         htmlData: this.htmlData,
-      };
-      const answer =
-        style && styleOffset !== undefined
-          ? await this.withDocumentation(
-              styleOffset,
-              input,
-              (at, context) => cssOperation(style, at, context),
-              documentation
-            )
-          : await this.withDocumentation(
-              position!,
-              input,
-              operation,
-              documentation
-            );
+      });
+
       checks.assertCurrent();
       return answer;
     });
@@ -1094,7 +1139,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
   ): Promise<PropertyHover | undefined> {
     const result = await this.analysisForFile(fileName, options);
     throwIfCancelled(options);
-    const binding = propertyBindingAt(result, position);
+    const binding = propertyBindingAt(result, position, 'hover');
     const view = assertAnalysisView(this.registry, result);
     const component = binding
       ? view.byTagName(binding.elementTagName ?? '')
@@ -1130,7 +1175,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
   ): Promise<PropertyDefinition | undefined> {
     const result = await this.analysisForFile(fileName, options);
     throwIfCancelled(options);
-    const binding = propertyBindingAt(result, position);
+    const binding = propertyBindingAt(result, position, 'definition');
     const view = assertAnalysisView(this.registry, result);
     const component = binding
       ? view.byTagName(binding.elementTagName ?? '')
@@ -1202,7 +1247,8 @@ function completionTarget(
 
 function propertyBindingAt(
   result: TemplateAnalysisResult,
-  position: number
+  position: number,
+  mode: 'hover' | 'definition'
 ): LitBindingRecord | undefined {
   for (const document of result.documents) {
     if (document.hasStaticValueUncertainty) continue;
@@ -1216,6 +1262,16 @@ function propertyBindingAt(
         candidate.nameRange.start <= position &&
         position < candidate.nameRange.end
     );
+    if (binding && mode === 'definition') {
+      const owner = document.elements.find(
+        (element) => element.elementId === binding.elementId
+      );
+      const confirmed = definitionReceivers(document);
+      if (!owner || !confirmed(owner)) {
+        return;
+      }
+    }
+
     if (binding) return binding;
   }
   return undefined;
