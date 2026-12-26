@@ -154,10 +154,10 @@ For repeated queries, keep the registry open and index again after `registry.upd
 
 ## Resolve a definition through a declaration map
 
-For a server-backed project, import `resolveDefinition` and the `NavigationHost` type from `@ts7-lit-analyzer/analyzer-core/server`. Pass the current project, origin filename and UTF-16 offset. Core queries that project's template session and checks each mapped location in isolation. The point and index APIs continue to return canonical targets.
+Call `resolveDefinition` on the server project that owns the template. Pass the origin filename, UTF-16 offset, your implementation of the `NavigationHost` type from `@ts7-lit-analyzer/analyzer-core/server` and a cancellation signal. Core queries that project's template session and checks each mapped location in isolation. The point and index APIs continue to return canonical targets.
 
 ```ts
-const finish = await resolveDefinition(project, fileName, offset, host, signal);
+const finish = await project.resolveDefinition(fileName, offset, host, signal);
 if (finish && isCurrent()) {
   return finish();
 }

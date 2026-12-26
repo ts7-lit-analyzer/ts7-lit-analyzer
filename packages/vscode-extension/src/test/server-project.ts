@@ -35,6 +35,9 @@ export function candidate(
     async verifyProjectInputs() {
       throw new Error('Unexpected config verification');
     },
+    async resolveDefinition() {
+      throw new Error('Unexpected definition request');
+    },
     async verifyLocations() {
       throw new Error('Unexpected navigation verification');
     },

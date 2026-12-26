@@ -5,6 +5,7 @@ import {cssSelectors} from '../template/css-selectors.js';
 import {isDeepStrictEqual} from 'node:util';
 import {isAbsolute} from 'node:path';
 import {currentRoutes} from '../rename-inputs.js';
+import {resolveDefinition} from './declaration-navigation.js';
 import {verifyLocations} from './locations.js';
 import type {API, Project} from 'typescript/async';
 import {
@@ -293,6 +294,9 @@ export async function prepareProject(
       },
       () => selectProfile().languages
     ),
+    resolveDefinition(fileName, offset, host, signal) {
+      return resolveDefinition(session, fileName, offset, host, signal);
+    },
     async stylesheetParts(text, language, offset, signal) {
       signal.throwIfAborted();
       const initial = registry.current();
