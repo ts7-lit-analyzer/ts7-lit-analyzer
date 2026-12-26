@@ -67,6 +67,7 @@ export async function markupFixture(root: string) {
     ' * @fires {CustomEvent<void>} position-updated - Position changed.',
     ' * @slot trigger - Activates the popover.',
     ' * @fires item_updated - An item changed.',
+    ' * @fires item.change - An item changed.',
     ' * @fires item.selected - An item was selected.',
     ' */',
     'export class PopoverBase extends LitElement {',

@@ -649,6 +649,21 @@ export async function collect(currentDirectory: string, fileName: string) {
   assert.equal(isMarkupCompletionName('.', 'initial'), false);
   assert.equal(isMarkupCompletionName('.item_1', 'continuation'), true);
   assert.equal(isMarkupCompletionName(' ', 'continuation'), false);
+  const {markupCompletionPrefix, isMarkupCompletionContinuation} = corePackage;
+  const line = '😀 <x-card @item.ch';
+  const start = line.indexOf('@') + 1;
+  assert.deepEqual(markupCompletionPrefix(line, start, start + 1), {
+    kind: 'event',
+    start,
+  });
+
+  assert.ok(isMarkupCompletionContinuation('.ch'));
+  assert.equal(isMarkupCompletionContinuation('ch='), false);
+  assert.deepEqual(markupCompletionPrefix('size=""', 6), {
+    kind: 'value',
+    start: 6,
+  });
+  assert.equal(markupCompletionPrefix('.size=""', 7), undefined);
 
   const packedMarkup = [
     'export class PackedElement extends HTMLElement {',

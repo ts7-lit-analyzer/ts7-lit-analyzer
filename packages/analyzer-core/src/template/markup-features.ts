@@ -11,6 +11,7 @@ import {componentEntry, findMember} from '../registry.js';
 import {settleAll} from './binding-context.js';
 import {valueInserter} from './edit-projection.js';
 import type {MarkupLocation, MarkupPosition} from './markup-position.js';
+import {isMarkupCompletionName} from './markup-prefix.js';
 import type {SemanticInput} from './semantics/context.js';
 import {
   builtInHtmlVocabulary,
@@ -176,17 +177,6 @@ async function platform(tag: string) {
 
 function bindingKey(raw: string) {
   return /^[.@]/.test(raw) ? raw : raw.replace(/^\?/, '').toLowerCase();
-}
-
-/** Check a bare name, a single initial character, or a run of continuation
- * characters. The binding modifier is outside the completion range. */
-export function isMarkupCompletionName(
-  text: string,
-  part: 'initial' | 'continuation' | 'name' = 'name'
-): boolean {
-  if (part === 'initial') return /^[\p{L}_$]$/u.test(text);
-  if (part === 'continuation') return /^[\p{L}\d_:.$-]+$/u.test(text);
-  return /^[\p{L}_$][\p{L}\d_:.$-]*$/u.test(text);
 }
 
 export async function completeMarkup(

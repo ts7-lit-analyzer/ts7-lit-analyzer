@@ -122,11 +122,16 @@ export type {
   MarkupIndexEntry,
   MarkupIndexResult,
 } from './template/markup-index.js';
-export {
-  isMarkupCompletionName,
-  type MarkupCompletion,
-  type MarkupHover,
+export type {
+  MarkupCompletion,
+  MarkupHover,
 } from './template/markup-features.js';
+export {
+  isMarkupCompletionContinuation,
+  isMarkupCompletionName,
+  markupCompletionPrefix,
+  type MarkupCompletionPrefix,
+} from './template/markup-prefix.js';
 export {possibleTemplate} from './template/possible-template.js';
 
 export type {

@@ -1,4 +1,5 @@
 import type {LitElementRecord} from './lit-document.js';
+import {isMarkupCompletionContinuation} from './markup-prefix.js';
 import type {SourceMapping} from './source-map.js';
 
 export interface HtmlAttributeValueContext {
@@ -188,7 +189,10 @@ export class HtmlScanner {
         recoverValue &&
         !!value.quote &&
         /^[\t\f ]*[\r\n]/.test(suffix) &&
-        /^[\p{L}\d_:$.-]*$/u.test(text.slice(value.valueStart, position));
+        (value.valueStart === position ||
+          isMarkupCompletionContinuation(
+            text.slice(value.valueStart, position)
+          ));
       const stop = missingClosingQuote
         ? 0
         : value.quote
