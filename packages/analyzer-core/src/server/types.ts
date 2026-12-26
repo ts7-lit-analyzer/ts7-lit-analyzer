@@ -52,6 +52,8 @@ export interface ServerProjectInputs {
   readonly observedTransition?: ObservedTransition;
   readonly sources: readonly string[];
   readonly roots: readonly string[];
+  /** A new config match can appear outside every previously known directory. */
+  readonly wildcardRoots?: true;
   readonly references: readonly string[];
   readonly configFileName?: string;
   readonly extendedConfigs: readonly string[];
@@ -85,6 +87,11 @@ export interface ServerProject {
   >;
   /** Changes with the committed lease, independently of lazy enrichment. */
   inputs(): ServerProjectInputs | undefined;
+  /** A fresh native config parse can veto the accepted membership but never supply edits. */
+  verifyProjectInputs(
+    signal: AbortSignal,
+    matches: (fileName: string, text: string) => Promise<boolean>
+  ): Promise<boolean>;
   /** Read canonical text from this project's leased program, including dependencies. */
   sourceText(fileName: string): Promise<string | undefined>;
   /** Check syntax in isolation. Each answer corresponds to the input at the same index. */

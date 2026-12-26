@@ -22,6 +22,7 @@ import {
   ensureLitFixture,
 } from '../test/helpers/native-preview.js';
 
+const tagRename = process.argv.includes('--rename');
 const closing = process.argv.includes('--closing');
 const markup = process.argv.includes('--markup');
 const matrix = process.argv.includes('--matrix');
@@ -29,6 +30,7 @@ const consumers = matrix || process.argv.includes('--consumers');
 const isolation = process.argv.includes('--isolation');
 const selective = isolation || process.argv.includes('--selective');
 const providers =
+  tagRename ||
   closing ||
   markup ||
   consumers ||
@@ -138,7 +140,55 @@ try {
     );
   }
 
-  if (closing) {
+  if (tagRename) {
+    await writeFile(
+      join(workspace, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: 'ESNext',
+          target: 'ESNext',
+          moduleResolution: 'Bundler',
+          types: [],
+          allowJs: true,
+          jsx: 'preserve',
+        },
+        include: ['src'],
+      })
+    );
+    const src = join(workspace, 'src');
+    await mkdir(src);
+    await mkdir(join(src, 'dormant'));
+    await writeFile(
+      join(src, 'main.ts'),
+      [
+        "import {html} from 'lit';",
+        'export class Card extends HTMLElement { price = 3; }',
+        "customElements.define(/* tag */ 'x-card', Card);",
+        'declare global { interface HTMLElementTagNameMap { "x-card" /* docs */: Card; } }',
+        "const node = document.createElement('x-card');",
+        'const pattern=/`/; const view = html`<x-card .price=${1}></x-card>`;',
+        'const other = 1; console.log(other);',
+        "import {LitElement} from 'lit'; import {customElement as élément} from 'lit/decorators.js';",
+        "@élément('x-box') export class Box extends LitElement {}",
+        'html`<x-box></x-box>`;',
+        'interface HTMLElementTagNameMap { "x-card": string; }',
+      ].join('\n')
+    );
+    await writeFile(
+      join(src, 'second.ts'),
+      "import {html} from 'lit';\nhtml`<x-card></x-card>`;"
+    );
+    await writeFile(
+      join(src, 'map.d.ts'),
+      'export {}; declare global { interface HTMLElementTagNameMap { "x-card": import("./main.js").Card; } }'
+    );
+    await writeFile(
+      join(src, 'more.jsx'),
+      "\uFEFFimport {html} from 'lit';\r\nhtml`😀 <x-card></x-card>`;"
+    );
+    await writeFile(join(src, 'empty.ts'), "export const message = 'x-card';");
+  } else if (closing) {
     await writeFile(
       join(workspace, 'response.ts'),
       [
@@ -333,17 +383,19 @@ try {
       extensionDevelopmentPath: providers ? extensionRoot : driver,
       extensionTestsPath: join(
         import.meta.dirname,
-        closing
-          ? 'closing.ts'
-          : markup
-            ? 'markup.ts'
-            : consumers
-              ? '../../../tests/performance/editor/consumers.ts'
-              : selective
-                ? 'selective.ts'
-                : providers
-                  ? 'providers.ts'
-                  : 'probe.ts'
+        tagRename
+          ? 'rename.ts'
+          : closing
+            ? 'closing.ts'
+            : markup
+              ? 'markup.ts'
+              : consumers
+                ? '../../../tests/performance/editor/consumers.ts'
+                : selective
+                  ? 'selective.ts'
+                  : providers
+                    ? 'providers.ts'
+                    : 'probe.ts'
       ),
       extensionTestsEnv: {
         ...(consumers

@@ -1,8 +1,8 @@
 import type {SourceRange} from '../contracts.js';
 import type {TemplateAnalysisResult} from './analysis.js';
 import {projectTemplateEdits, type TemplateEdit} from './edit-projection.js';
-import {HtmlScanner} from './html-scanner.js';
-import {missingEndTag, type LitElementRecord} from './lit-document.js';
+import {pairedClosingName} from './paired-tag.js';
+import {type LitElementRecord} from './lit-document.js';
 import {bindingKey, bindingNames} from './markup-features.js';
 import {correctedHead} from './markup-modifiers.js';
 import {
@@ -103,56 +103,16 @@ function pairedTag(
   targets: Targets
 ): Correction | undefined {
   const {document, start, end, tagName} = position;
-  const {endTagRange: close} = element;
-  if (
-    !close ||
-    targets.svg ||
-    !validTag(tagName) ||
-    close.start < element.startTagRange.end
-  ) {
+  if (targets.svg || !validTag(tagName)) {
     return;
   }
 
-  const opening = document.virtualText.slice(start, end);
-  const nameStart = close.start + 2;
-  const nameEnd = nameStart + opening.length;
-  if (
-    !document.virtualText.startsWith('</' + opening, close.start) ||
-    !/^[\t\n\f\r ]*>$/.test(document.virtualText.slice(nameEnd, close.end))
-  ) {
-    return;
-  }
-
-  // An unmatched close ignored by parse5 could become the new matching end.
-  const starts = new HtmlScanner(document.elements).closingTagStarts(
-    document.virtualText
+  const closing = pairedClosingName(
+    document,
+    element,
+    document.virtualText.slice(start, end)
   );
-  if (!starts.has(close.start)) {
-    return;
-  }
-
-  for (const child of document.elements) {
-    if (
-      child.startTagRange.start >= element.startTagRange.end &&
-      child.startTagRange.start < close.start
-    ) {
-      if (missingEndTag(child) || child.range.end > close.start) {
-        return;
-      }
-
-      if (child.endTagRange) {
-        starts.delete(child.endTagRange.start);
-      }
-    }
-  }
-
-  if (
-    starts
-      .values()
-      .some(
-        (offset) => offset >= element.startTagRange.end && offset < close.start
-      )
-  ) {
+  if (!closing) {
     return;
   }
 
@@ -181,7 +141,7 @@ function pairedTag(
     title: `Change both tags to <${name}>`,
     edits: [
       {range: {start, end}, newText: name},
-      {range: {start: nameStart, end: nameEnd}, newText: name},
+      {range: closing, newText: name},
     ],
   };
 }

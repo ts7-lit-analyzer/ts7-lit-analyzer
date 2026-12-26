@@ -691,6 +691,15 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
     true
   );
   assert.equal(corePackage.possibleTemplate('"plain"', 3), false);
+  const registration = "customElements.define(/* name */ 'x-tile', Tile);";
+  assert.equal(
+    corePackage.possibleTagRename(registration, registration.indexOf('x-tile')),
+    true
+  );
+  assert.equal(
+    corePackage.possibleTagRename(registration, registration.indexOf('Tile')),
+    false
+  );
   await checkInstalledRegistry(corePackage, registryApp);
   const {isMarkupCompletionName} = corePackage;
   assert.equal(isMarkupCompletionName('élève_1.ready'), true);

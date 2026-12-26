@@ -39,6 +39,7 @@ export interface TestHost extends ExtensionApi {
     logger: ExtensionLogger;
     hover: LitProviders['hover'];
     actions: LitProviders['actions'];
+    renames: LitProviders['renames'];
     colors: LitProviders['colors'];
   };
 }

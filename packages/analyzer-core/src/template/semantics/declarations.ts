@@ -8,6 +8,7 @@ import {
   isDecorator,
   isIdentifier,
   isPropertyAccessExpression,
+  isElementAccessExpression,
   isStringLiteralLikeNode,
   isPrivateIdentifier,
   SyntaxKind,
@@ -147,22 +148,47 @@ export async function* registrations(
   }
 }
 
-async function resolveRegistration(targets: Targets, call: CallExpression) {
-  const {context} = targets;
-  const {checker} = context.checks;
-  const [tag, constructor] = call.arguments;
+export async function resolveRegistration(
+  targets: Targets,
+  call: CallExpression
+) {
+  const tag = call.arguments[0];
   if (!tag || !isStringLiteralLikeNode(tag)) return;
+  const global = await registrationScope(targets, call, call.expression);
+  if (global === undefined) {
+    return;
+  }
+
+  return {
+    tag: tag.text,
+    range: {start: tag.getStart(), end: tag.end},
+    global,
+  };
+}
+
+/** Resolve registry identity independently of how the caller selected a
+ * literal. A scoped receiver is distinct from an unrelated call. */
+export async function registrationScope(
+  targets: Targets,
+  call: CallExpression,
+  expression: Node
+) {
+  const {checker} = targets.context.checks;
   let global = false;
   if (isDecorator(call.parent)) {
-    const origin = await identity(checker, call.expression);
+    const origin = await identity(checker, expression);
     if (
       origin?.symbol.name !== 'customElement' ||
       !origin.file.includes('/node_modules/@lit/reactive-element/')
     )
       return;
     global = true;
-  } else if (isPropertyAccessExpression(call.expression) && constructor) {
-    const receiver = call.expression.expression;
+  } else if (
+    (isPropertyAccessExpression(expression) ||
+      isElementAccessExpression(expression)) &&
+    call.arguments[1]
+  ) {
+    const receiver = expression.expression;
     const symbol = await checker.getSymbolAtLocation(receiver);
     const registry = await checker.resolveName(
       'customElements',
@@ -183,9 +209,5 @@ async function resolveRegistration(targets: Targets, call: CallExpression) {
     }
   } else return;
 
-  return {
-    tag: tag.text,
-    range: {start: tag.getStart(), end: tag.end},
-    global,
-  };
+  return global;
 }

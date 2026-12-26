@@ -133,6 +133,7 @@ export {
   markupCompletionPrefix,
   type MarkupCompletionPrefix,
 } from './template/markup-prefix.js';
+export {possibleTagRename} from './template/possible-tag-rename.js';
 export {possibleTemplate} from './template/possible-template.js';
 
 export type {

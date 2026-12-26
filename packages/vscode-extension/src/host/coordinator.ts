@@ -677,6 +677,25 @@ export class EditorAnalysisCoordinator implements Disposable {
     );
   }
 
+  /** A background buffer can contradict the program but cannot establish
+   * an unsaved overlay or a second project owner for a rename. */
+  renameParticipant(origin: Uri, other: TextDocument) {
+    const source = this.tracker.get(origin);
+    const participant = this.tracker.get(other.uri);
+    if (!source || other.isClosed) {
+      return false;
+    }
+
+    if (!participant || !isInput(participant)) {
+      return !other.isDirty;
+    }
+
+    return (
+      participant.version === other.version &&
+      this.registry.runtimeFor(participant) === this.registry.runtimeFor(source)
+    );
+  }
+
   featureGuard(uri: Uri): () => boolean {
     const doc = this.tracker.get(uri);
     const runtime = doc && this.registry.runtimeFor(doc);

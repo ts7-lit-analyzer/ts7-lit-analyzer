@@ -792,6 +792,28 @@ async function verify() {
       )
     );
 
+    const tag = document.positionAt(
+      document.getText().indexOf('<counter-element') + 2
+    );
+    const rename = await execute<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider',
+      document.uri,
+      tag,
+      'x-tally'
+    );
+    assert.equal(rename.size, 2);
+    assert.deepEqual(
+      rename.get(document.uri).map((edit) => document.getText(edit.range)),
+      Array(4).fill('counter-element')
+    );
+    assert.equal(rename.get(target).length, 1);
+    assert.ok(
+      rename
+        .entries()
+        .every(([, edits]) => edits.every((edit) => edit.newText === 'x-tally'))
+    );
+    assert.equal(document.isDirty, false);
+
     const bad = document.getText().indexOf("'bad'");
     assert.ok(bad >= 0);
     assert.ok(
