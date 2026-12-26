@@ -24,6 +24,10 @@ Run the command above with [examples/native-attributes.ts](native-attributes.ts)
 
 Each confirmed regression belongs in a focused unit or integration test at the responsible layer. This example and a representative E2E scenario complement that primary test; they do not replace it. The list above links unresolved policy to its issue rather than asserting the desired outcome has already shipped.
 
+## Conditional child coverage
+
+Run the command above with [conditional.ts](conditional.ts). The inline and extracted forms of `when` both pass, including with `--fail-on-incomplete`. Select [conditional-unknown.ts](conditional-unknown.ts) to see one incomplete check on the call with an unknown fallback. Both profiles exit 0 by default and 1 with `--fail-on-incomplete`. See [the checker study](../../../../../../docs/research/2026-12-26-inline-generic-inference.md) and [the eager and lazy regressions](../../../../../conditional-children.test.ts).
+
 ## Property writes and coverage
 
 Open [bindings.ts](bindings.ts) under the shared strict project. Run the command above with `examples/bindings.ts`. The [CLI tests](../../../../../../packages/analyzer-cli/e2e/playground.test.ts) check the exact ranges. The [editor driver](../../../../../editor/shared-card-driver.ts) compares all saved diagnostics against the CLI and requests a hover on the first quantity binding. Use the same command with `examples/directives.ts` to inspect coverage separately.

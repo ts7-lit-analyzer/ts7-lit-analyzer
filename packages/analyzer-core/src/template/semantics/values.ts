@@ -8,7 +8,8 @@ import {
 import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
-import {identity} from './nodes.js';
+import {hasDirectCallee, identity} from './nodes.js';
+import {conditionalChild} from './conditional.js';
 
 export type Outcome =
   | Type
@@ -40,7 +41,7 @@ async function resolve(
   type: Type | undefined,
   node: Node | undefined,
   seen: Set<number>,
-  splitNullish = false
+  options?: {splitNullish?: boolean; fromConditional?: boolean}
 ): Promise<Outcome[]> {
   while (node && isParenthesizedExpression(node)) {
     node = node.expression;
@@ -54,12 +55,47 @@ async function resolve(
     ) {
       const name = origin.symbol.name;
       const args = node.arguments;
-      if (args.some(isSpreadElement)) {
+      if (
+        args.some(isSpreadElement) ||
+        (options?.fromConditional &&
+          !(await hasDirectCallee(checks.checker, node)))
+      ) {
         return ['opaque'];
       }
 
       if (checkDirective(name, args.length)) {
         return ['blocked'];
+      }
+
+      if (
+        binding.kind === 'child' &&
+        type &&
+        type.flags & TypeFlags.Unknown &&
+        name === 'when' &&
+        /\/node_modules\/lit-html\/(?:development\/)?directives\/when\.d\.ts$/.test(
+          origin.file
+        )
+      ) {
+        const branch = await conditionalChild(checks, node, origin.symbol);
+        if (!branch) {
+          return ['incomplete'];
+        }
+
+        const omitted = await checks.checker.getUndefinedType();
+        if (branch === 'omitted') {
+          return [omitted];
+        }
+
+        const values = await resolve(
+          checks,
+          binding,
+          checkDirective,
+          branch.type,
+          branch.node,
+          seen,
+          {fromConditional: true}
+        );
+        return [...values, omitted];
       }
 
       if (name === 'live' || name === 'ifDefined') {
@@ -75,7 +111,7 @@ async function resolve(
           await checks.checker.getTypeAtLocation(arg),
           arg,
           seen,
-          splitNullish || name === 'ifDefined'
+          name === 'ifDefined' ? {...options, splitNullish: true} : options
         );
 
         return name === 'ifDefined'
@@ -167,7 +203,7 @@ async function resolve(
         part,
         undefined,
         path,
-        splitNullish
+        options
       );
 
       if (branch.length !== 1 || branch[0] !== part) {
@@ -181,7 +217,7 @@ async function resolve(
       return unchanged ? [type] : ['incomplete'];
     }
 
-    if (binding.kind === 'property' && !splitNullish && unchanged) {
+    if (binding.kind === 'property' && !options?.splitNullish && unchanged) {
       return [type];
     }
 
@@ -219,15 +255,7 @@ async function resolve(
 
   const output = await effectiveOutput(checks, type);
   return output
-    ? resolve(
-        checks,
-        binding,
-        checkDirective,
-        output,
-        undefined,
-        path,
-        splitNullish
-      )
+    ? resolve(checks, binding, checkDirective, output, undefined, path, options)
     : ['opaque'];
 }
 

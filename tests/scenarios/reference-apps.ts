@@ -28,7 +28,6 @@ function analyze(workspace: string, app: string) {
 }
 
 const catalogFinding = `src/main.ts:18:28–18:37  error  Type 'string[]' is not assignable to '("back" | "menu")[]'.  (no-incompatible-type-binding)`;
-const catalogCoverage = `Incomplete coverage — 1 issue\n\nsrc/main.ts:20:9–20:71  issue  Cannot establish child semantics for ''.  (binding-type-unavailable)`;
 
 export async function checkReferenceApps(root: string) {
   const samples: Record<string, number[]> = {};
@@ -43,7 +42,7 @@ export async function checkReferenceApps(root: string) {
   const playground = checkApp(root, 'playground');
   assert.deepEqual(catalog, {
     status: 1,
-    output: `${catalogFinding}\n\n${catalogCoverage}\n\nChecked 5 files. 1 error.`,
+    output: `${catalogFinding}\n\nChecked 5 files. 1 error.`,
   });
   assert.deepEqual(offers, {status: 0, output: 'Checked 1 file. 0 errors.'});
   assert.deepEqual(playground, {
@@ -60,7 +59,7 @@ export async function checkReferenceApps(root: string) {
   );
   assert.deepEqual(checkApp(root, 'catalog', 'after'), {
     status: 1,
-    output: `${catalogFinding}\nsrc/main.ts:27:16–27:20  error  Type 'Product' is not assignable to 'string | undefined'.  (no-incompatible-type-binding)\n\n${catalogCoverage}\n\nChecked 5 files. 2 errors.`,
+    output: `${catalogFinding}\nsrc/main.ts:27:16–27:20  error  Type 'Product' is not assignable to 'string | undefined'.  (no-incompatible-type-binding)\n\nChecked 5 files. 2 errors.`,
   });
   assert.deepEqual(checkApp(root, 'offers', 'after'), {
     status: 1,

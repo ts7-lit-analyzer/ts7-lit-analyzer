@@ -12,6 +12,8 @@
   },
   "files": [
     "cases.ts",
+    "conditional.ts",
+    "conditional-unknown.ts",
     "data-presence.ts",
     "property-options.ts",
     "bindings.ts",
