@@ -1,11 +1,14 @@
+import {mapFiles} from '../settle-all.js';
 import {
   readProgramSource,
   mayConfigureMembers,
   countWork,
   checkConsumer,
   bindAnalyzerWork,
+  type SnapshotAccess,
   type ManifestClassDocumentation,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {renameTag, type TagRename} from './tag-rename.js';
 import {automaticClose} from './markup-closing.js';
 import {bindingOrder} from './binding-order.js';
 import {markupActions, type MarkupCodeAction} from './markup-actions.js';
@@ -215,6 +218,15 @@ export type PreparedNames = (
 ) => () => void;
 
 export interface ServerTemplateSession extends TemplateAnalysisSession {
+  /** Omit the replacement to verify only the requested name and its owner.
+   * Execution collects all supported local occurrences on one current lease. */
+  renameTag(
+    fileName: string,
+    offset: number,
+    newName: string | undefined,
+    signal: AbortSignal
+  ): Promise<TagRename | undefined>;
+
   /** Recheck documentation after the host's asynchronous delivery steps. */
   isMarkupDocumentationCurrent(result: object): boolean;
   analyzeFiles(
@@ -242,23 +254,6 @@ interface PreparedFile extends PreparedTemplates {
   fileName: string;
   components: readonly string[];
   expressions: ExpressionTypes | undefined;
-}
-
-const fileGroupSize = 4;
-
-/** Settle the whole group under the same lease before dispatching more work. */
-async function mapFiles<Input, Output>(
-  inputs: readonly Input[],
-  operation: (input: Input) => Promise<Output>
-): Promise<Output[]> {
-  const results: Output[] = [];
-  for (let start = 0; start < inputs.length; start += fileGroupSize) {
-    const group = inputs.slice(start, start + fileGroupSize);
-    const completed = await settleAll(group.map(operation));
-    results.push(...completed);
-  }
-
-  return results;
 }
 
 export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
@@ -303,6 +298,36 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
 
   isMarkupDocumentationCurrent(result: object): boolean {
     return this.documentationGuards.get(result)?.() ?? true;
+  }
+
+  async renameTag(
+    fileName: string,
+    offset: number,
+    newName: string | undefined,
+    signal: AbortSignal
+  ) {
+    signal.throwIfAborted();
+    const view = this.registry.current();
+    const supplied = contextFor(this.registry).supplied;
+    if (!view || !supplied?.scope.includes(fileName)) {
+      return;
+    }
+
+    return this.readFeature(fileName, view, {signal}, (input, access) =>
+      renameTag(
+        {
+          input,
+          access,
+          cache: this.cache,
+          languages: this.selectLanguages?.(),
+          documents: (file) => this.results.get(file)?.documents,
+          local: (file) => this.registry.isProjectSourceFile(file),
+        },
+        fileName,
+        offset,
+        newName
+      )
+    );
   }
 
   async closingTag(
@@ -1070,7 +1095,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     fileName: string,
     view: RegistryView,
     options: DiscoveryOperationOptions | undefined,
-    operation: (input: SemanticInput) => Promise<T>
+    operation: (input: SemanticInput, access: SnapshotAccess) => Promise<T>
   ): Promise<T> {
     const value = await contextFor(this.registry).read(view, async (access) => {
       const checks = new BindingContext(
@@ -1079,13 +1104,16 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         fileName,
         options
       );
-      const answer = await operation({
-        checks,
-        view,
-        registry: this.registry,
-        options: currentSnapshotOnly(options),
-        htmlData: this.htmlData,
-      });
+      const answer = await operation(
+        {
+          checks,
+          view,
+          registry: this.registry,
+          options: currentSnapshotOnly(options),
+          htmlData: this.htmlData,
+        },
+        access
+      );
 
       checks.assertCurrent();
       return answer;

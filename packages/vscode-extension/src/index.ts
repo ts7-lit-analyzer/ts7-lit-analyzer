@@ -108,7 +108,7 @@ export async function activate(
       tagClosing = registerTagClosing(native, coordinator);
     }
 
-    providers.startup.ready();
+    providers.ready();
     logger.normal('server.ready');
   }
 
@@ -172,6 +172,7 @@ export async function activate(
       testing: {
         logger,
         actions: providers.actions,
+        renames: providers.renames,
         hover: providers.hover,
         colors: providers.colors,
         coordinator: () => coordinator,

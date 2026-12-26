@@ -62,6 +62,7 @@ export type FeatureKind =
   | 'hover'
   | 'colors'
   | 'colorPresentation'
+  | 'rename'
   | 'codeAction';
 type Outcome =
   | 'returned'

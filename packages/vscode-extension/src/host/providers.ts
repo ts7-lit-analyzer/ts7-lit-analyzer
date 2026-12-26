@@ -26,6 +26,8 @@ import {
   type DocumentColorProvider,
   type TextDocument,
 } from 'vscode';
+import {possibleTagRename} from '@ts7-lit-analyzer/analyzer-core';
+import {TagRenames} from './tag-renames.js';
 import {NameContinuation} from './name-continuation.js';
 import {MarkupQuickFixes} from './quick-fixes.js';
 import {FeatureStartup} from './feature-startup.js';
@@ -166,6 +168,9 @@ function renderDiagnostic(
 
 export class LitProviders implements Publication, Disposable {
   readonly actions: MarkupQuickFixes;
+  readonly renames: TagRenames;
+  private renameRegistration: Disposable;
+  private connectedBefore = false;
   readonly hover: HoverProvider;
   readonly colors: DocumentColorProvider;
   private readonly diagnostics = languages.createDiagnosticCollection(source);
@@ -194,7 +199,9 @@ export class LitProviders implements Publication, Disposable {
         document,
         offset,
         token,
-        kind === 'hover' || kind === 'completion' ? kind : undefined
+        kind === 'hover' || kind === 'completion' || kind === 'rename'
+          ? kind
+          : undefined
       );
       if (candidate && !(candidate instanceof Promise))
         return {...candidate, wait: undefined};
@@ -252,6 +259,16 @@ export class LitProviders implements Publication, Disposable {
       initialHover?: (hover: MarkupHover) => T
     ) {
       const version = document.version;
+      if (
+        kind === 'rename' &&
+        (offset === undefined ||
+          token.isCancellationRequested ||
+          /\.d\.[cm]?ts$/i.test(document.fileName) ||
+          !possibleTagRename(document.getText(), offset))
+      ) {
+        return;
+      }
+
       const candidate = admission(document, offset, token, kind);
       const currentRequest =
         candidate instanceof Promise ? await candidate : candidate;
@@ -269,7 +286,8 @@ export class LitProviders implements Publication, Disposable {
       );
       if (
         token.isCancellationRequested ||
-        (offset !== undefined &&
+        (kind !== 'rename' &&
+          offset !== undefined &&
           !owner.mayContainTemplate(document.uri, offset))
       ) {
         trace?.finish(token.isCancellationRequested ? 'cancelled' : 'skipped');
@@ -423,6 +441,16 @@ export class LitProviders implements Publication, Disposable {
         )
     );
 
+    this.renames = new TagRenames(
+      (document, token, offset, feature) =>
+        request(document, token, 'rename', offset, feature),
+      (origin, other) =>
+        current()?.renameParticipant(origin.uri, other) === true
+    );
+    this.renameRegistration = languages.registerRenameProvider(
+      selector,
+      this.renames
+    );
     const continuation = new NameContinuation(current);
     this.continuation = continuation;
     this.registrations = [
@@ -660,6 +688,21 @@ export class LitProviders implements Publication, Disposable {
     }
   }
 
+  ready(): void {
+    // Native Preview registers its own rename provider again after restart.
+    // The global key must reach Lit before TypeScript can offer a partial edit.
+    if (this.connectedBefore) {
+      this.renameRegistration.dispose();
+      this.renameRegistration = languages.registerRenameProvider(
+        selector,
+        this.renames
+      );
+    }
+
+    this.connectedBefore = true;
+    this.startup.ready();
+  }
+
   reset(): void {
     this.actions.reset();
     this.diagnostics.clear();
@@ -667,6 +710,7 @@ export class LitProviders implements Publication, Disposable {
 
   dispose(): void {
     this.actions.reset();
+    this.renameRegistration.dispose();
     this.startup.dispose();
     for (const registration of this.registrations) registration.dispose();
     this.diagnostics.dispose();

@@ -38,6 +38,8 @@ export type LitBindingShape =
 
 export interface LitElementRecord {
   namespace?: 'svg';
+  /** Preserve parse5's foreign namespace independently of binding policy. */
+  mathML?: true;
   parentId?: string;
   tagRange?: SourceRange;
   suppressedRange?: SourceRange;
@@ -417,6 +419,7 @@ export function elementRecord(
     ...(element.namespaceURI !== html.NS.HTML &&
       text.endsWith('/>', location.startTag.endOffset) && {selfClosing: true}),
     ...(element.namespaceURI === html.NS.SVG && {namespace: 'svg'}),
+    ...(element.namespaceURI === html.NS.MATHML && {mathML: true}),
     tagName: element.tagName,
     range: {start: location.startOffset, end: location.endOffset},
     startTagRange: {

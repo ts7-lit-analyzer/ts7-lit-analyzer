@@ -6,3 +6,20 @@ export async function settleAll<T>(operations: Promise<T>[]): Promise<T[]> {
     return result.value;
   });
 }
+
+const fileGroupSize = 4;
+
+/** Settle the whole group under the same lease before dispatching more work. */
+export async function mapFiles<Input, Output>(
+  inputs: readonly Input[],
+  operation: (input: Input) => Promise<Output>
+): Promise<Output[]> {
+  const results: Output[] = [];
+  for (let start = 0; start < inputs.length; start += fileGroupSize) {
+    const group = inputs.slice(start, start + fileGroupSize);
+    const completed = await settleAll(group.map(operation));
+    results.push(...completed);
+  }
+
+  return results;
+}

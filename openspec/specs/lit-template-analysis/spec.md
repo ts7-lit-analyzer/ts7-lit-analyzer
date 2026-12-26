@@ -22,7 +22,7 @@ The analyzer SHALL extract tagged templates from a requested project source file
 
 ### Requirement: Open project-file analysis boundary
 
-The host SHALL request template analysis only for currently open project-owned source files. Closed project files MAY supply discovery and member semantics, but MUST NOT produce template results. Dependency sources, including `node_modules`, MUST NOT be analysis inputs even when open or explicitly requested. Dependency public APIs SHALL remain available to open consumers.
+The host SHALL request template analysis only for currently open project-owned source files. Closed project files MAY supply discovery and member semantics. Only an explicit local tag rename MAY inspect their template occurrences transiently. Closed files MUST NOT receive template results. Dependency sources, including `node_modules`, MUST NOT be analysis inputs even when open or explicitly requested. Dependency public APIs SHALL remain available to open consumers.
 
 #### Scenario: Open project source
 
@@ -31,7 +31,7 @@ The host SHALL request template analysis only for currently open project-owned s
 
 #### Scenario: Closed project source
 
-- **WHEN** a project source file is closed or was never opened
+- **WHEN** a closed or never-opened project source would be inspected outside explicit local tag rename planning
 - **THEN** no new template extraction or consumer template result is produced for that file, while its component and member semantics remain available to open consumers
 
 #### Scenario: Opened dependency source
@@ -88,6 +88,13 @@ The host SHALL request template analysis only for currently open project-owned s
 
 - **WHEN** a caller explicitly configures a dependency entrypoint for standalone discovery and then requests its templates
 - **THEN** template extraction and analysis reject the dependency without losing its public component metadata
+
+#### Scenario: Explicit tag rename includes closed uses
+
+- **WHEN** a user explicitly plans a verified local tag rename from an eligible open source
+- **THEN** core may temporarily extract matching markup references in closed, admitted project sources solely to establish the complete edit set
+- **AND** preparation, automatic features and unrelated requests cannot use that permission
+- **AND** success, rejection and cancellation leave every closed file outside the editor analysis scope, with no retained rename documents, published template result, rule checks, diagnostics or coverage changes and no change to the previously published analysis
 
 ### Requirement: Canonical Lit template identity
 
@@ -1503,3 +1510,38 @@ Core SHALL use current source-backed markup to identify supported static HTML, c
 - **THEN** completion offers the matching source spelling first and accepting that item completes exactly one closing tag
 - **AND** it preserves an existing greater-than sign and leaves the opening name, surrounding source and expressions intact
 - **AND** uncertainty about the owner never invents a matching name or leaks a virtual marker, and other supported tag-name positions retain existing completion behavior
+
+### Requirement: Plan one local custom-element tag rename
+
+Core SHALL prepare and plan a tag rename from an exact eligible occurrence in one configured project. The plan SHALL cover the unique supported registration, all matching global type-map properties and all supported Lit opening and closing names in that project. It SHALL be a deterministic, non-overlapping batch in original UTF-16 coordinates on one current snapshot and registry view. It MUST NOT write files or depend on diagnostic policy.
+
+#### Scenario: A paired element spans several consumers
+
+- **WHEN** a unique static global `customElements.define` call or top-level Lit `@customElement` registers a local class, and a user selects its literal or the static opening or closing tag in a recognized HTML template
+- **THEN** preparation selects just the name, and a valid new tag replaces the registration literal contents and every corresponding opening and closing name including repetitions, nested templates and unopened project consumers
+- **AND** the same source edits are produced independent of the starting occurrence, active rule levels and diagnostic suppression
+
+#### Scenario: A global map is present
+
+- **WHEN** one or more exact quoted property declarations on the project's global `HTMLElementTagNameMap` link the old tag to the same component class
+- **THEN** their key contents participate in the same plan, including a supported local augmentation in another file, and a verified key in an eligible implementation source can itself identify the rename
+- **AND** a missing map needs no insertion, a local unrelated interface with the same spelling is untouched and a conflicting or uneditable global entry invalidates the plan
+
+#### Scenario: Exact ranges in markup
+
+- **WHEN** an input includes CRLF, non-BMP text, repeated or nested elements, interpolations, comments, native SVG descendants and HTML inside a foreign object
+- **THEN** core limits substitutions to exact name spans in HTML namespace, preserving delimiters, indentation, quote style, expression text and source order
+- **AND** a comment, attribute, property, unrelated template, string, style, dynamic placeholder or similarly named tag cannot authorize a change
+
+#### Scenario: No partial or speculative rename
+
+- **WHEN** a relevant registration is missing, conflicting, scoped, shadowed, conditional, declaration-only, external or ambiguous, or the new name is invalid, reserved, unchanged or collides with an existing registration, global entry or supported element
+- **THEN** core returns no edits
+- **WHEN** a matching occurrence depends on recovery, an unmatched end, an escaped or substituted name without an exact editable origin, a missing project input or unverifiable ownership
+- **THEN** no subset of the plan is returned, even if other occurrences are exact
+
+#### Scenario: One verified project operation
+
+- **WHEN** a rename is prepared or planned on an accepted project
+- **THEN** ordinary queries incur no project-wide rename scan, preparation stays local to the request and its registration and type evidence, and full planning uses the existing program and recognition policy without per-occurrence public queries, file writes, rule runs or changes to the published diagnostic scope
+- **AND** cancellation, failed reads, a superseded generation or disposal reject the whole result, and a later eligible request agrees with a fresh project after edits and restoration

@@ -32,6 +32,9 @@ export function candidate(
     disposed: 0,
     inputs: () => undefined,
     current: () => snapshot,
+    async verifyProjectInputs() {
+      throw new Error('Unexpected config verification');
+    },
     async verifyLocations() {
       throw new Error('Unexpected navigation verification');
     },
@@ -45,6 +48,9 @@ export function candidate(
       throw new Error('Unexpected stylesheet query');
     },
     templates: {
+      async renameTag() {
+        throw new Error('Unexpected tag rename');
+      },
       async closingTag() {
         throw new Error('Unexpected tag closing request');
       },

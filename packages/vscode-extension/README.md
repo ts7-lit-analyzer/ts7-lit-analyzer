@@ -73,6 +73,10 @@ To check Quick Fix, run `pnpm --filter ts7-lit-extension test:providers` for the
 
 The first run may download VS Code. Test windows start hidden and can briefly take focus. Set `LIT_TEST_SHOW_WINDOW=1` for a visible run.
 
+Run `pnpm --filter ts7-lit-extension test:e2e -t 'local element rename'` to exercise **Rename Symbol** against Native Preview. The [driver](e2e/rename.ts) checks cold and warm commands, native symbol handling, unsaved edits, stale input, cancellation and reconnection. Set `LIT_TEST_SHOW_WINDOW=1` and keep the window focused for the Undo check. The [installed test](test/packaging/installed-driver.ts) checks the counter registration and both tag pairs in the packaged extension.
+
+[Tag rename](MARKETPLACE.md#rename-a-local-custom-element) verifies the accepted program, open buffers and local files. It limits a request to 1,024 local source and configuration files and 2,048 observed paths for lookup and directory checks. For projects with wildcard selection it observes directory versions within the local config directory, up to 8,192 entries. It skips installed trees and repository metadata and rejects linked directories. The current program supplies all sources. Fresh native lookups can veto changed import routes, and a final native configuration parse can reject a changed root set. Known inputs are checked again at delivery. There is no filesystem lock. A disk change after the last read can race the editor's preview or application.
+
 For a [manual check](../../docs/editor-acceptance.md), run `pnpm editor:prepare ../lit-editor-check` with a new or empty destination. [Case T23](../../docs/editor-acceptance.md#t23--inline-svg-and-lit-fragments) covers SVG completions, navigation and diagnostics.
 
 ### Typing regressions

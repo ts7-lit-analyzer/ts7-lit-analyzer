@@ -123,21 +123,27 @@ export class FeatureStartup {
     document: TextDocument,
     offset: number | undefined,
     token: CancellationToken,
-    kind?: StartupMarkup['kind']
+    kind?: StartupMarkup['kind'] | 'rename'
   ): Admission | Promise<Admission | undefined> | undefined {
     const owner = this.current();
     if (!this.pending && !owner?.starting(document)) return owner && {owner};
     if (
       token.isCancellationRequested ||
       document.isClosed ||
-      (offset === undefined
-        ? !document.getText().includes('`')
-        : offset <= 0 || !possibleTemplate(document.getText(), offset))
+      (kind !== 'rename' &&
+        (offset === undefined
+          ? !document.getText().includes('`')
+          : offset <= 0 || !possibleTemplate(document.getText(), offset)))
     ) {
       return;
     }
 
-    return this.wait(document, offset, token, kind);
+    return this.wait(
+      document,
+      offset,
+      token,
+      kind === 'rename' ? undefined : kind
+    );
   }
 
   private wait(

@@ -4,6 +4,7 @@ import {cssComponentIds, cssParts} from '../template/css-metadata.js';
 import {cssSelectors} from '../template/css-selectors.js';
 import {isDeepStrictEqual} from 'node:util';
 import {isAbsolute} from 'node:path';
+import {currentRoutes} from '../rename-inputs.js';
 import {verifyLocations} from './locations.js';
 import type {API, Project} from 'typescript/async';
 import {
@@ -16,7 +17,11 @@ import {
 import {openRegistry} from '../session.js';
 import {TemplateLanguages} from '../template/language.js';
 import {TemplateAnalysisSessionImpl} from '../template/analysis.js';
-import {projectProfile, type ProfileVerification} from './profile.js';
+import {
+  configSource,
+  projectProfile,
+  type ProfileVerification,
+} from './profile.js';
 import {RulePolicy} from '../template/rule-engine/policy.js';
 import {builtins} from '../template/rules/builtins.js';
 import type {
@@ -156,12 +161,18 @@ export async function captureInputs(
   const sources = await suppliedSourceNames(project.program);
   // Import order controls discovery precedence. It cannot change which
   // physical paths are watched when the exact membership is unchanged.
+  const explicitFiles =
+    config.raw &&
+    typeof config.raw === 'object' &&
+    'files' in config.raw &&
+    !('include' in config.raw);
   const current =
     stable && sameMembership(observed.sources, sources)
       ? observed
       : Object.freeze({
           sources,
           roots,
+          ...(!explicitFiles && {wildcardRoots: true as const}),
           references,
           extendedConfigs,
           ...(ruleProfile && {ruleProfile}),
@@ -370,6 +381,70 @@ export async function prepareProject(
         ...(observedTransition && {observedTransition}),
       };
       return last;
+    },
+    async verifyProjectInputs(signal, matches) {
+      signal.throwIfAborted();
+      const view = registry.current();
+      const current = context.supplied?.project;
+      if (!view || !current?.configFileName || !localSelection(current)) {
+        return false;
+      }
+
+      const config = current.configFileName;
+      return context.read(view, async (access) => {
+        const accepted = current.parsedCommandLine;
+        const membership = inputs.get(current);
+        if (!membership) {
+          return false;
+        }
+
+        for (const file of [config, ...membership.extendedConfigs]) {
+          const source = await configSource(current, file);
+          if (!source || !(await matches(file, source.text))) {
+            return false;
+          }
+
+          signal.throwIfAborted();
+          access.assertCurrent();
+        }
+
+        const check = () => {
+          signal.throwIfAborted();
+          access.assertCurrent();
+          if (registry.current() !== view) {
+            throw new DOMException(
+              'The registry view was superseded.',
+              'AbortError'
+            );
+          }
+        };
+        if (!(await currentRoutes(client, access.program, check))) {
+          return false;
+        }
+
+        check();
+        const latest = await client.parseConfigFile(config);
+        signal.throwIfAborted();
+        access.assertCurrent();
+        // Native Preview adds a server policy flag absent from parseConfigFile.
+        // Compare all project options and the raw configuration independently.
+        const options = {...accepted.options};
+        if (
+          'runExternalCode' in options &&
+          !('runExternalCode' in latest.options)
+        ) {
+          Reflect.deleteProperty(options, 'runExternalCode');
+        }
+
+        return (
+          registry.current() === view &&
+          !latest.errors?.length &&
+          !latest.projectReferences?.length &&
+          sameMembership(accepted.fileNames, latest.fileNames) &&
+          isDeepStrictEqual(options, latest.options) &&
+          isDeepStrictEqual(accepted.raw, latest.raw)
+        );
+      });
     },
     async verifyLocations(fileName, text, locations, signal) {
       const view = registry.current();

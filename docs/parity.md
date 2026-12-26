@@ -12,7 +12,7 @@ In templates that use Material Web, the TS7 CLI caught all 696 injected binding 
 
 ### What's missing
 
-The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Auto-imports, tag renaming, HTML formatting and folding are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
+The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Auto-imports, HTML formatting and folding are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
 
 ### What's outside the first release
 
@@ -142,11 +142,14 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | Analyze Active File                           | Upstream reference for a terminal command            | Reports current Lit errors, warnings and coverage gaps for one file. Verified in the installed VSIX.[^active-file]            |
 | Diagnostics and quick fixes                   | Partially verified for missing imports               | [Name, modifier and map fixes][fix-tests] verified in the [editor][fix-editor] and VSIX. Imports remain manual.               |
 | Tag closing                                   | [Legacy HTML service][legacy-close] and 2.0.3 probe  | [Native Preview][closing-editor] closes static tags. [Core][closing-core] also completes the nearest name after `</`.         |
-| Rename, formatting and folding                | Pending, no upstream fixture                         | No Lit-specific providers.                                                                                                    |
+| Local custom element tag rename               | [Tag visitor][legacy-rename] and 2.0.3 probe         | [Core][rename-core] and [VS Code][rename-editor] cover one registration, global type-map keys and paired HTML tags.           |
+| HTML formatting and folding                   | Pending, no upstream fixture                         | No Lit-specific providers.                                                                                                    |
 | Unsaved buffers and project references        | Partially verified for unsaved edits to the counter  | Tracks unsaved edits and reads referenced projects. Live rebuilding of the entire reference graph remains unverified.         |
 | Public indexing API                           | Pinned [indexer tests][legacy-index]                 | [`indexFile`][index-guide] exports verified markup references in source order. [TS7 cases][index-tests] cover both modes.     |
 
 In a direct 2.0.3 analyzer check, a dynamic tag could produce a synthetic closing name, and a closing tag separated from its opener by an expression could be duplicated. TS7 requires a directly written name and skips matched opening tags even across interpolations.
+
+In a two-file control, `lit-analyzer` 2.0.3 returned four markup locations for `x-card` after analysis. The registration and global map key were absent from those locations. Native Preview 1.0.2 with SDK 7.1.0-beta alone rejected requests on both tags and the registration. Starting on the global map key changed just that key. The TS7 Lit provider returned all six locations. The [editor test][rename-editor] also covers an authored declaration file and an unopened JSX source containing a Lit template. Check [the supported entry points and limits][rename-guide] before applying a rename.
 
 ### TS7 coverage limits
 
@@ -168,6 +171,10 @@ In a direct 2.0.3 analyzer check, a dynamic tag could produce a synthetic closin
 | Editor updates                 | VS Code checks open project files on typing or saving. Closed files and dependencies can supply metadata. The extension keeps up to eight projects by default.                                                                                          |
 | Markup index                   | Only exact opening tags and binding names with definition targets qualify. Events require documentation or dispatch evidence. Assignments and metadata alone can lack a target. See the [installed client][index-client].                               |
 
+[legacy-rename]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/document-analyzer/html/rename-locations/rename-locations-for-tag-name.ts
+[rename-editor]: ../packages/vscode-extension/e2e/rename.ts
+[rename-core]: ../packages/analyzer-core/test/tag-rename.test.ts
+[rename-guide]: ../packages/vscode-extension/MARKETPLACE.md#rename-a-local-custom-element
 [legacy-close]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/document-analyzer/html/lit-html-vscode-service.ts#L21-L33
 [closing-editor]: ../packages/vscode-extension/e2e/closing.ts
 [closing-core]: ../packages/analyzer-core/test/markup-closing.test.ts

@@ -117,6 +117,12 @@ export class NavigationFiles implements NavigationHost {
     }
   }
 
+  document(input: NavigationInput) {
+    return this.declarations.has(input)
+      ? this.buffers().get(input.file)
+      : undefined;
+  }
+
   async matches(input: NavigationInput, text: string, signal: AbortSignal) {
     signal.throwIfAborted();
     if (!this.declarations.has(input)) {

@@ -67,6 +67,16 @@ Quick fixes follow your [rule settings](#rules-at-a-glance). They can correct an
 
 Each fix applies once in the active file. If you edit a dependency, reopen the file or restart the server, request a fresh fix. With `onSave`, save pending changes first. Quick fixes leave expressions and imports untouched.
 
+## Rename a local custom element
+
+In the counter example, place the caret on either `counter-element` tag and press **F2** (**Rename Symbol**). Enter an unused custom element name such as `x-tally`. Review the changes before applying them. You can also start on the quoted name in a direct top-level `customElements.define` call, a recognized Lit class's `@customElement` decorator or a matching global `HTMLElementTagNameMap` key in a source file.
+
+One edit covers the registration, all matching quoted global map keys and paired HTML tags in recognized Lit templates across the configured project, including unopened files. A local declaration file can contribute a key. Start the rename in a TypeScript, JavaScript, TSX or JSX implementation file. F2 in a declaration file uses TypeScript's own rename and can change just the keys.
+
+Use a trusted local workspace with one configured project and writable sources. Save deferred edits in `onSave` mode first. A missing or ambiguous registration, conflicting key, uncertain tag pair, generated target, project reference, unresolved import, unsupported resolution layout, linked folder, excessive project size or changing input can prevent a complete edit. After correcting the problem, request a fresh rename.
+
+Check other references separately. The extension leaves properties, attributes, dynamic names, arbitrary strings such as `document.createElement('counter-element')`, JSX, CSS selectors, installed packages and other projects untouched.
+
 ## Close tags while typing
 
 In an analyzed Lit template, type `>` to finish an opening tag such as `<x-card>`. With `onType` analysis and Native Preview tag closing enabled, the editor can insert `</x-card>` for you. This works with directly written HTML, custom element and SVG names. It skips dynamic names, HTML void elements such as `input`, self-closing tags and openings that already have a matching close.

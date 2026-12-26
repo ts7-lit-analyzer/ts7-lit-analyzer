@@ -9,6 +9,7 @@ for (const [scenario, driver, option] of [
   ['CEM cold startup', 'cem-startup.ts', '--verify'],
   ['CEM barrel startup', 'cem-startup.ts', '--verify-barrel'],
   ['selective project refresh', 'run.ts', '--selective'],
+  ['local element rename', 'run.ts', '--rename'],
   ['native tag closing', 'run.ts', '--closing'],
   ['markup editing and suggestions', 'run.ts', '--markup'],
 ]) {
