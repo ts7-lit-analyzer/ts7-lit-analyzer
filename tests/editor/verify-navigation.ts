@@ -332,6 +332,12 @@ export async function verifyNavigation(
   );
   await bindings('appearance');
   assert.equal(cli(), before);
+  await writeFile(
+    source,
+    renamed.replace('variant:', 'changed:') + '\nclass Decoy { variant = 1; }'
+  );
+  await check(alias, 'appearance', declaration, 'variant', /^variant:/);
+  await check(property, 'variant', declaration, 'variant', /^variant:/);
   await writeFile(source, '\n' + renamed);
   await check(alias, 'appearance', declaration, 'variant', /^variant:/);
   assert.equal(project().current(), view);

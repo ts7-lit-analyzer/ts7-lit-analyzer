@@ -102,7 +102,7 @@ export default {
       resolveId(source, importer) {
         if (
           importer?.startsWith(extensionSource) &&
-          /^typescript(?:\/|$)/.test(source)
+          /^(?:typescript|@jridgewell\/sourcemap-codec)(?:\/|$)/.test(source)
         ) {
           this.error(
             `Use analyzer-core for runtime access to ${source} in ${importer}`

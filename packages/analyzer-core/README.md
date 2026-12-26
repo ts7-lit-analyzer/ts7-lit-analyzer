@@ -152,6 +152,23 @@ An optional `exportName` on a target cannot establish an import path on its own.
 
 For repeated queries, keep the registry open and index again after `registry.update(overlays)` or `registry.removeOverlays(fileNames)`. Lazy enrichment can change the generation even within a snapshot. Pass `{signal}` as the second argument to cancel. A cancelled or superseded request rejects as a whole. [The offline consumer](../../tests/installed-consumer.ts) exercises cancellation, recovery and stored results through the installed package.
 
+## Resolve a definition through a declaration map
+
+For a server-backed project, import `resolveDefinition` and the `NavigationHost` type from `@ts7-lit-analyzer/analyzer-core/server`. Pass the current project, origin filename and UTF-16 offset. Core queries that project's template session and checks each mapped location in isolation. The point and index APIs continue to return canonical targets.
+
+```ts
+const finish = await resolveDefinition(project, fileName, offset, host, signal);
+if (finish && isCurrent()) {
+  return finish();
+}
+```
+
+Provide a fresh host for each request. Capture each canonical input in `declaration`. In `matches`, compare the project's text with the live buffer or, for a closed file, the current disk contents. The [VS Code adapter](../vscode-extension/src/host/navigation-files.ts) bounds that disk read by the size of the project's text plus an optional UTF-8 BOM. Authorize each supplemental `input` against its own declaration before reading. VS Code permits at most 32 supplemental files and 8 MiB of supplemental reads per request, including at most 1 MiB per map and 2 MiB per original source.
+
+To reuse verified inputs across requests, supply a stable `cacheDomain` symbol shared only by hosts that assign identical stamps to the same file revision and buffer lifetime. Include physical identity, file revision, buffer lifetime and version in each stamp. Omit the symbol to disable reuse across requests. Core skips repeat content comparisons only for the same project, view, domain and freshly acquired input identity. At delivery, `refreshBuffers` and `current` must synchronously recheck the inputs and allowed roots.
+
+Call `finish` synchronously after checking the origin document and project ownership. An obsolete request yields no links. Other requests return the original `originRange` in UTF-16 offsets and ordered targets with a `fileName`, full `range` and exact `identifierRange` in zero-based lines and UTF-16 columns. Core attempts mapping for the first 64 targets, retains independent canonical fallbacks and caches up to 128 declaration stamps and verified locations combined. Each reuse requires current host authorization.
+
 ## Rule policy
 
 Pass options as the second argument to `createTemplateAnalysisSession`. The session reads them once at creation. Hosts can use `@ts7-lit-analyzer/analyzer-core/project-settings` to read the shared profile from `tsconfig.json`. Its `ruleLevel(id, input)` validator accepts project values. Hosts that used the optional third argument must [convert command-line arguments before validation](../../docs/cli-migration.md#update-a-host-using-rulelevel).

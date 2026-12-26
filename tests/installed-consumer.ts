@@ -88,7 +88,7 @@ try {
   const productionDependencies = {
     commander: cliRequire,
     'jsonc-parser': coreRequire,
-    '@jridgewell/sourcemap-codec': extensionRequire,
+    '@jridgewell/sourcemap-codec': coreRequire,
     semver: extensionRequire,
     'custom-elements-manifest': discoveryRequire,
     parse5: coreRequire,
@@ -353,6 +353,10 @@ html\`<packed-element .value=\${size("hello")}></packed-element>\`;`,
     '0.0.0'
   );
   assert.equal(coreManifest.dependencies['custom-elements-manifest'], '2.1.0');
+  assert.equal(
+    coreManifest.dependencies['@jridgewell/sourcemap-codec'],
+    '1.6.0'
+  );
   assert.equal(coreManifest.dependencies.parse5, '8.0.1');
 
   const settingsClient = join(consumerDirectory, 'settings.mts');
@@ -448,7 +452,29 @@ export async function collect(currentDirectory: string, fileName: string, text: 
 }`
   );
 
-  checkDeclarations(settingsClient, coreProbe, indexClient);
+  const navigationClient = join(consumerDirectory, 'navigation.mts');
+  await writeFile(
+    navigationClient,
+    `import {
+  resolveDefinition,
+  type NavigationHost,
+  type ResolvedDefinition,
+  type ServerProject,
+} from '@ts7-lit-analyzer/analyzer-core/server';
+import type {MarkupDefinition} from '@ts7-lit-analyzer/analyzer-core';
+
+export async function navigate(project: ServerProject, file: string, host: NavigationHost, signal: AbortSignal) {
+  const finish = await resolveDefinition(project, file, 1, host, signal);
+  const result: ResolvedDefinition | undefined = finish?.();
+  return result?.targets[0]?.identifierRange.start.character;
+}
+
+export function replay(project: ServerProject, old: MarkupDefinition, host: NavigationHost, signal: AbortSignal) {
+  // @ts-expect-error A saved definition cannot authorize navigation on another view.
+  return resolveDefinition(project, old, 1, host, signal);
+}`
+  );
+  checkDeclarations(settingsClient, coreProbe, indexClient, navigationClient);
   const client = await import(pathToFileURL(indexClient).href);
   const consumer = join(registryApp, 'view.ts');
   const sourceText = await readFile(consumer, 'utf8');
@@ -553,7 +579,9 @@ export async function collect(currentDirectory: string, fileName: string, text: 
   assert.deepEqual(Object.keys(server), [
     'ServerSynchronizationError',
     'connectToServer',
+    'resolveDefinition',
   ]);
+  assert.equal(typeof server.resolveDefinition, 'function');
   assert.ok(new server.ServerSynchronizationError() instanceof Error);
   assert.equal(coreManifest.exports['./editor'], undefined);
   assert.equal(coreManifest.dependencies.vscode, undefined);
@@ -761,6 +789,7 @@ export async function collect(currentDirectory: string, fileName: string, text: 
       'analyzer-core/dist/index',
       'analyzer-core/dist/session',
       'analyzer-core/dist/server/connection',
+      'analyzer-core/dist/server/declaration-navigation',
       'analyzer-core/dist/server/types',
       'analyzer-core/dist/template/analysis',
       'cem-analyzer-ts7/dist/index',

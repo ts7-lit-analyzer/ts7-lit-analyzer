@@ -30,6 +30,14 @@ import {
 export type {AnalyzerWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 export type {PreparedNames} from '../template/analysis.js';
 export {ServerSynchronizationError} from './types.js';
+export {
+  resolveDefinition,
+  type NavigationHost,
+  type NavigationInput,
+  type NavigationRange,
+  type NavigationTarget,
+  type ResolvedDefinition,
+} from './declaration-navigation.js';
 
 export type {
   DefinitionSpans,

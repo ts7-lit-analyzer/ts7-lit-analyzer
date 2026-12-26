@@ -37,6 +37,8 @@ const counters = new Set([
   'reusedProjectEdges',
   'warmChecks',
   'beforeFinalRequest',
+  'canonicalReads',
+  'canonicalBytes',
   'maps',
   'sources',
   'decodes',
