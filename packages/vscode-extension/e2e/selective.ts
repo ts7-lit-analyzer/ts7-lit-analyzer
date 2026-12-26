@@ -8,7 +8,7 @@ import type {API} from 'typescript/async';
 import type {TemplateAnalysisSessionImpl} from '../../analyzer-core/src/template/analysis.js';
 import type {ProjectRuntime} from '../src/host/project-runtime.js';
 import {execute, type TestHost} from '../test/helpers/host-api.js';
-import {open, change, findings, until} from './providers.js';
+import {open, change, checkActiveFile, findings, until} from './providers.js';
 
 const errorLine = (doc: vscode.TextDocument) =>
   findings(doc).find(
@@ -18,6 +18,19 @@ const errorLine = (doc: vscode.TextDocument) =>
         d.code.value === 'no-incompatible-type-binding')
   )?.range.start.line;
 const baseline = process.env.LIT_SELECTIVE_BASELINE === '1';
+
+async function focus(document: vscode.TextDocument) {
+  await vscode.window.showTextDocument(document, {
+    viewColumn: vscode.ViewColumn.One,
+    preview: false,
+    preserveFocus: false,
+  });
+
+  await until(
+    'active editor for ' + document.fileName,
+    () => vscode.window.activeTextEditor?.document === document
+  );
+}
 
 async function features(doc: vscode.TextDocument, type: string | undefined) {
   const text = doc.getText();
@@ -199,6 +212,17 @@ export async function run() {
   const empty = {starts: 0, checks: 0, accepted: 0, attempts: 0, clears: 0};
   try {
     if (!baseline) {
+      const release = Promise.withResolvers<void>();
+      const held = owner.scheduler.serialize(() => release.promise, first);
+      try {
+        await checkActiveFile(independent, 1);
+        await checkActiveFile(independent, 1);
+        assert.deepEqual(work, [empty, empty]);
+      } finally {
+        release.resolve();
+        await held;
+      }
+
       // No tab has ever been opened for the component. Do not query any
       // language provider or take a probe snapshot before Problems changes.
       assert.ok(
@@ -234,7 +258,22 @@ export async function run() {
         );
       await delay(250);
       await ready();
-      const lib = await open('lib/element.ts', vscode.ViewColumn.Three);
+      // Background windows need an active tab change to switch editors.
+      // Group the existing tabs before any deferred edit so focusing another
+      // document cannot open or close a tab and release the deferral.
+      const singleGroup = trigger === 'onSave' && !baseline;
+      if (singleGroup) {
+        await execute('workbench.action.joinAllGroups');
+        await until(
+          'one editor group',
+          () => vscode.window.tabGroups.all.length === 1
+        );
+      }
+
+      const lib = await open(
+        'lib/element.ts',
+        singleGroup ? vscode.ViewColumn.One : vscode.ViewColumn.Three
+      );
       await ready();
       await features(independent, 'number');
       await features(app, 'number');
@@ -267,6 +306,20 @@ export async function run() {
           if (!baseline) {
             await features(app, undefined);
             await features(independent, 'number');
+            await focus(app);
+            assert.equal(app.isDirty, false);
+            assert.deepEqual(
+              await execute('ts7LitAnalyzer.analyzeActiveFile'),
+              {
+                status: 'deferred',
+              }
+            );
+
+            await focus(independent);
+            await checkActiveFile(independent, 1);
+            assert.equal(lib.isDirty, true);
+            assert.deepEqual(work[1], empty);
+            assert.equal(work[0].starts, 0);
           }
           console.log('Deferred', JSON.stringify(work));
           assert.ok(await lib.save());
@@ -283,14 +336,44 @@ export async function run() {
           assert.equal(work[0].checks, 1);
           await features(independent, 'number');
           await features(app, type);
+          if (trigger === 'onSave') {
+            await focus(app);
+            await checkActiveFile(app, 1);
+            await focus(lib);
+          }
         }
       }
       if (!baseline && trigger === 'onSave') {
         reset();
-        await change(lib, 'count: number', 'count: string');
+        await focus(app);
+        const feature = owner.feature.bind(owner);
+        const release = Promise.withResolvers<void>();
+        let held = false;
+        owner.feature = async function (...args) {
+          const value = await feature(...args);
+          if (args[0].fsPath === app.fileName) {
+            held = true;
+            await release.promise;
+          }
+
+          return value;
+        };
+
+        try {
+          const pending = execute('ts7LitAnalyzer.analyzeActiveFile');
+          await until('active file command before delivery', () => held);
+          await change(lib, 'count: number', 'count: string');
+          release.resolve();
+          assert.deepEqual(await pending, {status: 'superseded'});
+        } finally {
+          release.resolve();
+          owner.feature = feature;
+        }
+
         await until('deferred before discard', () => !findings(app).length);
         await features(app, undefined);
         assert.equal(work[0].starts, 0);
+        await focus(lib);
       }
       await execute('workbench.action.revertAndCloseActiveEditor');
       await until(

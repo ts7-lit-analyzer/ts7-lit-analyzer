@@ -11,6 +11,30 @@ type Sdk = Parameters<
 >[0];
 
 const execute = vscode.commands.executeCommand;
+const analyzeCommand = 'ts7LitAnalyzer.analyzeActiveFile';
+
+export async function checkActiveFile(
+  document: vscode.TextDocument,
+  errors: number,
+  warnings = 0
+) {
+  assert.equal(vscode.window.activeTextEditor?.document, document);
+  const version = document.version;
+  const result = await execute<{
+    status: string;
+    errors: number;
+    warnings: number;
+    analysisIncomplete: boolean;
+    discoveryIncomplete: boolean;
+  }>(analyzeCommand);
+
+  assert.equal(document.version, version);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.errors, errors);
+  assert.equal(result.warnings, warnings);
+  return result;
+}
+
 const root = () => {
   const folder = vscode.workspace.workspaceFolders?.[0];
   assert.ok(folder);
@@ -481,6 +505,10 @@ async function verifyCoverage() {
     await checkCloseAndReopen(gapCount);
     await checkEviction(gapCount);
     await edit("'other'", 'false', 0);
+    const incomplete = await checkActiveFile(document, 0);
+    assert.equal(incomplete.analysisIncomplete, true);
+    assert.equal(incomplete.discoveryIncomplete, true);
+
     await edit('false', "'other'", 1);
     assert.deepEqual(imports(), []);
     assert.deepEqual(gaps(), []);
@@ -560,6 +588,10 @@ async function verifyCoverage() {
     // Keep template ranges stable while repairing only the import.
     await edit("'./other.js'", "'./base.js' ", 1);
     checkCoverage(['recovered'], []);
+    const repaired = await checkActiveFile(document, 1);
+    assert.equal(repaired.analysisIncomplete, true);
+    assert.equal(repaired.discoveryIncomplete, false);
+
     await edit("import './base.js' ;\r\nlet tag", 'const tag', 2);
     checkCoverage([], ['recovered']);
     assert.ok(await document.save());
@@ -1005,10 +1037,34 @@ async function verifyScheduling(document: vscode.TextDocument) {
         gate.resolve();
       }
     }
+
+    // Both timers outlast the wait below. Only the command can make it due.
+    await update('debounceMs', 30000);
+    await update('maxWaitMs', 30000);
+    await until(
+      'long command debounce',
+      () =>
+        coordinator().settings.debounceMs === 30000 &&
+        coordinator().settings.maxWaitMs === 30000
+    );
+
+    connection.refreshProject = original;
+    await replace('command');
+    const request = runtime.pending;
+    assert.equal(request?.due, false);
+    await Promise.all([
+      checkActiveFile(document, 1),
+      until('command promotes pending work', () => request.due),
+    ]);
+
+    await until('promoted diagnostic', () =>
+      findings(document)[0]?.message.includes('command')
+    );
   } finally {
     connection.refreshProject = original;
     logger.debug = debug;
     await update('debounceMs', undefined);
+    await update('maxWaitMs', undefined);
     await execute('workbench.action.revertAndCloseActiveEditor');
   }
 }
@@ -1439,6 +1495,17 @@ async function verifyProviders(events: Sdk[]) {
     levels.getText().lastIndexOf('value')
   );
   await saveFindings('levels.json', items);
+  const other = vscode.languages.createDiagnosticCollection();
+  const unrelated = new vscode.Diagnostic(items[0].range, 'Other finding');
+  other.set(levels.uri, [unrelated]);
+  try {
+    await checkActiveFile(levels, 1, 1);
+    assert.equal(other.get(levels.uri)?.[0].message, unrelated.message);
+    assert.equal(findings(legacy).length, 1);
+  } finally {
+    other.dispose();
+  }
+
   await change(levels, '<section>', '<section></section>');
   await until(
     'only the error remains',
@@ -1542,6 +1609,10 @@ async function verifyProviders(events: Sdk[]) {
   }
   const plain = await open('plain.txt');
   assert.equal(findings(plain).length, 0);
+  assert.deepEqual(await execute(analyzeCommand, legacy.uri), {
+    status: 'unavailable',
+  });
+
   assert.ok(
     !host.orchestration
       .snapshot()

@@ -98,6 +98,11 @@ export class FeatureStartup {
 
   reset() {
     this.generation = Symbol();
+    this.unavailable();
+  }
+
+  /** End the current wait without treating a failed connection as a new one. */
+  unavailable() {
     this.pending = false;
     this.connections.fire('reset');
   }

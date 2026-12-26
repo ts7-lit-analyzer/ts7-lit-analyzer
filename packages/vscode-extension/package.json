@@ -29,6 +29,21 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "ts7LitAnalyzer.analyzeActiveFile",
+        "category": "TypeScript 7 Lit Analyzer",
+        "title": "Analyze Active File"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "ts7LitAnalyzer.analyzeActiveFile",
+          "when": "resourceScheme == file && (resourceLangId == typescript || resourceLangId == typescriptreact || resourceLangId == javascript || resourceLangId == javascriptreact)"
+        }
+      ]
+    },
     "jsonValidation": [
       {
         "fileMatch": [

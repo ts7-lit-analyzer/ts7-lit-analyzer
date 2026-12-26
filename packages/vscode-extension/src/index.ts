@@ -1,12 +1,14 @@
 import {analyzerPackageVersion} from '@ts7-lit-analyzer/analyzer-core';
 import type {ExtensionAPI as NativeAPI} from 'typescript/vscode';
 import {
+  commands,
   extensions,
   window,
   workspace,
   ExtensionMode,
   type ExtensionContext,
 } from 'vscode';
+import {ActiveFileAnalysis} from './host/active-file-analysis.js';
 import {
   EditorAnalysisCoordinator,
   type OrchestrationDiagnostic,
@@ -42,6 +44,7 @@ export async function activate(
   const draining = new Set<Promise<void>>();
   const providers = new LitProviders(() => coordinator, logger);
   providers.startup.connecting();
+  const analysis = new ActiveFileAnalysis(() => coordinator, providers.startup);
   const stylesheets = new StylesheetProviders(
     () => owner?.resume(),
     () => coordinator,
@@ -55,6 +58,7 @@ export async function activate(
     stylesheets.connection(undefined);
     providers.reset();
     if (previous) {
+      analysis.reset();
       const pending = previous
         .dispose()
         .catch(() => logger.error('analysis.disposalFailed'));
@@ -72,7 +76,7 @@ export async function activate(
     if (state.status !== 'ready') {
       stop();
       if (state.status === 'unavailable') {
-        providers.startup.reset();
+        providers.startup.unavailable();
         logger.error('server.unavailable', {message: state.message});
       } else if (!firstInitialization) {
         providers.startup.connecting();
@@ -109,7 +113,7 @@ export async function activate(
       stylesheets.demand()
     );
   } catch {
-    providers.startup.reset();
+    providers.startup.unavailable();
     logger.error('server.unavailable', {
       message:
         'Install and enable TypeScript Native Preview with TypeScript 7.1.0-beta or newer, then reload the window.',
@@ -117,6 +121,10 @@ export async function activate(
   }
 
   const subscriptions = [
+    analysis,
+    commands.registerCommand('ts7LitAnalyzer.analyzeActiveFile', () =>
+      analysis.run()
+    ),
     window.onDidChangeActiveTextEditor(() => owner?.resume()),
     workspace.onDidOpenTextDocument((document) => {
       if (isSupported(document)) owner?.resume();

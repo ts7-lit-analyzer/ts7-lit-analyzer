@@ -5,6 +5,19 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {ExtensionAPI, TypeScriptSDK} from 'typescript/vscode';
 import * as vscode from 'vscode';
 
+const analyzeCommand = 'ts7LitAnalyzer.analyzeActiveFile';
+
+async function checkActiveFile(errors: number) {
+  const result = await vscode.commands.executeCommand(analyzeCommand);
+  assert.deepEqual(result, {
+    status: 'completed',
+    errors,
+    warnings: 0,
+    analysisIncomplete: false,
+    discoveryIncomplete: false,
+  });
+}
+
 async function until<T>(
   label: string,
   read: () => T | Promise<T>
@@ -564,6 +577,21 @@ async function verifyButton(workspace: vscode.Uri) {
       )
   );
   assert.equal(configured.severity, vscode.DiagnosticSeverity.Error);
+  const problems = vscode.languages
+    .getDiagnostics(uri)
+    .filter((item) => item.source === 'ts7-lit-analyzer');
+  const summary = await vscode.commands.executeCommand<{
+    status: string;
+    errors: number;
+  }>(analyzeCommand);
+
+  assert.equal(summary.status, 'completed');
+  assert.equal(
+    summary.errors,
+    problems.filter((item) => item.severity === vscode.DiagnosticSeverity.Error)
+      .length
+  );
+
   const choices = (await items('appearance=""')).filter(
     (i) => i.kind === vscode.CompletionItemKind.EnumMember
   );
@@ -681,6 +709,14 @@ async function verify() {
       await verifyProjectSettings(workspace, extension.extensionUri);
       const sdk = await until('bundled SDK', () => events.at(-1));
       assert.equal(sdk.version, '7.0.2');
+      await vscode.window.showTextDocument(
+        vscode.Uri.joinPath(workspace, 'src/incompatible-type-binding.ts')
+      );
+
+      assert.deepEqual(await vscode.commands.executeCommand(analyzeCommand), {
+        status: 'unavailable',
+      });
+
       return;
     }
     await verifyStylesheets(workspace);
@@ -722,6 +758,12 @@ async function verify() {
     );
 
     const execute = vscode.commands.executeCommand;
+    await vscode.window.showTextDocument(document, {preview: false});
+    await checkActiveFile(1);
+    await checkActiveFile(1);
+    assert.equal(findings().length, 1);
+    assert.equal(document.isDirty, false);
+
     const hovers = await execute<vscode.Hover[]>(
       'vscode.executeHoverProvider',
       document.uri,
@@ -763,8 +805,9 @@ async function verify() {
         )
       )
     );
+    await checkActiveFile(0);
+    assert.equal(document.isDirty, true);
     await until('corrected binding', async () => {
-      await host.orchestration.idle();
       return (
         findings().length === 0 &&
         (
