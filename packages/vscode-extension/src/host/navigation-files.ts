@@ -2,18 +2,29 @@ import {constants, realpathSync, statSync, type BigIntStats} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, relative, sep} from 'node:path';
 import {workspace, type TextDocument} from 'vscode';
-import {decodeMap} from './declaration-map.js';
+import type {
+  AnalyzerWork,
+  NavigationHost,
+  NavigationInput,
+} from '@ts7-lit-analyzer/analyzer-core/server';
 
-export interface NavigationInput {
-  path: string;
-  file: string;
-  stamp: string;
-  version?: number;
-  buffer?: WeakRef<TextDocument>;
-}
+const cacheDomain = Symbol();
+const lifetimes = new WeakMap<TextDocument, number>();
+let nextLifetime = 0;
 
-function stamp(info: BigIntStats) {
-  return [info.dev, info.ino, info.size, info.ctimeNs, info.mtimeNs].join('/');
+function stamp(info: BigIntStats, doc?: TextDocument) {
+  const file = [info.dev, info.ino, info.size, info.ctimeNs, info.mtimeNs].join(
+    '/'
+  );
+  if (!doc) {
+    return file;
+  }
+
+  if (!lifetimes.has(doc)) {
+    lifetimes.set(doc, ++nextLifetime);
+  }
+
+  return [file, lifetimes.get(doc), doc.version].join('/');
 }
 
 function inside(path: string, root: string) {
@@ -66,27 +77,21 @@ function inspect(
   if (!info.isFile()) throw new Error('Expected regular file');
   const doc = documents.get(file);
   if (doc === null) throw new Error('Ambiguous source buffer');
-  return {
-    path,
-    file,
-    stamp: stamp(info),
-    ...(doc && {buffer: new WeakRef(doc), version: doc.version}),
-  };
+  return {path, file, stamp: stamp(info, doc)};
 }
 
-/** One request owns full texts and decoded maps. Only stamps and weak
- * references to live editors may outlive the request. */
-export class NavigationFiles {
-  private work:
-    import('@ts7-lit-analyzer/analyzer-core/server').AnalyzerWork | undefined;
-  account(work: import('@ts7-lit-analyzer/analyzer-core/server').AnalyzerWork) {
+/** Only this request owns the authorized inputs, editor buffers and reads. */
+export class NavigationFiles implements NavigationHost {
+  readonly cacheDomain = cacheDomain;
+  private work: AnalyzerWork | undefined;
+  account(work: AnalyzerWork) {
     this.work = work;
   }
 
   private remaining = 8 * 1024 * 1024;
+  private readonly declarations = new Set<NavigationInput>();
   private readonly inputs = new Map<string, NavigationInput>();
   private readonly reads = new Map<string, Promise<string>>();
-  private readonly maps = new Map<string, ReturnType<typeof decodeMap>>();
   private editors?: ReturnType<typeof buffers>;
   private readonly documents: () => readonly TextDocument[];
 
@@ -102,13 +107,48 @@ export class NavigationFiles {
     if (this.editors) this.editors = buffers(this.documents());
   }
 
-  declaration(path: string, text: string) {
-    const input = inspect(path, this.buffers());
-    if (input.buffer && input.buffer.deref()?.getText() !== text) return;
-    return input;
+  declaration(path: string) {
+    try {
+      const input = inspect(path, this.buffers());
+      this.declarations.add(input);
+      return input;
+    } catch {
+      return;
+    }
   }
 
-  roots(input: NavigationInput) {
+  async matches(input: NavigationInput, text: string, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (!this.declarations.has(input)) {
+      return false;
+    }
+
+    const doc = this.buffers().get(input.file);
+    const expected = text.replace(/^\uFEFF/, '');
+    if (doc) {
+      return doc.getText().replace(/^\uFEFF/, '') === expected;
+    }
+
+    try {
+      const buffer = await this.readDisk(input, {
+        expectedBytes: Buffer.byteLength(expected),
+        signal,
+      });
+      signal.throwIfAborted();
+      return (
+        new TextDecoder('utf-8', {fatal: true}).decode(buffer) === expected
+      );
+    } catch {
+      signal.throwIfAborted();
+      return false;
+    }
+  }
+
+  private roots(input: NavigationInput) {
+    if (!this.declarations.has(input)) {
+      throw new Error('Unrecognized declaration');
+    }
+
     const roots: string[] = [];
     const directory = packageRoot(input.file);
     if (directory) roots.push(directory);
@@ -119,29 +159,29 @@ export class NavigationFiles {
     return roots;
   }
 
-  input(path: string, roots: readonly string[]) {
-    const input = inspect(path, this.buffers(), roots);
+  input(path: string, declaration: NavigationInput) {
+    const input = inspect(path, this.buffers(), this.roots(declaration));
     const previous = this.inputs.get(input.file);
     if (previous && !this.current(previous)) throw new Error('Changed input');
     this.inputs.set(input.file, input);
     return input;
   }
 
-  current(input: NavigationInput) {
+  current(input: NavigationInput, declaration?: NavigationInput) {
     try {
-      const latest = inspect(input.path, this.buffers());
-      return (
-        latest.file === input.file &&
-        latest.stamp === input.stamp &&
-        latest.version === input.version &&
-        latest.buffer?.deref() === input.buffer?.deref()
-      );
+      const roots = declaration && this.roots(declaration);
+      const latest = inspect(input.path, this.buffers(), roots);
+      return latest.file === input.file && latest.stamp === input.stamp;
     } catch {
       return false;
     }
   }
 
   async read(input: NavigationInput, map = false) {
+    if (this.inputs.get(input.file) !== input) {
+      throw new Error('Unauthorized navigation input');
+    }
+
     const limit = map ? 1024 * 1024 : 2 * 1024 * 1024;
     let pending = this.reads.get(input.file);
     if (!pending) {
@@ -150,11 +190,7 @@ export class NavigationFiles {
         const key = map ? 'mapReads' : 'sourceReads';
         this.work.counts[key] = (this.work.counts[key] ?? 0) + 1;
       }
-      pending = this.readText(
-        input.file,
-        input,
-        Math.min(limit, this.remaining)
-      );
+      pending = this.readText(input, Math.min(limit, this.remaining));
       this.reads.set(input.file, pending);
     }
 
@@ -164,8 +200,8 @@ export class NavigationFiles {
     return text;
   }
 
-  private async readText(file: string, input: NavigationInput, limit: number) {
-    const doc = input.buffer?.deref();
+  private async readText(input: NavigationInput, limit: number) {
+    const doc = this.buffers().get(input.file);
     if (doc) {
       if (doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) > limit)
         throw new Error('Buffer too large');
@@ -176,33 +212,50 @@ export class NavigationFiles {
       return text;
     }
 
+    const buffer = await this.readDisk(input, {limit});
+    return new TextDecoder('utf-8', {fatal: true}).decode(buffer);
+  }
+
+  private async readDisk(
+    input: NavigationInput,
+    options: {limit: number} | {expectedBytes: number; signal: AbortSignal}
+  ) {
     const handle = await open(
-      file,
+      input.file,
       constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
     );
+
     try {
       const info = await handle.stat({bigint: true});
-      if (!info.isFile() || stamp(info) !== input.stamp || info.size > limit)
+      if (!info.isFile() || stamp(info) !== input.stamp) {
         throw new Error('Invalid file');
+      }
+
       const bytes = Number(info.size);
-      this.remaining -= bytes;
+      if ('limit' in options) {
+        if (bytes > options.limit) {
+          throw new Error('Invalid file');
+        }
+
+        this.remaining -= bytes;
+      } else {
+        // The program already owns this text. Bound this comparison by its
+        // actual encoded size, allowing for an optional UTF-8 BOM.
+        options.signal.throwIfAborted();
+        if (
+          bytes !== options.expectedBytes &&
+          bytes !== options.expectedBytes + 3
+        ) {
+          throw new Error('Changed declaration');
+        }
+      }
+
       const buffer = Buffer.alloc(bytes);
       const {bytesRead} = await handle.read(buffer);
       if (bytesRead !== bytes) throw new Error('Incomplete file');
-      return new TextDecoder('utf-8', {fatal: true}).decode(buffer);
+      return buffer;
     } finally {
       await handle.close();
     }
-  }
-
-  async map(input: NavigationInput) {
-    if (!this.maps.has(input.file)) {
-      this.maps.set(input.file, this.decode(await this.read(input, true)));
-    }
-    return this.maps.get(input.file);
-  }
-
-  private decode(text: string) {
-    return decodeMap(text);
   }
 }

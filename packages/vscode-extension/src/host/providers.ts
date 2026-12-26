@@ -549,22 +549,15 @@ export class LitProviders implements Publication, Disposable {
             token,
             'definition',
             offset,
-            async (project, signal, work) => {
-              const definition = await project.templates.definition(
-                document.fileName,
-                offset,
-                {signal}
-              );
-              if (!definition) return;
-              return definitionLinks(
+            (project, signal, work) =>
+              definitionLinks(
                 project,
-                definition,
-                range(document, definition.originRange),
+                document,
+                offset,
                 signal,
                 undefined,
                 work
-              );
-            }
+              )
           );
         },
       }),

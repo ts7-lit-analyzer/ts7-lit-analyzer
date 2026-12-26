@@ -120,6 +120,28 @@ test('a sustained directional change needs two agreeing series and can be replay
   }
 });
 
+test('navigation reports canonical reads and bytes separately from supplemental inputs', async () => {
+  const revision = (canonicalReads: number) =>
+    fake(1, {
+      observe: () => ({
+        first: {
+          canonicalReads,
+          canonicalBytes: canonicalReads * 400,
+          sources: 2,
+          bytes: 900,
+        },
+      }),
+    });
+
+  const result = await execute(revision(2), revision(0));
+  expect(result.attempts[0].workDeltas).toEqual({
+    'first.canonicalReads': {base: 0, head: 2, delta: 2},
+    'first.canonicalBytes': {base: 0, head: 800, delta: 800},
+    'first.sources': {base: 2, head: 2, delta: 0},
+    'first.bytes': {base: 900, head: 900, delta: 0},
+  });
+});
+
 test('tiny absolute changes stay within tolerance and short or dispersed series give no verdict', async () => {
   expect((await execute(fake(0.06), fake(0.02))).status).toBe('stable');
   expect((await execute(fake(11), fake(10))).status).toBe('stable');

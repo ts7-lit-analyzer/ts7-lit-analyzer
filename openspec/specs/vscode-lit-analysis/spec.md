@@ -316,7 +316,7 @@ VS Code SHALL limit component presentation to confirmed bindings and independent
 
 ### Requirement: Verified local declaration map targets
 
-For each supported HTML definition backed by a declaration file, the extension SHALL resolve the declaring file's local `sourceMappingURL` and use the original location only when mapping and current source evidence establish a unique corresponding target. It SHALL preserve the origin, full target and exact selection in UTF-16. An unreliable mapping SHALL preserve that target's original valid declaration link.
+For each supported HTML definition backed by a declaration, the extension SHALL use core's resolution of the declaring file's local `sourceMappingURL`. It SHALL publish an original location only for a unique verified current match and retain that target's current declaration link on mapping failure. The template origin, full target and exact selection SHALL be preserved in UTF-16.
 
 #### Scenario: An inherited field is used through a re-export
 

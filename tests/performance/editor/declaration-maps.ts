@@ -109,7 +109,7 @@ async function observed() {
   await appendFile(
     join(target, 'dist/index.js'),
     `
-    const mapWork = {maps:0,sources:0,bytes:0,decodes:0,syntax:0,releases:0,projects:0};
+    const mapWork = {canonicalReads:0,canonicalBytes:0,maps:0,sources:0,bytes:0,decodes:0,syntax:0,releases:0,projects:0};
     const parseSource = API.prototype.createSourceFile;
     API.prototype.createSourceFile = async function (...args) {
       const lease = await parseSource.apply(this,args);
@@ -126,17 +126,36 @@ async function observed() {
     };
     if(typeof NavigationFiles !== 'undefined') {
       const readText = NavigationFiles.prototype.readText;
-      const decode = NavigationFiles.prototype.decode;
-      NavigationFiles.prototype.readText = async function (file,...args) {
-        const value = await readText.call(this,file,...args);
+      NavigationFiles.prototype.readText = async function (input,...args) {
+        const value = await readText.call(this,input,...args);
+        const file = typeof input === 'string' ? input : input.file;
         mapWork[file.endsWith('.map')?'maps':'sources']++;
         mapWork.bytes += Buffer.byteLength(value);
         return value;
       };
-      NavigationFiles.prototype.decode = function(...args) {
-        mapWork.decodes++;
-        return decode.apply(this,args);
-      };
+      if (typeof NavigationFiles.prototype.decode === 'function') {
+        const decode = NavigationFiles.prototype.decode;
+        NavigationFiles.prototype.decode = function(...args) {
+          mapWork.decodes++;
+          return decode.apply(this,args);
+        };
+      } else {
+        const readDisk = NavigationFiles.prototype.readDisk;
+        if (typeof readDisk !== 'function') throw new Error('Missing canonical read observation');
+        NavigationFiles.prototype.readDisk = async function(input,options) {
+          const bytes = await readDisk.call(this,input,options);
+          if ('expectedBytes' in options) {
+            mapWork.canonicalReads++;
+            mapWork.canonicalBytes += bytes.byteLength;
+          }
+          return bytes;
+        };
+        const originalDecode = decodeMap;
+        decodeMap = function(...args) {
+          mapWork.decodes++;
+          return originalDecode(...args);
+        };
+      }
     }
   `
   );

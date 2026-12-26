@@ -841,7 +841,7 @@ The host SHALL check previous unresolved imports against the committed set of ob
 
 ### Requirement: Current and bounded navigation inputs
 
-The host SHALL consult declaration maps only for eligible definition targets and bound local reads, parsing and retained data. It SHALL validate the declaration, map and source used for a link through final delivery, including live editor versions. Navigation MUST NOT fetch remote resources, execute package code, expand the consumer program or affect accepted analysis history.
+The host SHALL authorize and bound local navigation reads and supply current file evidence to core only for eligible targets. It SHALL validate the declaration, map and source inputs through final delivery, including live editor identities and versions. Core SHALL bound map decoding and retained navigation data. Navigation MUST NOT fetch remote resources, execute package code, expand the consumer program or affect accepted analysis history.
 
 #### Scenario: An open source has unsaved edits
 
@@ -878,6 +878,12 @@ The host SHALL consult declaration maps only for eligible definition targets and
 - **WHEN** consumers alternate diagnostics, hover, completion and definition on the same installed library
 - **THEN** only definition may require navigation inputs and repeated targets within a request share reads and parsing
 - **AND** unchanged warm lookups reuse validated results without repeated full reads, parsing or new TypeScript projects
+
+#### Scenario: A declaration changes while another target is resolving
+
+- **WHEN** a canonical declaration changes before delivery while another mapping is pending, including when the first target has no usable map
+- **THEN** the obsolete request returns no links and a fresh request can use the current declaration
+- **AND** a map path, cached result or symlink cannot broaden the allowed roots on a new request
 
 ### Requirement: Independent resident work while requests drain
 

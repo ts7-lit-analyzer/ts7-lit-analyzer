@@ -1,10 +1,10 @@
-import {afterEach, beforeEach, suite, test} from 'vitest';
+import {afterEach, beforeEach, suite, test, vi} from 'vitest';
 import assert from 'node:assert/strict';
 import {mkdtemp, realpath, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {encode, type SourceMapSegment} from '@jridgewell/sourcemap-codec';
-import {Range, Uri, type TextDocument} from 'vscode';
+import {Position, Range, Uri, type TextDocument} from 'vscode';
 import {definitionLinks} from '../host/declaration-navigation.js';
 import {NavigationFiles} from '../host/navigation-files.js';
 import {candidate, view} from './server-project.js';
@@ -61,17 +61,25 @@ suite('Navigation delivery', () => {
           : undefined
       );
     };
+
+    const document = {
+      fileName: join(dir, 'consumer.ts'),
+      positionAt: (offset: number) => new Position(7, offset),
+    };
+
     const prepare = (
       additionalTargets: (typeof target)[] = [],
       files = new NavigationFiles(() => documents)
-    ) =>
-      definitionLinks(
-        project,
-        {target, originRange: {start: 3, end: 8}, additionalTargets},
-        origin,
-        controller.signal,
-        files
-      );
+    ) => {
+      project.templates.definition = async () => ({
+        target,
+        originRange: {start: 3, end: 8},
+        additionalTargets,
+      });
+
+      return definitionLinks(project, document, 4, controller.signal, files);
+    };
+
     const destination = async () =>
       (await prepare())?.()?.[0]?.targetUri.fsPath;
     return {
@@ -79,6 +87,7 @@ suite('Navigation delivery', () => {
       file,
       source,
       map,
+      document,
       documents,
       controller,
       texts,
@@ -145,8 +154,10 @@ suite('Navigation delivery', () => {
     f.texts.set(direct, f.original);
     f.texts.set(other, f.declaration.replace('a.map', 'absent.map'));
     f.texts.set(duplicate, f.declaration);
-    for (const file of [other, duplicate])
+    for (const file of [other, duplicate, direct]) {
       await writeFile(file, f.texts.get(file)!);
+    }
+
     const files = new NavigationFiles();
     let reads = 0;
     const read = files.read.bind(files);
@@ -204,6 +215,18 @@ suite('Navigation delivery', () => {
     assert.equal(await f.destination(), f.file);
   });
 
+  test('a removed package root revokes pending and warm links until restored', async () => {
+    const f = await fixture();
+    assert.equal(await f.destination(), f.source);
+    const finish = await f.prepare();
+    const manifest = join(dir, 'package.json');
+    await rm(manifest);
+    assert.equal(finish?.()?.[0]?.targetUri.fsPath, f.file);
+    assert.equal(await f.destination(), f.file);
+    await writeFile(manifest, '{}');
+    assert.equal(await f.destination(), f.source);
+  });
+
   test('prefers live text even after close and reopen at the same version, excluding history', async () => {
     const f = await fixture();
     function buffer(text: string, scheme = 'file', file = f.source) {
@@ -232,6 +255,92 @@ suite('Navigation delivery', () => {
     assert.equal(await f.destination(), f.file);
     f.documents.pop();
     assert.equal(await f.destination(), f.source);
+
+    await writeFile(f.file, 'outdated');
+    f.documents.push(buffer(f.declaration, 'file', f.file));
+    assert.equal(await f.destination(), f.source);
+    f.documents[1] = buffer('changed', 'file', f.file);
+    assert.equal(await f.destination(), undefined);
+  });
+
+  test('large closed declarations allow a UTF-8 BOM and reuse only a verified stamp', async () => {
+    const f = await fixture();
+    const large = f.original + '\n//' + 'x'.repeat(3 * 1024 * 1024);
+    f.texts.set(f.file, large);
+    await writeFile(f.file, '\uFEFF' + large);
+    const compare = vi.spyOn(NavigationFiles.prototype, 'matches');
+    assert.equal(await f.destination(), f.file);
+    assert.equal(await f.destination(), f.file);
+    assert.equal(compare.mock.calls.length, 1);
+    await writeFile(f.file, large);
+    assert.equal(await f.destination(), f.file);
+    assert.equal(compare.mock.calls.length, 2);
+    await writeFile(f.file, large.slice(0, -1) + 'y');
+    assert.equal(await f.destination(), undefined);
+    assert.equal(compare.mock.calls.length, 3);
+  });
+
+  for (const mapped of [false, true]) {
+    test(`a closed declaration changes during the point query (mapped: ${mapped})`, async () => {
+      const f = await fixture();
+      const text = mapped ? f.declaration : f.original;
+      f.texts.set(f.file, text);
+      await writeFile(f.file, text);
+      const initial = f.project.current();
+      const files = new NavigationFiles();
+      const supplemental = vi.spyOn(files, 'read');
+      f.project.templates.definition = async () => {
+        await writeFile(f.file, text.replace('reset', 'other'));
+        return {target: f.target, originRange: {start: 3, end: 8}};
+      };
+
+      const finish = await definitionLinks(
+        f.project,
+        f.document,
+        4,
+        f.controller.signal,
+        files
+      );
+
+      assert.equal(f.project.current(), initial);
+      assert.equal(finish?.(), undefined);
+      assert.equal(supplemental.mock.calls.length, 0);
+      assert.equal(f.verified(), 0);
+      assert.equal(await f.destination(), undefined);
+      await writeFile(f.file, text);
+      assert.equal(await f.destination(), mapped ? f.source : f.file);
+      assert.equal(f.verified(), Number(mapped));
+      await writeFile(f.file, 'changed');
+      assert.equal(await f.destination(), undefined);
+    });
+  }
+
+  test('a declaration without a map changes while another target is being verified', async () => {
+    const f = await fixture();
+    const other = join(dir, 'b.d.ts');
+    f.texts.set(f.file, f.original);
+    f.texts.set(other, f.declaration);
+    await writeFile(f.file, f.original);
+    await writeFile(other, f.declaration);
+    const additional = [{...f.target, fileName: other}];
+    const verify = f.project.verifyLocations;
+    f.project.verifyLocations = async (...args) => {
+      await writeFile(f.file, 'changed');
+      return verify(...args);
+    };
+
+    const finish = await f.prepare(additional);
+    assert.equal(f.verified(), 1);
+    assert.equal(finish?.(), undefined);
+
+    f.project.verifyLocations = verify;
+    await writeFile(f.file, f.original);
+    const fresh = await f.prepare(additional);
+    assert.deepEqual(
+      fresh?.()?.map((link) => link.targetUri.fsPath),
+      [f.file, f.source]
+    );
+    assert.equal(f.verified(), 2);
   });
 
   test('late source and map replacements retain only current evidence', async () => {
