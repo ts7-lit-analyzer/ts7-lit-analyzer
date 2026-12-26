@@ -2,7 +2,10 @@ import {metadata} from './scenarios/metadata.js';
 import {editorConsumers} from './consumers.js';
 import {editorNavigation} from './declaration-maps.js';
 import {batchScenario} from './batch.js';
-import {checkReferenceApps} from '../scenarios/reference-apps.js';
+import {
+  checkReferenceApps,
+  type ReferenceVersion,
+} from '../scenarios/reference-apps.js';
 import {prepareReferenceWorkspace} from '../helpers/editor-acceptance.js';
 import {withTemporaryProject} from '../project-builder.js';
 import {checkCatalogUpdate, prepareCatalog} from '../scenarios/catalog.js';
@@ -19,6 +22,20 @@ function core(name: string, workload: string): Scenario {
     workload,
     sample: (index) => trial(name, false, index),
     ...(name !== 'parser' && {observe: () => trial(name, true)}),
+  };
+}
+
+export function referenceApps(version?: ReferenceVersion): Scenario {
+  return {
+    name: 'cli-reference',
+    product: 'cli',
+    workload:
+      'Check full Catalog, Offers and Playground apps before and after a shared card change',
+    sample: () =>
+      withTemporaryProject(async ({root}) => {
+        await prepareReferenceWorkspace(root);
+        return checkReferenceApps(root, version);
+      }),
   };
 }
 
@@ -80,17 +97,7 @@ export const registry: readonly Scenario[] = [
     sample: () => cliScope('latency'),
     observe: () => cliScope('counters'),
   },
-  {
-    name: 'cli-reference',
-    product: 'cli',
-    workload:
-      'Check full Catalog, Offers and Playground apps before and after a shared card change',
-    sample: () =>
-      withTemporaryProject(async ({root}) => {
-        await prepareReferenceWorkspace(root);
-        return checkReferenceApps(root);
-      }),
-  },
+  referenceApps(),
   {
     name: 'cli-catalog',
     product: 'cli',

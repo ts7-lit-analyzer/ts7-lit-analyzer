@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import {join, resolve} from 'node:path';
 import {driverImports, isolated, json, launch, timing} from './hosts.js';
 import {summarize, type Sample} from './statistics.js';
@@ -8,12 +9,38 @@ import {verifyProviders} from './provider-evidence.js';
 type MapReport = {
   samples: Sample;
   providers?: unknown;
-  cold: unknown;
-  first: unknown;
-  warm: unknown;
+  cold: Record<string, number>;
+  first: Record<string, number>;
+  warm: Record<string, number>;
   projects: unknown;
   pid: number;
 };
+
+/** Use the nested work names understood by both measurement and replay. */
+export function navigationWork({
+  cold,
+  first,
+  warm,
+}: Pick<MapReport, 'cold' | 'first' | 'warm'>) {
+  function checkpoint(snapshot: Record<string, number>) {
+    const {canonicalReads: reads, canonicalBytes: bytes, ...work} = snapshot;
+    assert.ok(
+      Number.isSafeInteger(reads) && reads >= 0,
+      'Invalid canonical reads'
+    );
+    assert.ok(
+      Number.isSafeInteger(bytes) && bytes >= 0,
+      'Invalid canonical bytes'
+    );
+    return {...work, canonical: {reads, bytes}};
+  }
+
+  return {
+    cold: checkpoint(cold),
+    first: checkpoint(first),
+    warm: checkpoint(warm),
+  };
+}
 
 function navigation(mapped: boolean, baseline = false) {
   const args = [
@@ -50,7 +77,12 @@ function navigation(mapped: boolean, baseline = false) {
     sample: () => trial(false).samples,
     observe() {
       const {cold, first, warm, projects, client, providers} = trial(true);
-      return {cold, first, warm, projects, client, providers};
+      return {
+        ...navigationWork({cold, first, warm}),
+        projects,
+        client,
+        providers,
+      };
     },
   };
 }

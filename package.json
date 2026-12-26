@@ -1,6 +1,9 @@
 {
   "name": "ts7-lit-analyzer-workspace",
   "private": true,
+  "testContracts": {
+    "cli-reference": 4
+  },
   "type": "module",
   "packageManager": "pnpm@12.14.0",
   "engines": {
