@@ -1,9 +1,9 @@
-import type {AnalyzerDiagnostic} from '@ts7-lit-analyzer/analyzer-core';
+import type {LitDiagnostic} from 'lit-analyzer';
 import type {TsTestContext} from './ts-test.ts';
 
 export function hasDiagnostic(
   t: TsTestContext,
-  diagnostics: AnalyzerDiagnostic[],
+  diagnostics: LitDiagnostic[],
   ruleName: string
 ): void {
   if (diagnostics.length !== 1) {
@@ -15,7 +15,7 @@ export function hasDiagnostic(
 
 export function hasNoDiagnostics(
   t: TsTestContext,
-  diagnostics: AnalyzerDiagnostic[]
+  diagnostics: LitDiagnostic[]
 ): void {
   if (diagnostics.length !== 0) {
     prettyLogDiagnostics(t, diagnostics);
@@ -23,10 +23,7 @@ export function hasNoDiagnostics(
   t.is(diagnostics.length, 0);
 }
 
-function prettyLogDiagnostics(
-  t: TsTestContext,
-  diagnostics: AnalyzerDiagnostic[]
-) {
+function prettyLogDiagnostics(t: TsTestContext, diagnostics: LitDiagnostic[]) {
   t.log(
     diagnostics.map(
       (diagnostic) => `${diagnostic.source}: ${diagnostic.message}`
