@@ -62,6 +62,16 @@ An editor can call `possibleTemplate(text, offset)` from the package root to dec
 
 An untagged literal or an unrelated tag can also return `true`. Only the current program can establish template identity. Once analysis is available, use its verified ranges and feature queries directly.
 
+### Retrying completion while typing
+
+The package root exports synchronous helpers that work on text without opening a project.
+
+- Use `markupCompletionPrefix(line, start, end)` with the updated line and the half-open UTF-16 span of one inserted character. A match gives the kind and column to track. For example, typing `i` after `@` starts an event at the `i`. A lone `?` starts a toggle after the modifier.
+- Omit `end` to check a caret at a possible empty ordinary assignment, including after a lone opening quote. Whitespace after `=` can precede another attribute.
+- Use `isMarkupCompletionContinuation(text)` to check further input, including `.ch` in `@item.ch` or digits in a value. Use `isMarkupCompletionName(text)` for a complete bare name.
+
+These hints can also match unrelated text. Before displaying a list, check the current template, candidate kind and replacement range with `templates.complete`.
+
 ### Reading markup documents
 
 `result.documents` contains both HTML templates and [Lit SVG fragments](../../docs/svg.md). A fragment has `document.svgFragment === true`. An inline `<svg>` stays in its enclosing HTML document.

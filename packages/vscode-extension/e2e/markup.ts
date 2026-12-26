@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
+import type {MarkupCompletion} from '@ts7-lit-analyzer/analyzer-core';
 import * as vscode from 'vscode';
 import type {TestHost} from '../test/helpers/host-api.js';
 
@@ -386,6 +387,13 @@ export async function run() {
   await verifyPausedDeletion(editor, host, at('<x-card ?enabled=${true'));
   await verifyAutomaticRequests(editor, host, at);
   await verifyAutomaticValues(editor, host, at);
+  await verifyExplicitValue(editor, host, at('level="'));
+  await verifyDottedEvent(
+    editor,
+    host,
+    at('line <x-popover\n  '),
+    acceptCommands
+  );
   if (acceptCommands) {
     await verifyTyping(editor, host, at('rapid '), card);
     await verifyBindingTyping(editor, host, at);
@@ -828,6 +836,226 @@ async function verifyPausedDeletion(
   console.log('Verified reconciliation after paused deletion');
 }
 
+/** Hold real answers after analysis so stale delivery still exercises the retry guard. */
+function holdCompletions(host: TestHost, doc: vscode.TextDocument) {
+  const owner = host.testing.coordinator();
+  const completion = owner.completion;
+  const release = Promise.withResolvers<void>();
+  const held = new Map<
+    number,
+    {signal: AbortSignal; items: readonly MarkupCompletion[]}
+  >();
+  owner.completion = async function (...args) {
+    const [uri, version, offset, signal] = args;
+    const answer = await completion.apply(this, args);
+    if (uri.fsPath === doc.fileName && version === doc.version && answer) {
+      held.set(offset, {signal, items: answer.items});
+      await release.promise;
+    }
+
+    return answer;
+  };
+
+  return {
+    at: (offset: number) =>
+      until('held completion at ' + offset, () => held.get(offset)),
+    detach() {
+      owner.completion = completion;
+    },
+    release: release.resolve,
+  };
+}
+
+async function verifyExplicitValue(
+  editor: vscode.TextEditor,
+  host: TestHost,
+  cursor: vscode.Position
+) {
+  const doc = editor.document;
+  const before = doc.getText();
+  const version = doc.version;
+  const continuation = host.testing.coordinator().host.output.continuation;
+  const show = continuation.show;
+  const gate = holdCompletions(host, doc);
+  let attempts = 0;
+  try {
+    continuation.show = () => {
+      attempts++;
+    };
+
+    assert.ok(
+      vscode.workspace
+        .getConfiguration('editor', doc)
+        .get('suggestOnTriggerCharacters')
+    );
+    editor.selection = new vscode.Selection(cursor, cursor);
+    const {signal: fallback} = await gate.at(doc.offsetAt(cursor));
+    assert.ok(!fallback.aborted);
+    gate.detach();
+    const {items} = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      doc.uri,
+      cursor
+    );
+
+    const values = items.filter(
+      (item) => item.kind === vscode.CompletionItemKind.EnumMember
+    );
+    const verify = () => {
+      assert.deepEqual(values.map(completionLabel).sort(), ['1', '2']);
+      for (const item of values) {
+        assert.equal(item.insertText, completionLabel(item));
+        assert.ok(
+          replacementRange(item).isEqual(new vscode.Range(cursor, cursor))
+        );
+      }
+
+      assert.equal(attempts, 0);
+      assert.equal(doc.version, version);
+      assert.equal(doc.getText(), before);
+      assert.ok(editor.selection.active.isEqual(cursor));
+      assert.ok(!continuation.pending && !continuation.ready);
+    };
+
+    assert.ok(fallback.aborted);
+    verify();
+    gate.release();
+    await delay(120);
+    verify();
+    console.log('Verified explicit request supersedes pending value fallback');
+  } finally {
+    gate.detach();
+    gate.release();
+    continuation.show = show;
+  }
+}
+
+async function verifyDottedEvent(
+  editor: vscode.TextEditor,
+  host: TestHost,
+  cursor: vscode.Position,
+  focused: boolean
+) {
+  const doc = editor.document;
+  const before = doc.getText();
+  const start = doc.offsetAt(cursor);
+  const continuation = host.testing.coordinator().host.output.continuation;
+  const show = continuation.show;
+  const execute = vscode.commands.executeCommand;
+  const prefix = '@item.ch';
+  const end = start + prefix.length;
+  for (const mode of ['moved', 'cancelled', 'accept']) {
+    await execute('hideSuggestWidget');
+    editor.selection = new vscode.Selection(cursor, cursor);
+    editor.revealRange(editor.selection);
+    await delay(120);
+    const gate = holdCompletions(host, doc);
+    const shown: number[] = [];
+    try {
+      continuation.show = () => {
+        shown.push(doc.version);
+        if (focused && mode === 'accept') {
+          return show.call(continuation);
+        }
+      };
+
+      if (focused) {
+        assert.ok(vscode.window.state.focused, 'Keep the test window focused');
+      }
+
+      for (const text of prefix) {
+        if (focused) {
+          await execute('type', {text});
+        } else {
+          const point = editor.selection.active;
+          assert.ok(await editor.edit((edit) => edit.insert(point, text)));
+          const next = point.translate(0, 1);
+          editor.selection = new vscode.Selection(next, next);
+        }
+
+        if (text === 'm') {
+          const first = await gate.at(start + '@item'.length);
+          assert.ok(!first.signal.aborted);
+        }
+      }
+
+      const {signal: current, items} = await gate.at(end);
+      const version = doc.version;
+      assert.ok((await gate.at(start + '@item'.length)).signal.aborted);
+      assert.ok(!current.aborted);
+      const matches = items.filter((item) => item.label === 'item.change');
+      assert.equal(matches.length, 1);
+      const [event] = matches;
+      assert.equal(event.kind, 'event');
+      assert.equal(event.insertText, 'item.change');
+      assert.deepEqual(event.range, {start: start + 1, end});
+
+      if (mode === 'moved') {
+        editor.selection = new vscode.Selection(cursor, cursor);
+      } else if (mode === 'cancelled') {
+        assert.ok(
+          'cancel' in continuation && typeof continuation.cancel === 'function'
+        );
+        continuation.cancel();
+      }
+
+      if (mode !== 'accept') {
+        await until('aborted event ' + mode, () => current.aborted);
+      }
+
+      gate.detach();
+      gate.release();
+      if (mode === 'accept') {
+        await until('current dotted event', () => shown.length);
+        if (!focused) {
+          const {items} = await execute<vscode.CompletionList>(
+            'vscode.executeCompletionItemProvider',
+            doc.uri,
+            doc.positionAt(end)
+          );
+          const matches = items.filter(
+            (item) => completionLabel(item) === 'item.change'
+          );
+          assert.equal(matches.length, 1);
+          const [event] = matches;
+          assert.equal(event.kind, vscode.CompletionItemKind.Event);
+          assert.equal(event.insertText, 'item.change');
+          assert.ok(
+            replacementRange(event).isEqual(
+              new vscode.Range(doc.positionAt(start + 1), doc.positionAt(end))
+            )
+          );
+        }
+      }
+
+      if (focused && mode === 'accept') {
+        await acceptAutomatic(editor, host, before, start, '@item.change');
+      } else {
+        await delay(120);
+        assert.equal(
+          doc.getText(),
+          before.slice(0, start) + prefix + before.slice(start)
+        );
+        assert.equal(doc.version, version);
+        assert.ok(
+          await editor.edit((edit) =>
+            edit.delete(new vscode.Range(cursor, doc.positionAt(end)))
+          )
+        );
+        await host.orchestration.idle();
+      }
+
+      assert.deepEqual(shown, mode === 'accept' ? [version] : []);
+      assert.equal(doc.getText(), before);
+      console.log('Verified delayed dotted event', mode);
+    } finally {
+      gate.detach();
+      gate.release();
+      continuation.show = show;
+    }
+  }
+}
+
 async function verifyBindingTyping(
   editor: vscode.TextEditor,
   host: TestHost,
@@ -918,12 +1146,22 @@ async function verifyValueTyping(
   const settings = vscode.workspace.getConfiguration('editor', doc);
   const target = vscode.ConfigurationTarget.WorkspaceFolder;
   const previous = settings.inspect('autoClosingQuotes')?.workspaceFolderValue;
+  const key = 'suggestOnTriggerCharacters';
+  const automatic = settings.inspect(key)?.workspaceFolderValue;
+  const continuation = host.testing.coordinator().host.output.continuation;
+  const show = continuation.show;
+  const shown: number[] = [];
   const trigger = 'assign <x-popover trigger';
   try {
+    continuation.show = () => {
+      shown.push(doc.version);
+      return show.call(continuation);
+    };
+
     // Type the delimiters explicitly so the test covers both a lone
     // opening quote and a pair, regardless of the embedded language.
     await settings.update('autoClosingQuotes', 'never', target);
-    for (const [marker, keys, moves, prefix, expected] of [
+    for (const [marker, keys, moves, prefix, expected, manual] of [
       [trigger, '=', [], '', '="click"'],
       [trigger, '=', ['cursorLeft', 'cursorRight'], '', '="click"'],
       [trigger, '="', [], '', '="click"'],
@@ -932,13 +1170,25 @@ async function verifyValueTyping(
       [trigger, '=""', ['cursorLeft'], 'c', '="click"'],
       ['<slot slot', '=""', ['cursorLeft'], '', '="trigger"'],
       ['</slot><span slot', '=""', ['cursorLeft'], 'tr', '="trigger"'],
+      [trigger, '="', [], 'cl', '="click"', true],
+      [trigger, "='", [], 'ho', "='hover'", true],
     ] as const) {
+      if (manual) {
+        await settings.update(key, false, target);
+        await until(
+          'disabled value triggers',
+          () =>
+            vscode.workspace.getConfiguration('editor', doc).get(key) === false
+        );
+      }
+
       const cursor = at(marker);
       const start = doc.offsetAt(cursor);
       await execute('hideSuggestWidget');
       editor.selection = new vscode.Selection(cursor, cursor);
       editor.revealRange(editor.selection);
       await delay(120);
+      shown.length = 0;
       for (const text of keys) await execute('type', {text});
       assert.equal(
         doc.getText(),
@@ -949,10 +1199,35 @@ async function verifyValueTyping(
         for (const move of moves) await execute(move);
       }
       for (const text of prefix) await execute('type', {text});
+      const version = doc.version;
+      if (manual) {
+        await delay(120);
+        assert.deepEqual(shown, []);
+        await execute('editor.action.triggerSuggest');
+      }
+
       await acceptAutomatic(editor, host, before, start, expected);
-      console.log('Verified automatic value', marker, keys, moves, prefix);
+      assert.ok(shown.filter((v) => v === version).length <= 1);
+      assert.ok(
+        shown.every((v) => v <= version),
+        'accepted value reopened suggestions'
+      );
+      if (manual) {
+        assert.deepEqual(shown, []);
+      }
+
+      console.log(
+        'Verified value',
+        marker,
+        keys,
+        moves,
+        prefix,
+        manual ? 'manual' : 'automatic'
+      );
     }
   } finally {
+    continuation.show = show;
+    await settings.update(key, automatic, target);
     await settings.update('autoClosingQuotes', previous, target);
   }
 }
@@ -1298,6 +1573,8 @@ async function verifyAutomaticValues(
       ['assign <x-popover trigger', ['=', '""', 'c'], 'click', 'moved'],
       ['assign <x-popover trigger', ['=', '""'], 'manual', 'disabled'],
       ['assign <x-popover trigger', ['=', '"'], 'click', 'disabled'],
+      ['assign <x-popover trigger', ['=', '"', 'c', 'l'], 'click', 'disabled'],
+      ['assign <x-popover trigger', ['=', "'", 'h', 'o'], 'hover', 'disabled'],
     ] as [string, string[], string, string?][]) {
       if (mode === 'disabled') {
         disabled = true;

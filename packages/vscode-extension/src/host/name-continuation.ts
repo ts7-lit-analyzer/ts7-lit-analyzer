@@ -1,5 +1,6 @@
 import {
-  isMarkupCompletionName,
+  isMarkupCompletionContinuation,
+  markupCompletionPrefix,
   type MarkupCompletion,
 } from '@ts7-lit-analyzer/analyzer-core';
 import {
@@ -13,30 +14,6 @@ import type {EditorAnalysisCoordinator} from './coordinator.js';
 import {isSupported} from './documents.js';
 
 type Current = () => EditorAnalysisCoordinator | undefined;
-
-function bindingKind(character: string) {
-  switch (character) {
-    case '.':
-      return 'property';
-    case '@':
-      return 'event';
-    case '?':
-      return 'toggle';
-    default:
-      return /\s/.test(character) ? 'attribute' : undefined;
-  }
-}
-
-function valueStart(text: string, column: number) {
-  const prior = text[column - 1];
-  if (prior !== '=' && prior !== '"' && prior !== "'") return false;
-  const before = text.slice(0, column);
-  return /(?:^|\s)[\p{L}_$][\p{L}\d_:.$-]*\s*=(?:\s*["'])?$/u.test(before);
-}
-
-function valuePrefix(text: string) {
-  return /^[\p{L}\d_:$.-]+$/u.test(text);
-}
 
 interface Pending extends Disposable {
   fallbackAt(document: TextDocument, offset: number): boolean;
@@ -74,9 +51,7 @@ export class NameContinuation implements Disposable {
           contentChanges.length !== 1 ||
           !edit ||
           edit.rangeLength ||
-          (edit.text !== '?' &&
-            !isMarkupCompletionName(edit.text, 'initial') &&
-            !(edit.text.length === 1 && valuePrefix(edit.text))) ||
+          !edit.text ||
           !edit.rangeOffset ||
           !isSupported(document)
         )
@@ -93,44 +68,31 @@ export class NameContinuation implements Disposable {
         const end = start + edit.text.length;
         if (offset !== start && offset !== end) return;
         const {character, line} = edit.range.start;
-        const text = document.lineAt(line).text;
-        // The embedded HTML word pattern includes '?'. VS Code can skip
-        // the registered trigger, even when the editor has focus.
-        if (edit.text === '?') {
-          if (
-            (!character || /\s/.test(text[character - 1]!)) &&
-            current()?.canStartBinding(document.uri, start)
-          )
-            this.track(document, end, 'toggle');
+        const prefix = markupCompletionPrefix(
+          document.lineAt(line).text,
+          character,
+          character + edit.text.length
+        );
+
+        if (!prefix || !current()?.canStartBinding(document.uri, start)) {
           return;
         }
 
-        const kind = valueStart(text, character)
-          ? 'value'
-          : isMarkupCompletionName(edit.text, 'initial')
-            ? bindingKind(character ? text[character - 1]! : '\n')
-            : undefined;
-        // A dot inside an event name continues the active prefix. It
-        // does not begin a separate property binding.
-        if (
-          kind === 'property' &&
-          character > 1 &&
-          !/\s/.test(text[character - 2]!)
-        )
-          return;
-        if (!kind || !current()?.canStartBinding(document.uri, start)) return;
         // Accepting a one-character choice (e.g. 1 among 1 and 10)
         // is indistinguishable from typing it with the list already open.
         // The native list owns that prefix. Fall back only if it never arrived.
         if (
-          kind === 'value' &&
+          prefix.kind === 'value' &&
           offered?.document.deref() === document &&
           offered.version + 1 === document.version &&
           offered.offset === start &&
           offered.values.includes(edit.text)
-        )
+        ) {
           return;
-        this.track(document, start, kind, end);
+        }
+
+        const lineStart = start - character;
+        this.track(document, lineStart + prefix.start, prefix.kind, end);
       }
     );
 
@@ -160,16 +122,10 @@ export class NameContinuation implements Disposable {
         const {line, character} = selection.active;
         if (!character) return;
         const text = document.lineAt(line).text;
-        const prior = text[character - 1];
-        if (
-          !(prior === '='
-            ? /^(?:$|\s|\/?>)/.test(text.slice(character))
-            : (prior === '"' || prior === "'") &&
-              (text[character] === prior ||
-                /^[\t ]*$/.test(text.slice(character)))) ||
-          !valueStart(text, character)
-        )
+        if (markupCompletionPrefix(text, character)?.kind !== 'value') {
           return;
+        }
+
         const offset = document.offsetAt(selection.active);
         if (
           (last?.document.deref() === document &&
@@ -346,9 +302,7 @@ export class NameContinuation implements Disposable {
         !edit ||
         edit.rangeOffset !== end ||
         edit.rangeLength ||
-        !(kind === 'value'
-          ? valuePrefix(edit.text)
-          : isMarkupCompletionName(edit.text, 'continuation'))
+        !isMarkupCompletionContinuation(edit.text)
       ) {
         this.cancel();
         return;
