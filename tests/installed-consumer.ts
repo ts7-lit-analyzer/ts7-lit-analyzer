@@ -7,6 +7,7 @@ import {
   symlink,
   readlink,
   readdir,
+  rename,
   mkdir,
   mkdtemp,
   readFile,
@@ -17,6 +18,7 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import type {DiscoverySession} from '../packages/cem-analyzer-ts7/dist/index.js';
 
 const workspaceRoot = fileURLToPath(new URL('../', import.meta.url));
 const packageNames = [
@@ -134,6 +136,93 @@ try {
     {cwd: consumerDirectory, encoding: 'utf8'}
   );
 
+  // Exercise the standalone public entry point before any core module is
+  // loaded and with core absent from the disposable installation.
+  const corePath = join(
+    consumerDirectory,
+    'node_modules/@ts7-lit-analyzer/analyzer-core'
+  );
+  const heldCore = join(temporaryDirectory, 'analyzer-core');
+  await rename(corePath, heldCore);
+  const discoveryProbe = join(consumerDirectory, 'discovery.mjs');
+  await writeFile(
+    discoveryProbe,
+    "export * from '@ts7-lit-analyzer/cem-analyzer-ts7';"
+  );
+  const discoveryPackage = await import(pathToFileURL(discoveryProbe).href);
+  assert.equal(discoveryPackage.cemAnalyzerTs7PackageVersion, '0.0.0');
+  assert.ok(!('ProjectContext' in discoveryPackage));
+  assert.ok(!('createEmbeddedDiscovery' in discoveryPackage));
+  assert.ok(!('hasExposedErrorType' in discoveryPackage));
+  assert.ok(!('isResolvedSetterType' in discoveryPackage));
+  assert.ok(!('isResolvedWriteType' in discoveryPackage));
+  assert.ok(!('findDeepestNodeAtPosition' in discoveryPackage));
+  const discoverySession = await discoveryPackage.createDiscoverySession({
+    mode: 'standalone',
+    currentDirectory: '/virtual',
+    rootFiles: ['/virtual/index.ts'],
+    files: [
+      {
+        fileName: '/virtual/index.ts',
+        text: `export class PackedElement extends HTMLElement { value: number = 0; }
+customElements.define('packed-element', PackedElement);
+declare function size(text: string): number;
+html\`<packed-element .value=\${size("hello")}></packed-element>\`;`,
+      },
+    ],
+  });
+  try {
+    assert.ok(!('getTemplateBindingSemantics' in discoverySession));
+    const discoveryResult = await discoverySession.collect();
+    assert.equal(
+      discoveryResult.components[0].declaration.members[0].type.text,
+      'number'
+    );
+    assert.equal(
+      discoveryResult.components[0].declaration.tagName,
+      'packed-element'
+    );
+
+    const [template] =
+      await discoverySession.extractTaggedTemplates('index.ts');
+    const {range} = template.expressions[0];
+    const helper = await discoverySession.getTypeAtPosition(
+      'index.ts',
+      range.start
+    );
+    const expression = await discoverySession.getTypeAtRange('index.ts', range);
+    const target = discoveryResult.components[0].members[0].writeType;
+    assert.ok(helper && expression && target);
+    assert.equal(await discoverySession.getTypeText(expression), 'number');
+    assert.equal(await discoverySession.isAssignable(helper, target), false);
+    assert.equal(await discoverySession.isAssignable(expression, target), true);
+  } finally {
+    await discoverySession.dispose();
+  }
+
+  const [compatible, incompatible] = process.argv.slice(2);
+  assert.ok(compatible && incompatible);
+  for (const currentDirectory of [compatible, incompatible]) {
+    const session: DiscoverySession =
+      await discoveryPackage.createDiscoverySession({
+        mode: 'consumer',
+        currentDirectory,
+        configFileName: 'tsconfig.json',
+      });
+
+    try {
+      const {components} = await session.collect();
+      const registered = components.some(
+        (record) => record.declaration.tagName === 'x-button'
+      );
+      assert.equal(registered, currentDirectory === compatible);
+    } finally {
+      await session.dispose();
+    }
+  }
+
+  await rename(heldCore, corePath);
+
   const cliManifest = JSON.parse(
     await readFile(
       join(
@@ -243,6 +332,7 @@ export {ruleLevel};`
   );
   const embedded = await import(pathToFileURL(probe).href);
   assert.equal(typeof embedded.createEmbeddedDiscovery, 'function');
+  assert.equal(typeof embedded.findDeepestNodeAtPosition, 'function');
   assert.equal(typeof embedded.hasExposedErrorType, 'function');
   assert.equal(typeof embedded.isResolvedSetterType, 'function');
   assert.equal(typeof embedded.isResolvedWriteType, 'function');
@@ -313,47 +403,6 @@ export {ruleLevel};`
     'fixtures',
   ]) {
     assert.equal(existsSync(join(extension, directory)), false, directory);
-  }
-
-  const discoveryPackage = await import(
-    pathToFileURL(
-      join(
-        consumerDirectory,
-        'node_modules/@ts7-lit-analyzer/cem-analyzer-ts7/dist/index.js'
-      )
-    ).href
-  );
-  assert.equal(discoveryPackage.cemAnalyzerTs7PackageVersion, '0.0.0');
-  assert.ok(!('ProjectContext' in discoveryPackage));
-  assert.ok(!('createEmbeddedDiscovery' in discoveryPackage));
-  assert.ok(!('hasExposedErrorType' in discoveryPackage));
-  assert.ok(!('isResolvedSetterType' in discoveryPackage));
-  assert.ok(!('isResolvedWriteType' in discoveryPackage));
-  const discoverySession = await discoveryPackage.createDiscoverySession({
-    mode: 'standalone',
-    currentDirectory: '/virtual',
-    rootFiles: ['/virtual/index.ts'],
-    files: [
-      {
-        fileName: '/virtual/index.ts',
-        text: `export class PackedElement extends HTMLElement { value: number = 0; }
-customElements.define('packed-element', PackedElement);`,
-      },
-    ],
-  });
-  try {
-    assert.ok(!('getTemplateBindingSemantics' in discoverySession));
-    const discoveryResult = await discoverySession.collect();
-    assert.equal(
-      discoveryResult.components[0].declaration.members[0].type.text,
-      'number'
-    );
-    assert.equal(
-      discoveryResult.components[0].declaration.tagName,
-      'packed-element'
-    );
-  } finally {
-    await discoverySession.dispose();
   }
 
   const corePackage = await import(

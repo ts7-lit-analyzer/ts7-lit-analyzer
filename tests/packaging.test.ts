@@ -1,12 +1,40 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test} from 'vitest';
+import {buttonExample, installBundledMixin} from './helpers/bundled-mixin.js';
+import {bundleBase, fixture} from './helpers/declaration-metadata.js';
+import {createTestProject} from './project-builder.js';
 
-test('packed artifacts install and run in a standalone fixture', () => {
+test('packed artifacts install and run in a standalone fixture', async (t) => {
+  // Prepare inputs here so the installed consumer uses plain Node resolution.
+  async function mixinProject(contextType: 'string' | 'number') {
+    const {root} = createTestProject(t.onTestFinished);
+    const app = await fixture(root, {installed: true});
+    const modules = join(root, 'node_modules');
+    const kit = await installBundledMixin(
+      modules,
+      await bundleBase(join(modules, 'metadata-kit/dist/base.js'))
+    );
+    await writeFile(join(app, 'view.ts'), buttonExample);
+    const signature = await readFile(kit.mixin, 'utf8');
+    await writeFile(
+      kit.mixin,
+      signature.replace('context?:string', 'context?:' + contextType)
+    );
+
+    return app;
+  }
+
   const result = spawnSync(
     process.execPath,
-    [fileURLToPath(new URL('./installed-consumer.ts', import.meta.url))],
+    [
+      fileURLToPath(new URL('./installed-consumer.ts', import.meta.url)),
+      await mixinProject('string'),
+      await mixinProject('number'),
+    ],
     {cwd: process.cwd(), encoding: 'utf8', timeout: 240_000}
   );
   assert.ifError(result.error);

@@ -11,6 +11,7 @@ export {createEmbeddedDiscovery} from './session/session.js';
 export {
   ProjectContext,
   suppliedSourceNames,
+  type ActiveSnapshotAccess,
   type SnapshotAccess,
   type SuppliedProgram,
   type ObservedTransition,
@@ -19,6 +20,7 @@ export {sourceCalls} from './strategies/abstract.js';
 export {mayConfigureMembers} from './strategies/index.js';
 export {documentedIdentifier} from './discovery/jsdoc.js';
 export {selectDeclaration} from './semantics/declaration.js';
+export {findDeepestNodeAtPosition} from './semantics/snapshot-semantics.js';
 export {
   hasExposedErrorType,
   isResolvedSetterType,
