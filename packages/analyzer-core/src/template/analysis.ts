@@ -6,6 +6,7 @@ import {
   bindAnalyzerWork,
   type ManifestClassDocumentation,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {automaticClose} from './markup-closing.js';
 import {bindingOrder} from './binding-order.js';
 import {markupActions, type MarkupCodeAction} from './markup-actions.js';
 import {
@@ -121,6 +122,12 @@ export interface PropertyDefinition {
 }
 
 export interface TemplateAnalysisSession {
+  /** Project a static close only from a current, already analyzed file. */
+  closingTag(
+    fileName: string,
+    offset: number,
+    options?: DiscoveryOperationOptions
+  ): Promise<TemplateEdit | undefined>;
   complete(
     fileName: string,
     position: number,
@@ -296,6 +303,39 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
 
   isMarkupDocumentationCurrent(result: object): boolean {
     return this.documentationGuards.get(result)?.() ?? true;
+  }
+
+  async closingTag(
+    fileName: string,
+    offset: number,
+    options?: DiscoveryOperationOptions
+  ): Promise<TemplateEdit | undefined> {
+    if (options?.signal?.aborted) {
+      return;
+    }
+
+    const result = this.results.get(fileName);
+    const close = result && automaticClose(result, offset);
+    if (!result || !close) {
+      return;
+    }
+
+    const projection = await this.projectEdits(
+      result,
+      close.document,
+      [close.edit],
+      options
+    );
+    if (
+      projection.ok &&
+      !options?.signal?.aborted &&
+      this.results.get(fileName) === result &&
+      projection.edits[0]?.range.start === offset
+    ) {
+      return projection.edits[0];
+    }
+
+    return undefined;
   }
 
   async projectEdits(

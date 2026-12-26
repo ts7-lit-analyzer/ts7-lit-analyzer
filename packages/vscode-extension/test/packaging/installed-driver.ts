@@ -873,6 +873,31 @@ async function verify() {
       )
     );
     assert.equal(document.getText(), beforeFix);
+    const opening = '\nhtml`<input disabled=${false}><x-probe`;';
+    const append = document.positionAt(beforeFix.length);
+    assert.ok(await editor.edit((edit) => edit.insert(append, opening)));
+    await until('published template before native tag closing', () =>
+      findings().some((d) => d.code === toggle.code)
+    );
+    const caret = document.positionAt(document.getText().lastIndexOf('`'));
+    editor.selection = new vscode.Selection(caret, caret);
+    assert.ok(await editor.edit((edit) => edit.insert(caret, '>')));
+    const paired = opening.replace('<x-probe', '<x-probe></x-probe>');
+    await until(
+      'native tag closing',
+      () => document.getText() === beforeFix + paired
+    );
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.delete(
+          new vscode.Range(
+            append,
+            document.positionAt(document.getText().length)
+          )
+        )
+      )
+    );
+    assert.equal(document.getText(), beforeFix);
     await verifyExpressions(workspace);
     await verifyMetadata(workspace);
     const {verifyActions}: typeof import('../helpers/verify-actions.js') =

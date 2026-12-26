@@ -25,6 +25,7 @@ if (name === 'vscode-extension') {
             'export class CodeAction {}',
             'export class CodeActionKind {}',
             'export class Disposable {}',
+            'export class SnippetString {}',
             'export const CompletionItemKind = {}, DiagnosticSeverity = {};',
             'export class Color {}',
             'export class ColorInformation {}',

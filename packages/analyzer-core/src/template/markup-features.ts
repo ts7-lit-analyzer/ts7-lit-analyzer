@@ -11,6 +11,7 @@ import {componentEntry, findMember} from '../registry.js';
 import {settleAll} from './binding-context.js';
 import {valueInserter} from './edit-projection.js';
 import type {MarkupLocation, MarkupPosition} from './markup-position.js';
+import {emptyClosingName, closingNameCompletion} from './markup-closing.js';
 import {isMarkupCompletionName} from './markup-prefix.js';
 import type {SemanticInput} from './semantics/context.js';
 import {
@@ -92,6 +93,10 @@ export function completeManifestMarkup(
   offset: number,
   documentation: readonly ManifestClassDocumentation[]
 ): MarkupCompletion[] {
+  if (emptyClosingName(position)) {
+    return [];
+  }
+
   const choices = manifestNames(position, documentation);
   if (!choices) return [];
   const {kind, names} = choices;
@@ -183,6 +188,11 @@ export async function completeMarkup(
   position: MarkupPosition,
   input: SemanticInput
 ) {
+  if (emptyClosingName(position)) {
+    const item = closingNameCompletion(position);
+    return item ? [item] : [];
+  }
+
   const {tagName: tag, modifier, range} = position;
   const targets = new Targets(input, position.namespace === 'svg');
   const items = new Map<string, MarkupCompletion>();

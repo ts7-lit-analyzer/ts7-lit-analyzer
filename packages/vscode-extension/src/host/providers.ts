@@ -434,6 +434,16 @@ export class LitProviders implements Publication, Disposable {
         selector,
         {
           async provideCompletionItems(document, position, token, context) {
+            if (
+              context.triggerCharacter === '/' &&
+              (position.character < 2 ||
+                !document
+                  .lineAt(position)
+                  .text.startsWith('</', position.character - 2))
+            ) {
+              return;
+            }
+
             const offset = document.offsetAt(position);
             const version = document.version;
             const candidate = admission(document, offset, token, 'completion');
@@ -517,6 +527,7 @@ export class LitProviders implements Publication, Disposable {
           },
         },
         '<',
+        '/',
         '.',
         '?',
         '@',

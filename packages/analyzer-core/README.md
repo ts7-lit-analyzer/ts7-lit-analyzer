@@ -78,6 +78,12 @@ These hints can also match unrelated text. Before displaying a list, check the c
 
 For individual elements and bindings, check `namespace === 'svg'`. The document flag alone cannot distinguish an SVG `<a>` from an HTML `<a>` inside `<foreignObject>`. The core resolves the two anchors against separate DOM types in the same project snapshot.
 
+### Closing a tag
+
+After analysis, call `await templates.closingTag(fileName, offset, {signal})` with the original UTF-16 position immediately after a newly typed `>`. It returns a zero-width source edit such as `{range: {start: offset, end: offset}, newText: '</x-card>'}` for an unmatched static opening tag. It returns `undefined` for unsafe positions, cancellation and files without a current cached result. It never starts analysis or changes the source. Check the editor version before using the edit.
+
+For an empty name after `</`, call `templates.complete`. Use the item's `insertText` and `range` to preserve an existing `>`.
+
 ### Projecting edits
 
 Choose a document from `result.documents` (HTML and SVG) or `result.cssDocuments` (CSS and SCSS). Call `templates.projectEdits(result, document, edits)` on the same session to map virtual edits back to source. Each edit uses a half-open UTF-16 range in the virtual document.

@@ -9,6 +9,8 @@ import type {LitProviders} from '../../src/host/providers.js';
 export interface TestCoordinator {
   external: EditorAnalysisCoordinator['external'];
   feature: EditorAnalysisCoordinator['feature'];
+  featureGuard: EditorAnalysisCoordinator['featureGuard'];
+  markupEditGuard: EditorAnalysisCoordinator['markupEditGuard'];
   completion: EditorAnalysisCoordinator['completion'];
   scheduler: EditorAnalysisCoordinator['scheduler'];
   runtimes: EditorAnalysisCoordinator['runtimes'];

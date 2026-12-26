@@ -45,6 +45,9 @@ export function candidate(
       throw new Error('Unexpected stylesheet query');
     },
     templates: {
+      async closingTag() {
+        throw new Error('Unexpected tag closing request');
+      },
       async documentColors() {
         return [];
       },

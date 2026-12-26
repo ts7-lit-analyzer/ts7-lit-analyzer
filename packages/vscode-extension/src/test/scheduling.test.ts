@@ -240,6 +240,7 @@ async function observedTabs(
       diagnostics: [problem],
       issues: [],
       segments: [],
+      interpolationEnds: [],
       templates: [],
     });
     problems.add(doc.uri);
@@ -1516,6 +1517,7 @@ suite('Editor scheduling with a controlled clock', () => {
             },
           ],
           segments: [],
+          interpolationEnds: [],
           templates: [],
         };
         runtime.published.set(sibling.fileName, retained);
