@@ -20,6 +20,7 @@ import {mapInBatches} from '../batches.js';
 import {assertNotCancelled} from './operations.js';
 import {OperationQueue} from './operation-queue.js';
 import {SnapshotRetention} from './snapshot-retention.js';
+import type {LayerAccess} from './file-layer.js';
 
 // A Program belongs to a single canonical snapshot. Admission, incremental
 // verification and discovery need exactly the same membership evidence.
@@ -127,6 +128,11 @@ interface SnapshotIdentity {
 export interface SnapshotAccess {
   readonly program: Program;
   readonly checker: Checker;
+  readLayer<T>(
+    files: Readonly<Record<string, string>>,
+    operation: (access: LayerAccess) => Promise<T>,
+    options?: DiscoveryOperationOptions
+  ): Promise<T>;
   resolveType(reference: SemanticReference): Promise<Type>;
   expressionNode(
     fileName: string,
@@ -379,6 +385,23 @@ export class ProjectContext {
             checkLease();
             return semantics.checker;
           },
+          readLayer: async (files, read, options) => {
+            const validate = () => {
+              assertNotCancelled(options);
+              access.assertCurrent();
+            };
+
+            validate();
+            return this.retention.run(active.snapshot, () =>
+              this.retention.layer.read(
+                active.snapshot,
+                semantics.program,
+                files,
+                validate,
+                read
+              )
+            );
+          },
           resolveType: async (reference) => {
             checkLease();
             return semantics.resolveType(reference);
@@ -407,17 +430,26 @@ export class ProjectContext {
     return this.closing;
   }
 
+  private async releaseSnapshots(): Promise<void> {
+    try {
+      if (this.active) {
+        await this.retention.retain(this.active.snapshot);
+      } else if (this.supplied) {
+        await this.retireTemporary(this.supplied.snapshot);
+      }
+    } finally {
+      this.active = undefined;
+      this.published = undefined;
+      await this.retention.disposeAll();
+    }
+  }
+
   private async close(): Promise<void> {
     try {
       await this.detach?.();
     } finally {
       try {
-        if (this.active) await this.retention.retain(this.active.snapshot);
-        else if (this.supplied)
-          await this.retireTemporary(this.supplied.snapshot);
-        this.active = undefined;
-        this.published = undefined;
-        await this.retention.disposeAll();
+        await this.releaseSnapshots();
       } finally {
         if (this.lease) this.lease = undefined;
         else await this.client.close();

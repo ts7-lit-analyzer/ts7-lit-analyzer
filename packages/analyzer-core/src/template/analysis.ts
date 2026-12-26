@@ -20,6 +20,7 @@ import {
   type MarkupHover,
 } from './markup-features.js';
 import {HtmlVocabulary} from './semantics/html-data.js';
+import {ContextualWrites} from './semantics/contextual-writes.js';
 import type {SemanticInput} from './semantics/context.js';
 import {CurrentResults} from './current-results.js';
 import {contextFor} from '../project-context.js';
@@ -484,11 +485,27 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
           : undefined;
       let results: TemplateAnalysisResult[];
       try {
-        results = await mapFiles(prepared, (file) => {
+        const contextual = new ContextualWrites();
+        const pending = await mapFiles(prepared, (file) => {
           const checks = checksFor(file.fileName, file.expressions);
           file.expressions = undefined;
-          return this.checkFile(file, view, checks, policy, options);
+          return this.checkFile(
+            file,
+            view,
+            checks,
+            policy,
+            contextual,
+            options
+          );
         });
+
+        ensureCurrent(view);
+        const accepted = await contextual.check(
+          access,
+          () => ensureCurrent(view),
+          options
+        );
+        results = pending.map((finish) => finish(accepted));
       } finally {
         if (closeNames) await closeNames();
       }
@@ -661,8 +678,9 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     view: RegistryView,
     checks: BindingContext,
     policy: RulePolicy,
+    contextual: ContextualWrites,
     options?: DiscoveryOperationOptions
-  ): Promise<TemplateAnalysisResult> {
+  ) {
     checks.assertCurrent();
     assertCurrentView(this.registry, view);
     const issues = documents.flatMap((doc) => [...doc.issues]);
@@ -671,9 +689,10 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     }
 
     checkConsumer(fileName);
-    const diagnostics = await runRules(
+    const reporter = await runRules(
       policy,
       {
+        contextual,
         fileName,
         view,
         registry: this.registry,
@@ -694,16 +713,19 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         a.code.localeCompare(b.code)
     );
 
-    return deepFreeze({
-      projectId: view.project.id,
-      snapshotId: view.snapshotId,
-      generation: view.generation,
-      fileName,
-      diagnostics,
-      issues,
-      documents,
-      cssDocuments,
-    });
+    return (
+      accepted: ReadonlySet<AnalyzerDiagnostic>
+    ): TemplateAnalysisResult =>
+      deepFreeze({
+        projectId: view.project.id,
+        snapshotId: view.snapshotId,
+        generation: view.generation,
+        fileName,
+        diagnostics: reporter.finish(accepted),
+        issues,
+        documents,
+        cssDocuments,
+      });
   }
 
   private analysisForFile(

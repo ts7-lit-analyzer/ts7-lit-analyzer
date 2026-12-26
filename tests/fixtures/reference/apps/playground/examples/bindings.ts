@@ -41,3 +41,11 @@ export const lists = html`
 `;
 
 export const label = html`<span>${price(18)}</span>`;
+
+class MyHeader extends HTMLElement {
+  leftIcons: ('back' | 'search')[] = [];
+}
+
+customElements.define('my-header', MyHeader);
+
+export const header = html` <my-header .leftIcons=${['back']}></my-header> `;

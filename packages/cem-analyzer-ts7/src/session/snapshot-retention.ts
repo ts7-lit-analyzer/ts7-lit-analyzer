@@ -1,4 +1,5 @@
 import type {Snapshot} from 'typescript/async';
+import {FileLayer} from './file-layer.js';
 
 interface SnapshotReaders {
   count: number;
@@ -10,6 +11,7 @@ interface SnapshotReaders {
  * stays alive only for operations that captured it before replacement.
  */
 export class SnapshotRetention {
+  readonly layer = new FileLayer();
   private readonly bound: number | undefined;
   private readonly retained: Snapshot[] = [];
   private readonly readers = new Map<Snapshot, SnapshotReaders>();
@@ -54,14 +56,23 @@ export class SnapshotRetention {
   }
 
   async retain(snapshot: Snapshot): Promise<void> {
-    this.retained.push(snapshot);
-    while (this.bound !== undefined && this.retained.length > this.bound) {
-      const oldest = this.retained.shift()!;
-      const readers = this.readers.get(oldest);
-      if (readers) {
-        readers.evicted = true;
-      } else {
-        await oldest.dispose();
+    try {
+      const retirement = this.layer.retire(snapshot);
+      if (retirement) {
+        await retirement;
+      }
+    } finally {
+      // Replacement already committed. A failed layer release must not
+      // orphan the old parent or bypass its last active reader.
+      this.retained.push(snapshot);
+      while (this.bound !== undefined && this.retained.length > this.bound) {
+        const oldest = this.retained.shift()!;
+        const readers = this.readers.get(oldest);
+        if (readers) {
+          readers.evicted = true;
+        } else {
+          await oldest.dispose();
+        }
       }
     }
   }
@@ -73,8 +84,17 @@ export class SnapshotRetention {
       await this.drained.promise;
     }
 
+    const errors: unknown[] = [];
     for (const snapshot of this.retained.splice(0)) {
-      await snapshot.dispose();
+      try {
+        await snapshot.dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+
+    if (errors.length) {
+      throw errors[0];
     }
   }
 }

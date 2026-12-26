@@ -3,6 +3,7 @@ import {
   isPropertyAccessExpression,
   isSourceFile,
   type CallExpression,
+  type Expression,
   type Node,
 } from 'typescript/ast';
 import {SymbolFlags, type Checker, type Symbol} from 'typescript/async';
@@ -33,13 +34,15 @@ export async function identity(checker: Checker, node: Node) {
     : undefined;
 }
 
-/** A local typed as typeof import(...) has the module's member symbols. */
 export async function hasDirectCallee(checker: Checker, call: CallExpression) {
-  const {expression} = call;
-  if (call.questionDotToken) {
-    return false;
-  }
+  return !call.questionDotToken && hasDirectReference(checker, call.expression);
+}
 
+/** A local typed as typeof import(...) has the module's member symbols. */
+export async function hasDirectReference(
+  checker: Checker,
+  expression: Expression
+) {
   if (isIdentifier(expression)) {
     return true;
   }

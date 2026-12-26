@@ -451,7 +451,7 @@ In lazy mode, template analysis SHALL enrich only components required by the req
 
 ### Requirement: Direct expression analysis on the shared snapshot
 
-The analyzer core SHALL use TypeScript 7 directly for consumer expression lookup, type inspection and binding checks on the final project snapshot shared with embedded discovery. The expression and any member target MUST resolve through the same checker. The core MUST NOT start another program for binding analysis, use a discovery binding adapter or request a general type graph through the registry.
+Core SHALL use TypeScript 7 directly for expression lookup, inspection and binding checks on the final snapshot shared with embedded discovery. Both operands MUST use one checker. Only a contextual recheck of a failed fresh property write MAY use a private layer of that same final project. Core MUST NOT start an independent program, use a discovery binding adapter or request a general type graph through the registry.
 
 #### Scenario: Property binding after program expansion
 
@@ -473,6 +473,18 @@ The analyzer core SHALL use TypeScript 7 directly for consumer expression lookup
 
 - **WHEN** a target belongs to another project, has the wrong handle kind or has no valid resolution in the captured snapshot
 - **THEN** no checker comparison uses that target and no verdict is inferred from documentation or matching display text
+
+#### Scenario: One contextual batch spans multiple groups
+
+- **WHEN** more consumers than the file concurrency limit contain eligible writes, some in the same file
+- **THEN** the current request collects all eligible sites before checking them in at most one layer of the current project, without a second rule pass, waiting for later groups inside an earlier group or analyzing unrequested files
+- **AND** single-file, combined and reversed input orders agree for independent expressions, including a request limited by CLI early stopping
+
+#### Scenario: Exact original and projected locations
+
+- **WHEN** a file includes repeated expressions, CRLF, non-BMP text or a target declared after earlier edits
+- **THEN** each assignment maps uniquely to the complete original expression, class, write declaration and property name using current file identities and UTF-16 ranges
+- **AND** ambiguous, overlapping or mismatched mappings never authorize a write or publish generated ranges
 
 ### Requirement: Core ownership of Lit value classification
 
@@ -565,7 +577,7 @@ The core SHALL project supported virtual edits onto exact original UTF-16 ranges
 
 ### Requirement: Core binding decisions from checker evidence
 
-For supported expression-only bindings the core SHALL choose the correct target and apply the configured property, boolean and listener rules. It SHALL preserve the distinction between incompatible, unavailable and unsupported values. For a property write the captured checker SHALL decide assignability from the expression type to the member write type. Listeners and `handleEvent` members SHALL also pass if their type matches the captured snapshot's global `Function` by identity.
+Core SHALL select the correct target and apply configured property, boolean and listener rules, distinguishing incompatible, unavailable and unsupported values. For writes the captured checker SHALL compare the expression type to the write type first. Eligible fresh writes MAY recover only through a verified contextual assignment. Listeners and `handleEvent` members SHALL also pass if their type matches the captured snapshot's global `Function` by identity.
 
 #### Scenario: Property assignment uses the setter and hover uses the getter
 
@@ -609,6 +621,23 @@ For supported expression-only bindings the core SHALL choose the correct target 
 - **THEN** the core accepts it without incomplete coverage
 - **AND** an unrelated module-local `Function` with no call signature or callable method still fails as a listener
 - **AND** a missing expression type, an unresolved type annotation or an unknown method type still produces `binding-type-unavailable` without a speculative error
+
+#### Scenario: Contextual assignment evidence
+
+- **WHEN** a supported literal fails the ordinary comparison and its receiver and member can be verified at the assignment site
+- **THEN** TypeScript checks the entire expression in its original lexical and flow context with the effective write target, including an asymmetric setter
+- **AND** acceptance requires positive native compatibility and no applicable compiler errors, without comparing printed types, manually walking target shapes or combining types from distinct snapshots
+
+#### Scenario: Scope and target change
+
+- **WHEN** a local string is narrowed to a valid literal inside one branch and the same expression is written outside it, or a target edit removes the previously accepted literal
+- **THEN** eager and lazy diagnostics match fresh analysis of each version and no earlier result overrides the current scope or write type
+
+#### Scenario: Assignment-local compiler evidence
+
+- **WHEN** a valid projected write shares an otherwise verified file with an unrelated semantic error and a different literal with an unresolved identifier
+- **THEN** the unrelated finding leaves the valid write eligible and the error in the other assignment prevents recovery for that site
+- **AND** a compiler error on the generated receiver, target or right operand prevents acceptance of the affected assignment
 
 ### Requirement: Host-independent results after policy migration
 

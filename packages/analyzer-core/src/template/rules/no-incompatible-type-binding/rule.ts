@@ -32,9 +32,10 @@ export const rule = defineRule({
     return undefined;
   },
 
-  create({checks}, report) {
+  create({checks, contextual, targets}, report) {
     return {
-      async value({document, range}, facts) {
+      async value(part, facts) {
+        const {document, range} = part;
         const location = {document, range};
         switch (facts.kind) {
           case 'directive':
@@ -75,12 +76,22 @@ export const rule = defineRule({
                   source,
                   facts.target
                 );
-                report({
+                const diagnostic = report({
                   ...location,
                   sourceTypeText,
                   targetTypeText,
                   message: `Type '${sourceTypeText}' is not assignable to '${targetTypeText}'.`,
                 });
+
+                if (diagnostic && facts.sources.length === 1) {
+                  await contextual.consider(
+                    targets,
+                    part,
+                    facts.target,
+                    diagnostic
+                  );
+                }
+
                 return;
               }
             }
