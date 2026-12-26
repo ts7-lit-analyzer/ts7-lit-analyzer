@@ -1,0 +1,87 @@
+{
+  "allowComments": true,
+  "allowTrailingCommas": true,
+  "properties": {
+    "compilerOptions": {
+      "properties": {
+        "plugins": {
+          "items": {
+            "if": {
+              "type": "object",
+              "required": ["name"],
+              "properties": {"name": {"const": "ts7-lit-analyzer"}}
+            },
+            "then": {
+              "properties": {
+                "strict": {
+                  "type": "boolean",
+                  "description": "Select the strict Lit rule profile independently of TypeScript's strict mode."
+                },
+                "rules": {"$ref": "#/definitions/rules"},
+                "htmlTemplateTags": {"$ref": "#/definitions/templateTags"},
+                "cssTemplateTags": {"$ref": "#/definitions/templateTags"},
+                "scssTemplateTags": {"$ref": "#/definitions/templateTags"}
+              },
+              "patternProperties": {
+                "^(skipCssChecks|skipMissingImports|skipUnknownTags|skipUnknownAttributes|skipUnknownProperties|skipUnknownSlots|skipTypeChecking|checkUnknownEvents)$": {
+                  "not": {},
+                  "errorMessage": "Remove this retired setting and use explicit levels in rules."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "scalar": {
+      "enum": ["off", "warn", "error", "warning", "on", false, true, 0, 1, 2]
+    },
+    "level": {
+      "anyOf": [
+        {"$ref": "#/definitions/scalar"},
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {"$ref": "#/definitions/scalar"}
+        }
+      ]
+    },
+    "templateTags": {"type": "array", "items": {"type": "string"}},
+    "rules": {
+      "type": "object",
+      "description": "Set explicit levels for individual Lit rules.",
+      "additionalProperties": false,
+      "properties": {
+        "no-boolean-in-attribute-binding": {"$ref": "#/definitions/level"},
+        "no-complex-attribute-binding": {"$ref": "#/definitions/level"},
+        "no-expressionless-property-binding": {"$ref": "#/definitions/level"},
+        "no-incompatible-property-type": {"$ref": "#/definitions/level"},
+        "no-incompatible-type-binding": {"$ref": "#/definitions/level"},
+        "no-invalid-attribute-name": {"$ref": "#/definitions/level"},
+        "no-invalid-boolean-binding": {"$ref": "#/definitions/level"},
+        "no-invalid-css": {"$ref": "#/definitions/level"},
+        "no-invalid-directive-binding": {"$ref": "#/definitions/level"},
+        "no-invalid-tag-name": {"$ref": "#/definitions/level"},
+        "no-legacy-attribute": {"$ref": "#/definitions/level"},
+        "no-missing-element-type-definition": {"$ref": "#/definitions/level"},
+        "no-missing-generic-element-type-definition": {
+          "$ref": "#/definitions/level"
+        },
+        "no-missing-import": {"$ref": "#/definitions/level"},
+        "no-noncallable-event-binding": {"$ref": "#/definitions/level"},
+        "no-nullable-attribute-binding": {"$ref": "#/definitions/level"},
+        "no-property-visibility-mismatch": {"$ref": "#/definitions/level"},
+        "no-unclosed-tag": {"$ref": "#/definitions/level"},
+        "no-unintended-mixed-binding": {"$ref": "#/definitions/level"},
+        "no-unknown-attribute": {"$ref": "#/definitions/level"},
+        "no-unknown-event": {"$ref": "#/definitions/level"},
+        "no-unknown-property": {"$ref": "#/definitions/level"},
+        "no-unknown-slot": {"$ref": "#/definitions/level"},
+        "no-unknown-tag-name": {"$ref": "#/definitions/level"}
+      }
+    }
+  }
+}

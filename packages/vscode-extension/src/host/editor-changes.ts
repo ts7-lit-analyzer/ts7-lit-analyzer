@@ -4,11 +4,12 @@ import type {
   PreparedNames,
   ServerProjectInputs,
 } from '@ts7-lit-analyzer/analyzer-core/server';
-import type {
-  MarkupCompletion,
-  RegistryView,
-  SourceRange,
-  TemplateAnalysisResult,
+import {
+  markupFoldingBounds,
+  type MarkupCompletion,
+  type RegistryView,
+  type SourceRange,
+  type TemplateAnalysisResult,
 } from '@ts7-lit-analyzer/analyzer-core';
 import type {TrackedDocument} from './documents.js';
 import type {ProjectRuntime} from './project-runtime.js';
@@ -20,7 +21,9 @@ export interface PublishedEvidence {
   issues: TemplateAnalysisResult['issues'];
   diagnostics: TemplateAnalysisResult['diagnostics'];
   segments: SourceRange[];
+  interpolationEnds: readonly number[];
   templates: SourceRange[];
+  folds?: readonly SourceRange[];
 }
 
 export interface NameAnswer {
@@ -173,24 +176,35 @@ export class DocumentEdit {
 /** Retain display evidence only. A template result belongs to one generation. */
 export function publishedEvidence(
   result: TemplateAnalysisResult,
-  sourceLength: number
+  source: string
 ): PublishedEvidence {
+  const segments: SourceRange[] = [];
+  const interpolationEnds: number[] = [];
+  for (const doc of result.documents) {
+    for (const {kind, sourceRange} of doc.mappings) {
+      if (kind === 'exact' || kind === 'boundary') {
+        segments.push(sourceRange);
+      } else if (kind === 'interpolation') {
+        // An empty static tail has no mapping. Its start can admit a
+        // request, but cannot prove a static edit for retaining Problems.
+        interpolationEnds.push(sourceRange.end);
+      }
+    }
+  }
+
+  const folds = markupFoldingBounds(result.documents, source);
   return {
     fileName: result.fileName,
-    sourceLength,
+    sourceLength: source.length,
+    ...(folds.length && {folds}),
     issues: result.issues,
     diagnostics: result.diagnostics,
     templates: [
       ...result.documents,
       ...result.cssDocuments.filter((doc) => doc.origin === 'tag'),
     ].map((doc) => doc.templateRange),
-    segments: result.documents.flatMap((doc) =>
-      doc.mappings
-        .filter(
-          (mapping) => mapping.kind === 'exact' || mapping.kind === 'boundary'
-        )
-        .map((mapping) => mapping.sourceRange)
-    ),
+    segments,
+    interpolationEnds,
   };
 }
 

@@ -1,4 +1,4 @@
-import {suite, test} from 'vitest';
+import {suite, test, vi} from 'vitest';
 import assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import {restoreFile} from './restore-file.js';
@@ -13,6 +13,8 @@ import {
   type CoordinatorLogger,
 } from '../host/coordinator.js';
 import {LitProviders} from '../host/providers.js';
+import {foldingRanges} from '../host/markup-folding.js';
+import {ActiveFileAnalysis} from '../host/active-file-analysis.js';
 import {FeatureStartup} from '../host/feature-startup.js';
 import {candidate, project, unexpectedStylesheets} from './server-project.js';
 import {SpawnedProjectRouter} from './spawned-project-router.js';
@@ -139,6 +141,7 @@ async function startupFixture(
   });
   let active: EditorAnalysisCoordinator | undefined;
   const startup = new FeatureStartup(() => active);
+  const command = new ActiveFileAnalysis(() => active, startup);
   const requester = new vscode.CancellationTokenSource();
   const offset = doc.getText().indexOf('counter');
   assert.ok(offset > 0);
@@ -148,6 +151,7 @@ async function startupFixture(
     counts,
     coordinator,
     startup,
+    command,
     route,
     acquire,
     first: (at = offset, token = requester.token) =>
@@ -157,6 +161,7 @@ async function startupFixture(
       startup.ready();
     },
     async dispose() {
+      command.dispose();
       startup.dispose();
       route.resolve();
       acquire.resolve();
@@ -168,6 +173,250 @@ async function startupFixture(
 }
 
 suite('Editor document tracking and routing', () => {
+  test('markup folding removes crossing, duplicate, short and conflicting same-start ranges', async () => {
+    const doc = await vscode.workspace.openTextDocument(
+      fixtureUri('inferred', 'startup.ts')
+    );
+    const at = (line: number) => doc.lineAt(line).range.start;
+    const bounds = [
+      [1, 4],
+      [3, 7],
+      [0, 3],
+      [0, 6],
+      [1, 4],
+      [4, 5],
+      [4, 6],
+      [5, 5],
+    ].map(([start, end]) => ({
+      start: doc.offsetAt(at(start!)),
+      end: doc.offsetAt(at(end!)),
+    }));
+    assert.deepEqual(
+      foldingRanges(doc, bounds).map(({start, end}) => [start, end]),
+      [
+        [0, 5],
+        [1, 3],
+        [4, 5],
+      ]
+    );
+  });
+
+  test('active file command shares startup and rejects missing evidence', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {command, coordinator, counts, doc} = fixture;
+    const obsolete = command.run();
+    const pending = command.run();
+    assert.deepEqual(await obsolete, {status: 'superseded'});
+
+    coordinator.initialize();
+    fixture.connect();
+    fixture.route.resolve();
+    fixture.acquire.resolve();
+    const result = await pending;
+    assert.deepEqual(result, {
+      status: 'completed',
+      errors: 0,
+      warnings: 0,
+      analysisIncomplete: false,
+      discoveryIncomplete: false,
+    });
+
+    const runtime = coordinator.initialOwner(doc.uri)!;
+    const evidence = runtime.published.get(doc.fileName)!;
+    runtime.published.delete(doc.fileName);
+    assert.deepEqual(await command.run(), {status: 'unavailable'});
+    runtime.published.set(doc.fileName, evidence);
+    assert.deepEqual(await command.run(), result);
+    assert.equal(counts.publications, 1);
+  });
+
+  test('a partial display cannot authorize the active file command', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {command, coordinator, doc} = fixture;
+    const publish = vi.spyOn(coordinator['host']!.output, 'publish');
+    onTestFinished(() => publish.mockRestore());
+    publish.mockReturnValue({status: 'partial', skippedDiagnostics: 1});
+    coordinator.initialize();
+    fixture.connect();
+    fixture.route.resolve();
+    fixture.acquire.resolve();
+    assert.deepEqual(await command.run(), {status: 'unavailable'});
+    assert.equal(publish.mock.calls.length, 1);
+    assert.equal(coordinator.initialOwner(doc.uri)?.acceptedRun, undefined);
+  });
+
+  test('an editor switch and connection reset supersede pending commands', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {command, startup, doc} = fixture;
+    const pending = command.run();
+    await vscode.window.showTextDocument(fixtureUri('inferred', 'index.ts'));
+    await vscode.window.showTextDocument(doc);
+    assert.deepEqual(await pending, {status: 'superseded'});
+
+    const disconnected = command.run();
+    startup.reset();
+    assert.deepEqual(await disconnected, {status: 'superseded'});
+    assert.deepEqual(await command.run(), {status: 'unavailable'});
+  });
+
+  test('a terminal first connection failure reaches only its waiting command', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {command, startup} = fixture;
+    const pending = command.run();
+    startup.unavailable();
+    assert.deepEqual(await pending, {status: 'unavailable'});
+
+    startup.connecting();
+    const replaced = command.run();
+    startup.unavailable();
+    startup.connecting();
+    assert.deepEqual(await replaced, {status: 'superseded'});
+  });
+
+  test('the first command reconciles a hidden contributor and reuses the publication', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {command, coordinator, counts, doc} = fixture;
+    coordinator.initialize();
+    fixture.connect();
+    fixture.route.resolve();
+    fixture.acquire.resolve();
+    await coordinator.idle();
+    assert.equal(counts.publications, 1);
+    const runtime = coordinator.initialOwner(doc.uri)!;
+    const hidden = fixtureUri('inferred', 'index.ts').fsPath;
+    const templates = runtime.serverProject!.templates;
+    const updated = await templates.analyzeFile(doc.fileName);
+    const analysis = vi.spyOn(templates, 'analyzeFile');
+    onTestFinished(() => analysis.mockRestore());
+    analysis.mockResolvedValue({
+      ...updated,
+      diagnostics: [
+        {
+          fileName: doc.fileName,
+          source: 'test',
+          message: 'Hidden contributor changed',
+          range: {start: 0, end: 1},
+          severity: 'warning',
+        },
+      ],
+    });
+    assert.equal(runtime.published.get(doc.fileName)?.diagnostics.length, 0);
+    runtime.serverProject!.inputs = () => ({
+      roots: [doc.fileName],
+      sources: [doc.fileName, hidden],
+      references: [],
+      extendedConfigs: [],
+    });
+
+    const refresh = vi.spyOn(coordinator['host']!.connection, 'refreshProject');
+    onTestFinished(() => refresh.mockRestore());
+    refresh.mockResolvedValue(undefined);
+    coordinator['untracked'](hidden);
+    assert.ok(runtime.hiddenChange);
+    assert.equal(runtime.pending, undefined);
+    const result = await command.run();
+    assert.equal(result.status, 'completed');
+    assert.equal(result.warnings, 1);
+    assert.equal(result.errors, 0);
+    assert.ok(!runtime.hiddenChange);
+    assert.deepEqual(await command.run(), result);
+    assert.equal(refresh.mock.calls.length, 1);
+    assert.equal(analysis.mock.calls.length, 1);
+    assert.equal(counts.publications, 2);
+  });
+
+  for (const command of [
+    'vscode.executeCompletionItemProvider',
+    'vscode.executeDefinitionProvider',
+  ]) {
+    test(
+      command + ' joins a pending connection before routing',
+      async ({onTestFinished}) => {
+        const fixture = await startupFixture();
+        onTestFinished(() => fixture.dispose());
+        const {coordinator, counts, doc} = fixture;
+        let active: EditorAnalysisCoordinator | undefined;
+        const providers = new LitProviders(() => active);
+        onTestFinished(() => providers.dispose());
+        providers.startup.connecting();
+        const admissions = vi.spyOn(providers.startup, 'admit');
+        const offset = doc.getText().indexOf('counter');
+        const request = vscode.commands.executeCommand(
+          command,
+          doc.uri,
+          doc.positionAt(offset)
+        );
+        const index = () =>
+          admissions.mock.calls.findIndex(
+            ([document, at]) => document === doc && at === offset
+          );
+        await waitFor(() => index() >= 0, 'provider admission');
+        const waiting = admissions.mock.results[index()].value;
+        assert.ok(waiting instanceof Promise);
+        assert.deepEqual(counts, {routes: 0, projects: 0, publications: 0});
+
+        active = coordinator;
+        coordinator.initialize();
+        providers.startup.ready();
+        fixture.route.resolve();
+        fixture.acquire.resolve();
+        await request;
+        assert.equal((await waiting)?.owner, coordinator);
+        assert.equal(counts.publications, 1);
+      }
+    );
+  }
+
+  test('expires an eligible request when Native Preview never announces an SDK', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {first, counts, coordinator, startup, doc} = fixture;
+    const quoted = doc.getText().indexOf("'name'") + 1;
+    assert.ok(quoted > 0);
+    assert.equal(first(quoted), undefined);
+    const unavailable = first();
+    assert.ok(unavailable instanceof Promise);
+    startup.reset();
+    assert.equal(await unavailable, undefined);
+    assert.equal(first(), undefined);
+
+    startup.connecting();
+    // Observe the actual deadline without replacing the editor's clock.
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const expired = first();
+    const delays = timer.mock.calls.map(([, delay]) => delay);
+    timer.mockRestore();
+    assert.ok(delays.includes(5000));
+    assert.ok(expired instanceof Promise);
+    assert.equal(await expired, undefined);
+    assert.deepEqual(counts, {routes: 0, projects: 0, publications: 0});
+
+    coordinator.initialize();
+    fixture.connect();
+    fixture.route.resolve();
+    fixture.acquire.resolve();
+    assert.equal(await first(), coordinator);
+    assert.equal(counts.publications, 1);
+    assert.equal(await expired, undefined);
+  });
+
   test('first requests wait for the same connection and document route without reviving stale work', async () => {
     const fixture = await startupFixture();
     const {coordinator, doc, counts, startup, first} = fixture;
@@ -202,6 +451,7 @@ suite('Editor document tracking and routing', () => {
         assert.equal(await result, coordinator);
       await coordinator.idle();
       assert.equal(first(), coordinator);
+      assert.equal(first(1), coordinator);
       // The first association and the pre-acquisition ownership check.
       assert.deepEqual(counts, {routes: 2, projects: 1, publications: 1});
       assert.ok(coordinator.snapshot().runtimes[0]?.acceptedRevision);
@@ -267,7 +517,10 @@ suite('Editor document tracking and routing', () => {
       await hover(cancelled);
       await providers.hover.provideHover(doc, doc.positionAt(1), token.token);
       fixture.acquire.resolve();
-      await Promise.all([abandoned, early]);
+      assert.deepEqual(await Promise.all([abandoned, early]), [
+        undefined,
+        undefined,
+      ]);
       assert.equal(counts.publications, 1);
       const visits = observations();
       assert.deepEqual(
@@ -331,11 +584,13 @@ suite('Editor document tracking and routing', () => {
       fixture.connect();
       fixture.route.resolve();
       await waitFor(() => counts.projects === 1, 'first acquisition');
+      const command = fixture.command.run();
       const sibling = await vscode.workspace.openTextDocument(
         fixtureUri('inferred', 'index.ts')
       );
       await vscode.window.showTextDocument(sibling, {
         preview: false,
+        preserveFocus: true,
         viewColumn: vscode.ViewColumn.Two,
       });
       await waitFor(
@@ -343,8 +598,10 @@ suite('Editor document tracking and routing', () => {
         'second association'
       );
       assert.ok(!answered);
+      assert.equal(vscode.window.activeTextEditor?.document, doc);
       fixture.acquire.resolve();
       assert.equal(await answer, coordinator);
+      assert.equal((await command).status, 'completed');
       assert.ok(coordinator.featureGuard(doc.uri)());
       await coordinator.idle();
       assert.equal(counts.projects, 2);
@@ -425,6 +682,7 @@ suite('Editor document tracking and routing', () => {
               await editor.edit((edit) => edit.insert(doc.positionAt(0), ' '))
             );
             assert.equal(first(), coordinator);
+            assert.ok(coordinator.initialOwner(doc.uri)?.deferred);
           }
           assert.equal(await answer, undefined);
           assert.equal(counts.publications, 0);

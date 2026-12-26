@@ -7,7 +7,7 @@ import type {
   Type,
 } from 'typescript/async';
 import type {ProjectSnapshot} from '../graph/module-graph.js';
-import type {Node} from 'typescript/ast';
+import type {Node, SourceFile} from 'typescript/ast';
 import type {
   DiscoveryResult,
   DiscoveryOperationOptions,
@@ -20,6 +20,7 @@ import {mapInBatches} from '../batches.js';
 import {assertNotCancelled} from './operations.js';
 import {OperationQueue} from './operation-queue.js';
 import {SnapshotRetention} from './snapshot-retention.js';
+import type {LayerAccess} from './file-layer.js';
 
 // A Program belongs to a single canonical snapshot. Admission, incremental
 // verification and discovery need exactly the same membership evidence.
@@ -127,12 +128,27 @@ interface SnapshotIdentity {
 export interface SnapshotAccess {
   readonly program: Program;
   readonly checker: Checker;
+  readLayer<T>(
+    files: Readonly<Record<string, string>>,
+    operation: (access: LayerAccess) => Promise<T>,
+    options?: DiscoveryOperationOptions
+  ): Promise<T>;
   resolveType(reference: SemanticReference): Promise<Type>;
   expressionNode(
     fileName: string,
     range: SourceRange
   ): Promise<Node | undefined>;
   assertCurrent(): void;
+}
+
+/** A query can run on a final program before the first collection. */
+export interface ActiveSnapshotAccess extends Pick<
+  SnapshotAccess,
+  'checker' | 'resolveType' | 'expressionNode'
+> {
+  readonly currentDirectory: string;
+  expressionSource(fileName: string): Promise<SourceFile | undefined>;
+  expressionReference(node: Node): Promise<SemanticReference | undefined>;
 }
 
 /** One client, one ordered update stream and one lifetime for every final program. */
@@ -283,14 +299,68 @@ export class ProjectContext {
     return this.published;
   }
 
-  /** Capture synchronously so a replacement cannot overtake lease acquisition. */
-  async read<T>(
+  read<T>(
     view: SnapshotIdentity,
     operation: (access: SnapshotAccess) => Promise<T>
   ): Promise<T> {
+    return this.capture(view, operation);
+  }
+
+  async readActive<T>(
+    operation: (access: ActiveSnapshotAccess) => Promise<T>,
+    options?: DiscoveryOperationOptions
+  ): Promise<T> {
+    assertNotCancelled(options);
+    const semantics = this.active?.semantics;
+    if (!semantics) {
+      throw new Error('Discovery session has no active scope.');
+    }
+
+    const result = await this.capture(semantics, (access, checkLease) => {
+      // Paths and type IDs can coincide across projects. Only accept nodes
+      // selected by this lease or belonging to a source it actually read.
+      const selected = new WeakSet<Node>();
+      return operation({
+        currentDirectory: semantics.project.currentDirectory,
+        get checker() {
+          return access.checker;
+        },
+        resolveType: access.resolveType,
+        expressionNode: async (fileName, range) => {
+          const node = await access.expressionNode(fileName, range);
+          if (node) selected.add(node);
+          return node;
+        },
+        expressionSource: async (fileName) => {
+          const source = await readProgramSource(access.program, fileName);
+          if (source) selected.add(source);
+          return source;
+        },
+        expressionReference: async (node) => {
+          checkLease();
+          if (!selected.has(node) && !selected.has(node.getSourceFile?.())) {
+            throw new Error('Expected a node from this snapshot lease.');
+          }
+
+          return semantics.expressionReference(node, checkLease);
+        },
+      });
+    });
+
+    assertNotCancelled(options);
+    return result;
+  }
+
+  /** Capture synchronously so a replacement cannot overtake lease acquisition. */
+  private async capture<T>(
+    view: SnapshotIdentity,
+    operation: (access: SnapshotAccess, checkLease: () => void) => Promise<T>
+  ): Promise<T> {
     const active = this.active;
-    if (this.closing || !active)
+    if (this.closing || !active) {
       throw new Error('Project context is disposed or inactive.');
+    }
+
     const {semantics} = active;
     if (
       semantics.project.id !== view.project.id ||
@@ -306,7 +376,7 @@ export class ProjectContext {
       };
 
       try {
-        return await operation({
+        const access: SnapshotAccess = {
           get program() {
             checkLease();
             return semantics.program;
@@ -314,6 +384,23 @@ export class ProjectContext {
           get checker() {
             checkLease();
             return semantics.checker;
+          },
+          readLayer: async (files, read, options) => {
+            const validate = () => {
+              assertNotCancelled(options);
+              access.assertCurrent();
+            };
+
+            validate();
+            return this.retention.run(active.snapshot, () =>
+              this.retention.layer.read(
+                active.snapshot,
+                semantics.program,
+                files,
+                validate,
+                read
+              )
+            );
           },
           resolveType: async (reference) => {
             checkLease();
@@ -329,7 +416,9 @@ export class ProjectContext {
               throw new Error('The project snapshot was superseded.');
             }
           },
-        });
+        };
+
+        return await operation(access, checkLease);
       } finally {
         open = false;
       }
@@ -341,17 +430,26 @@ export class ProjectContext {
     return this.closing;
   }
 
+  private async releaseSnapshots(): Promise<void> {
+    try {
+      if (this.active) {
+        await this.retention.retain(this.active.snapshot);
+      } else if (this.supplied) {
+        await this.retireTemporary(this.supplied.snapshot);
+      }
+    } finally {
+      this.active = undefined;
+      this.published = undefined;
+      await this.retention.disposeAll();
+    }
+  }
+
   private async close(): Promise<void> {
     try {
       await this.detach?.();
     } finally {
       try {
-        if (this.active) await this.retention.retain(this.active.snapshot);
-        else if (this.supplied)
-          await this.retireTemporary(this.supplied.snapshot);
-        this.active = undefined;
-        this.published = undefined;
-        await this.retention.disposeAll();
+        await this.releaseSnapshots();
       } finally {
         if (this.lease) this.lease = undefined;
         else await this.client.close();

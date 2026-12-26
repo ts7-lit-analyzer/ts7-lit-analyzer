@@ -5,7 +5,16 @@ import type {CustomElementDeclaration} from 'custom-elements-manifest';
 
 import {
   AnalysisCapability,
+  capabilityStatus,
   cemAnalyzerTs7PackageVersion,
+  createRegistryView,
+  findEvent,
+  findMember,
+  findProperty,
+  findSlot,
+  memberDeclaration,
+  optionalMetadataCoverage,
+  resolveAttribute,
   type DiscoveryResult,
   type MemberConfiguration,
   type MemberOptionEvidence,
@@ -161,4 +170,100 @@ test('represents filesystem and overlay provenance without overlay content', () 
   assert.equal(overlayResult.containsOverlays, true);
   assert.deepEqual(overlayResult.overlayFiles, ['/virtual/my-element.ts']);
   assert.equal(JSON.stringify(overlayResult).includes('count = 1'), false);
+});
+
+test('standalone views retain ordered membership and evidence independently of the input containers', () => {
+  const site = component.registrations[0];
+  const issue = {code: 'duplicate', message: 'Competing declarations'};
+  const other: WebComponentRecord = {
+    ...component,
+    declaration: {...declaration, name: 'Other', slots: []},
+    declarationEvidence: {...component.declarationEvidence, id: 'Other'},
+    registrations: [site, {...site, tagName: 'x-alternate'}],
+    analysis: {
+      complete: AnalysisCapability.slots,
+      incomplete: AnalysisCapability.events,
+      issues: [issue],
+    },
+  };
+
+  const observedImporters = ['main.ts'];
+  const project = {...component.project};
+  const result: DiscoveryResult = {
+    project,
+    snapshotId: 'snapshot-2',
+    generation: 3,
+    components: [component, other],
+    issues: [issue],
+    containsOverlays: true,
+    overlayFiles: ['changed.ts'],
+    observedImporters,
+    moduleResolutionFallbackCount: 0,
+  };
+
+  const view = createRegistryView(result);
+  result.components.reverse();
+  result.project = {...project, id: 'later'};
+  result.snapshotId = 'snapshot-3';
+  result.generation++;
+  result.overlayFiles.length = 0;
+  result.issues.length = 0;
+  observedImporters.push('later.ts');
+  result.components = [];
+  result.issues = [];
+  result.overlayFiles = [];
+
+  assert.ok(Object.isFrozen(view));
+  assert.ok(Object.isFrozen(view.components()));
+  assert.ok(Object.isFrozen(view.issues));
+  assert.ok(Object.isFrozen(view.overlayFiles));
+  assert.ok(Object.isFrozen(view.observedImporters));
+  assert.equal(Object.isFrozen(component), false);
+  assert.equal(view.project, project);
+  assert.equal(Object.isFrozen(project), false);
+  assert.equal(view.snapshotId, 'snapshot-2');
+  assert.equal(view.generation, 3);
+  assert.equal(view.containsOverlays, true);
+  assert.deepEqual(view.overlayFiles, ['changed.ts']);
+  assert.deepEqual(view.observedImporters, ['main.ts']);
+  assert.equal(view.moduleResolutionFallbackCount, 0);
+  assert.deepEqual(view.issues, [issue]);
+  assert.deepEqual(view.components(), [component, other]);
+  assert.equal(view.byTagName('my-element'), component);
+  assert.equal(view.byTagName('x-alternate'), other);
+  assert.equal(view.byDeclarationId('Other'), other);
+  assert.equal(view.byTagName('missing'), undefined);
+  assert.equal(view.byDeclarationId('missing'), undefined);
+  assert.equal(view.byDeclarationId('Other')?.registrations[0], site);
+  assert.equal(
+    memberDeclaration(component, 'count'),
+    component.members[0].declaration
+  );
+  assert.equal(findMember(component, 'count'), declaration.members?.[0]);
+  assert.equal(
+    resolveAttribute(component, 'count')?.property,
+    findProperty(component, 'count')
+  );
+  assert.equal(findEvent(component, 'count-changed'), declaration.events?.[0]);
+  assert.equal(findSlot(component, 'content'), declaration.slots?.[1]);
+  assert.equal(
+    capabilityStatus(other, AnalysisCapability.events),
+    'incomplete'
+  );
+  assert.equal(
+    optionalMetadataCoverage(other, AnalysisCapability.events),
+    'incomplete'
+  );
+  assert.equal(
+    optionalMetadataCoverage(other, AnalysisCapability.css),
+    'not-collected'
+  );
+  assert.equal(
+    optionalMetadataCoverage(other, AnalysisCapability.slots),
+    'undocumented'
+  );
+  assert.equal(
+    optionalMetadataCoverage(component, AnalysisCapability.events),
+    'documented'
+  );
 });

@@ -1,4 +1,5 @@
 import type {LitElementRecord} from './lit-document.js';
+import {isMarkupCompletionContinuation} from './markup-prefix.js';
 import type {SourceMapping} from './source-map.js';
 
 export interface HtmlAttributeValueContext {
@@ -97,6 +98,28 @@ export class HtmlScanner {
     }
   }
 
+  /** Check parser recovery against the original text, with full delimiter lookahead. */
+  openingTagStarts(text: string) {
+    return this.tagStarts(text, 'tag-name');
+  }
+
+  /** Ordinary closing tags, excluding literal text in comments and raw-text elements. */
+  closingTagStarts(text: string) {
+    return this.tagStarts(text, 'end-tag');
+  }
+
+  private tagStarts(text: string, state: 'tag-name' | 'end-tag') {
+    const starts = new Set<number>();
+    for (let index = 0; index < text.length; index++) {
+      this.writeCharacter(text[index]!, text.slice(index + 1));
+      if (this.state === state && this.startTagStart === index) {
+        starts.add(index);
+      }
+    }
+
+    return starts;
+  }
+
   attributeValueContext(): HtmlAttributeValueContext | undefined {
     if (
       this.state !== 'before-value' &&
@@ -139,13 +162,17 @@ export class HtmlScanner {
       (this.state === 'end-tag' &&
         this.startTagStart >= 0 &&
         text.startsWith('</', this.startTagStart) &&
-        /^<\/[\w:-]*$/.test(text.slice(this.startTagStart, position)))
+        /^<\/(?:[\w.:-]|[^\p{ASCII}\s])*$/u.test(
+          text.slice(this.startTagStart, position)
+        ))
     ) {
       const start =
         this.state === 'text'
           ? position
           : this.startTagStart + (this.state === 'end-tag' ? 2 : 1);
-      const end = position + (/^[\w.:-]*/.exec(suffix)?.[0].length ?? 0);
+      const end =
+        position +
+        (/^(?:[\w.:-]|[^\p{ASCII}\s])*/u.exec(suffix)?.[0].length ?? 0);
       const name = text.slice(start, end).toLowerCase();
       return {
         kind: 'tag',
@@ -171,7 +198,10 @@ export class HtmlScanner {
         recoverValue &&
         !!value.quote &&
         /^[\t\f ]*[\r\n]/.test(suffix) &&
-        /^[\p{L}\d_:$.-]*$/u.test(text.slice(value.valueStart, position));
+        (value.valueStart === position ||
+          isMarkupCompletionContinuation(
+            text.slice(value.valueStart, position)
+          ));
       const stop = missingClosingQuote
         ? 0
         : value.quote

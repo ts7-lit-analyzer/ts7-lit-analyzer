@@ -571,7 +571,7 @@ The core SHALL check SVG names and writes using the current snapshot's global SV
 
 ### Requirement: Shared project rule levels
 
-The core `./project-settings` export SHALL expose `ruleLevel(id, input)` without a host mode. It SHALL validate the same levels as `ruleProfile` for known rule IDs. The validator SHALL unwrap at most one single-element array and reject unsupported values. Profile selection, aliases and validation of rule IDs SHALL remain shared.
+The core `./project-settings` export SHALL expose `ruleLevel(id, input)` without a host mode. It SHALL validate the same levels as `ruleProfile` for known rule IDs. The validator SHALL unwrap at most one single-element array and reject unsupported values. Profile selection and validation of rule IDs SHALL remain shared and independent of retired switches.
 
 #### Scenario: Project vocabulary
 
@@ -583,3 +583,129 @@ The core `./project-settings` export SHALL expose `ruleLevel(id, input)` without
 - **WHEN** the value is `"0"`, `"1"`, `"2"`, `"true"`, `"false"`, an array containing one such string, an empty or nested array, or an array with additional options
 - **THEN** validation fails with the offending rule identified even if a JavaScript caller supplies an extra third argument
 - **AND** an invalid profile yields no partially applied settings
+
+#### Scenario: Retired Boolean settings
+
+- **WHEN** an analyzer profile contains an own key named `skipCssChecks`, `skipMissingImports`, `skipUnknownTags`, `skipUnknownAttributes`, `skipUnknownProperties`, `skipUnknownSlots`, `skipTypeChecking` or `checkUnknownEvents`
+- **THEN** validation reports the retired key and guides the caller to `rules` without deriving a level, exposing the supplied value or returning a partial profile
+- **AND** the typed and runtime exports omit `ruleAliases` while `ruleIds` lists each built-in exactly once and only registered IDs are accepted in `rules`, including for callers of the packed subpath
+
+#### Scenario: Equivalent explicit profile
+
+- **WHEN** a team migrates a true skip switch to an explicit off level, all seven affected off levels for type checking, or a true event switch to a warning
+- **THEN** the corresponding levels apply over the chosen profile without changing other rules
+- **AND** omitting previously false keys and preserving existing explicit values leaves those decisions intact
+
+### Requirement: Scoped native attribute recognition
+
+For a resolved HTML receiver, core SHALL recognize applicable tag-specific and global built-in HTML attributes consistently in diagnostics, coverage, completion and hover. Recognition MUST respect HTML attribute casing, keep JavaScript property spelling case-sensitive and distinguish name evidence from conversion and write evidence.
+
+#### Scenario: Native text attributes and a typo
+
+- **WHEN** a caller binds strings to `time[datetime]`, `img[srcset]`, `img[src]` and `time[datetim]` in eager or lazy discovery
+- **THEN** only the typo leaves `unknown-template-member` coverage under default and strict profiles
+- **AND** the standard strict profile warns on the original `datetim` name and the standard default profile is silent
+- **AND** an explicit unknown-attribute rule override enables or suppresses the warning independently of the profile
+- **AND** completion and hover offer the documented valid names independently of that rule and provide no matching attribute for the typo
+
+#### Scenario: Attribute versus reflected property
+
+- **WHEN** a time element uses `DATETIME` or `dateTime` as an attribute and uses `.dateTime` or `.datetime` as a property
+- **THEN** both attributes use the same text conversion and only the correctly cased reflected property is present in the standard DOM
+- **AND** attribute recognition cannot make a property-only DOM name a valid attribute or turn a text attribute into a Boolean presence target
+
+#### Scenario: Receiver and evidence limits
+
+- **WHEN** a name is local to another tag, a component has its own attribute mapping, or HTML and SVG spellings overlap
+- **THEN** a name local to another tag supplies no evidence, independent global attributes remain valid, component evidence takes precedence and HTML data does not enter SVG
+- **AND** a missing platform receiver remains incomplete where required, while session-local HTML data stays scoped and cannot create checker types
+
+### Requirement: Boolean source checks for generic data presence
+
+Core SHALL accept a resolved generic data presence target for an expression-only toggle in both profiles. It SHALL still check the source as for any valid boolean destination. The source rule and target rule MUST NOT exchange responsibility when one is disabled. Other string attributes and ordinary text bindings retain their existing policy.
+
+#### Scenario: Boolean, nullable and text inputs
+
+- **WHEN** native and custom elements receive `?data-loading` with boolean, null, undefined, nullable boolean or string expressions
+- **THEN** the boolean and nullish inputs pass and the string produces exactly one `no-incompatible-type-binding` on the original attribute name excluding the question mark
+- **AND** disabling that rule yields no substitute warning or error
+
+#### Scenario: Stronger non-boolean destination
+
+- **WHEN** a component explicitly declares a string alias named `data-label` and an input uses `?type` alongside `?disabled`
+- **THEN** the string alias and `type` keep only `no-invalid-boolean-binding` even with invalid sources, and the boolean control still accepts boolean input
+- **AND** disabling the target rule creates no source error on those invalid targets and preserves source errors on valid ones
+
+#### Scenario: Ordinary data bindings and host parity
+
+- **WHEN** the same generic attribute receives ordinary text, an ordinary boolean interpolation, and presence toggles
+- **THEN** text is accepted, the ordinary boolean keeps `no-boolean-in-attribute-binding`, and presence follows the strict source policy
+- **AND** eager and lazy analysis, CLI and the real editor agree on diagnostics and UTF-16 ranges for matching inputs
+
+### Requirement: Child helper evidence preserves rule ownership
+
+Core SHALL apply existing child renderability, directive placement and incompatible-value checks to proven child outcomes of built-in rendering helpers. It SHALL preserve the original part's UTF-16 range and keep independent findings and uncertain alternatives visible. Resolving a helper MUST NOT turn an unproven placement or an opaque value into a type violation.
+
+#### Scenario: Helper results and independent errors
+
+- **WHEN** the four renderable examples appear beside a valid array and an incompatible numeric write to an input's string property
+- **THEN** the property retains one `no-incompatible-type-binding` on its original name and the supported children contribute no issue
+- **AND** disabling the type rule leaves no substitute diagnostic
+
+#### Scenario: Nested evidence preserves precedence
+
+- **WHEN** a verified helper passes an element-only directive into a child or carries a known incompatible directive payload
+- **THEN** the existing placement or type rule owns its finding on the original child range, with placement taking precedence for the same invalid directive
+- **AND** disabling the responsible rule cannot relabel its error, and an independent uncertain alternative cannot erase a proven failure
+
+#### Scenario: A changed helper input loses then recovers evidence
+
+- **WHEN** the original direct calls are checked and a callback, wrapped value or fulfillment changes from a proven child to an unknown value and back
+- **THEN** the current coverage appears and clears on the correct original range in the editor and analyzer
+- **AND** for equivalent saved files the CLI reports the same coverage count and applies the configured incomplete exit policy
+
+### Requirement: Context for fresh property literals
+
+Core SHALL check the whole write first. After an ordinary mismatch, it SHALL recover a supported direct array or object literal, including an inline const assertion, when TypeScript accepts a verified in-place contextual write. Named values retain their actual type. A rejected or unverifiable assignment SHALL preserve the original diagnostic.
+
+#### Scenario: Fresh and stored arrays
+
+- **WHEN** the mutable array property permits `'back' | 'search'` and receives the eight writes in [#105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105)
+- **THEN** the singleton, matching pair, explicitly typed array, inline const assertion and satisfying expression pass
+- **AND** the typo, mixed pair and stored widened array fail, each with a single `no-incompatible-type-binding` on the original property name without the dot
+
+#### Scenario: Mutability and element sources
+
+- **WHEN** the source is a stored readonly tuple, a fresh array, or an array spreading a typed or widened array followed by a valid literal
+- **THEN** a mutable destination rejects the stored readonly tuple and widened spread but accepts the fresh array and compatible spread
+- **AND** a readonly array accepts both the stored matching tuple and fresh array
+
+#### Scenario: Closed tuple and record destinations
+
+- **WHEN** a fixed pair receives two matching icons or just one, a plain record requires a left or right side, and an array requires records with an icon name
+- **THEN** the matching pair, valid side and valid name pass, while a short pair, invalid side and invalid nested name fail
+- **AND** the contextual check cannot ignore extra, missing or duplicate keys or treat a numeric index signature or an intersection as an array
+
+#### Scenario: Correlated container choices
+
+- **WHEN** a property requires an array of only back icons or an array of only search icons, a union of homogeneous pairs, or an array of records whose two fields must agree
+- **THEN** a mixed literal rejected by the checker stays rejected even though each value participates in one alternative
+- **AND** contextual recovery cannot merge container alternatives at any depth
+
+#### Scenario: Eligibility and isolation
+
+- **WHEN** an enabled and unsuppressed property rule rejects a single direct literal under a verified fixed-result Lit HTML tag with a proven non-generic field or setter
+- **THEN** the program checks the original expression, preserving parentheses, spreads and assertions
+- **AND** successful comparisons, disabled or suppressed diagnostics, unrelated parts, named values, directive outcomes, ambiguous receivers, custom tags and unresolved targets do not request contextual checks
+
+#### Scenario: Inadequate proof
+
+- **WHEN** the apparent receiver is shadowed, a project disables checking, suppression hides an error, a literal contains unresolved code or duplicate fields, or the layer cannot establish the write
+- **THEN** a matching name, silence or partial compatibility cannot remove the analyzer mismatch
+- **AND** no TypeScript diagnostic from the layer appears in host results
+
+#### Scenario: Ownership and editing
+
+- **WHEN** an icon is edited from valid to invalid and back, followed by narrowing the target to exclude it
+- **THEN** the editor adds, removes and restores the one error at the current property name and the CLI agrees for the same saved inputs
+- **AND** disabling the property rule produces no substitute diagnostic and does not change listener, toggle or attribute behavior

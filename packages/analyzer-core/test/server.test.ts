@@ -2,7 +2,7 @@ import {createTestProject} from '../../../tests/project-builder.js';
 import assert from 'node:assert/strict';
 import {vi, test, type TestContext} from 'vitest';
 import {mkdir, writeFile, readFile, rm} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
 import {API} from 'typescript/async';
 import type {LazyRegistrySession} from '@ts7-lit-analyzer/analyzer-core';
 import {createSourceValidator} from '../dist/server/synchronization.js';
@@ -97,6 +97,30 @@ async function fixture(t: TestContext) {
   t.onTestFinished(() => connection.dispose());
   return {api, connection, sources, reads, close, acquire};
 }
+
+test('registry queries resolve relative names in the supplied project without a new snapshot', async (t) => {
+  const {connection, sources, reads} = await fixture(t);
+  const text = sources.get(app)! + 'declare const value: number; value;';
+  sources.set(app, text);
+  const association = (await connection.defaultProject(app))!;
+  const project = await connection.openProject(association, [app]);
+  const registry = Reflect.get(
+    project.templates,
+    'registry'
+  ) as LazyRegistrySession;
+  const before = reads.mock.calls.length;
+  const file = relative(association.currentDirectory, app);
+  const start = text.lastIndexOf('value');
+  const reference = await registry.getTypeAtPosition(file, start);
+  assert.ok(reference);
+  assert.equal(
+    await registry.getTypeAtRange(file, {start, end: start + 5}),
+    reference
+  );
+  assert.equal(await registry.getTypeText(reference), 'number');
+  assert.equal(await registry.isAssignable(reference, reference), true);
+  assert.equal(reads.mock.calls.length, before);
+});
 
 test('mapped syntax selects only matching named declarations without adopting sources', async (t) => {
   const {connection, api, sources, reads} = await fixture(t);
@@ -980,6 +1004,86 @@ test('readers retain the old program until stale work exits and cancellation can
   assert.equal(third.retire.mock.calls.length, 1);
 });
 
+test('refresh retires a pending contextual assignment before its server snapshot', async (t) => {
+  const {connection, acquire, reads, sources} = await fixture(t);
+  sources.set(
+    '/app/node_modules/lit-html/package.json',
+    '{"types":"lit-html.d.ts"}'
+  );
+  sources.set(
+    '/app/node_modules/lit-html/lit-html.d.ts',
+    'export declare const html: (strings: TemplateStringsArray, ...values: unknown[]) => unknown;'
+  );
+  const source = [
+    "import {html} from 'lit-html';",
+    "class Header extends HTMLElement {leftIcons!: ('back' | 'search')[];}",
+    "customElements.define('my-header', Header);",
+    'html`<my-header .leftIcons=${["back"]}></my-header>`;',
+  ].join('\n');
+  sources.set(app, source);
+  const owner = (await connection.defaultProject(app))!;
+  const base = await acquire();
+  reads.mockImplementationOnce(async () => base);
+  const project = await connection.openProject(owner, [app]);
+  const parent = vi.spyOn(base, 'dispose');
+  const update = vi.spyOn(base, 'update');
+  const first = await project.templates.analyzeFile(app);
+  assert.deepEqual(first.diagnostics, []);
+  assert.equal(update.mock.calls.length, 1);
+  const layer = await update.mock.results[0].value;
+  const id = (await base.getDefaultProjectForFile(app))!.id;
+  const {checker} = layer.getProject(id)!;
+  const release = vi.spyOn(layer, 'dispose');
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const compare = checker.isTypeAssignableTo.bind(checker);
+  vi.spyOn(checker, 'isTypeAssignableTo').mockImplementationOnce(
+    async (left, right) => {
+      entered.resolve();
+      await resume.promise;
+      return compare(left, right);
+    }
+  );
+
+  const pending = project.templates.analyzeFile(app);
+  await Promise.race([
+    entered.promise,
+    pending.then(() => assert.fail('expected a private checker read')),
+  ]);
+  const changed =
+    source + '\nhtml`<my-header .leftIcons=${["typo"]}></my-header>`;';
+  sources.set(app, changed);
+  const successor = await acquire();
+  reads.mockImplementationOnce(async () => successor);
+  const nextUpdate = vi.spyOn(successor, 'update');
+  try {
+    await connection.refreshProject(project, [app]);
+    assert.equal(await project.sourceText(app), changed);
+    assert.equal(release.mock.calls.length, 0);
+    assert.equal(parent.mock.calls.length, 0);
+  } finally {
+    resume.resolve();
+  }
+
+  await assert.rejects(pending, /superseded|stale|current/);
+  assert.equal(project.templates.current(), first);
+  assert.equal(release.mock.calls.length, 1);
+  assert.equal(parent.mock.calls.length, 1);
+  assert.ok(
+    release.mock.invocationCallOrder[0] < parent.mock.invocationCallOrder[0]
+  );
+  const next = await project.templates.analyzeFile(app);
+  assert.equal(nextUpdate.mock.calls.length, 1);
+  assert.deepEqual(
+    next.diagnostics.map(({source}) => source),
+    ['no-incompatible-type-binding']
+  );
+  assert.equal(
+    next.diagnostics[0].range.start,
+    changed.lastIndexOf('leftIcons')
+  );
+});
+
 test('import coverage commits with each server view and remains independent across owners', async (t) => {
   const {connection, sources} = await fixture(t);
   const extra = '/app/extra.ts';
@@ -1381,7 +1485,6 @@ test('project rule profile follows the owning lease across JSONC, multiple bases
   const plugin = {
     name: 'ts7-lit-analyzer',
     strict: true,
-    skipUnknownTags: true,
     rules: {'no-unknown-tag-name': [2]},
   };
   const json = (plugins: unknown[]) =>
@@ -1395,10 +1498,7 @@ test('project rule profile follows the owning lease across JSONC, multiple bases
       files: ['app.ts'],
     });
   sources.set(appConfig, root());
-  sources.set(
-    fallback,
-    json([{...plugin, strict: false, rules: {'no-unknown-event': true}}])
-  );
+  sources.set(fallback, json([{...plugin, skipUnknownTags: true}]));
   sources.set(base, json([plugin]));
   sources.set('/app/extra.json', '{"compilerOptions":{"skipLibCheck":true}}');
   const code = [
@@ -1433,6 +1533,7 @@ test('project rule profile follows the owning lease across JSONC, multiple bases
     ['no-unknown-tag-name', 'error'],
   ];
   assert.deepEqual(await findings(), configured);
+  assert.equal(session.inputs()?.ruleProfile?.warning, undefined);
   const initial = session.templates;
   for (const other of [second, loose])
     assert.deepEqual(await (await open(other)).findings(), []);
@@ -1495,7 +1596,6 @@ test('a configuration-only refresh switches the stylesheet parser and rule profi
   assert.ok(before.diagnostics.length);
   const text = config({
     scssTemplateTags: ['theme.sheet'],
-    skipCssChecks: true,
     rules: {'no-invalid-css': [2]},
   });
   sources.set(appConfig, text);
@@ -1508,7 +1608,7 @@ test('a configuration-only refresh switches the stylesheet parser and rule profi
   assert.equal(session.inputs()?.ruleProfile?.rules['no-invalid-css'], 'error');
 });
 
-test('project rule profile rejects invalid overrides as a whole and uses CLI aliases without leaking settings', async (t) => {
+test('project rule profile rejects invalid overrides as a whole and recovers without leaking settings', async (t) => {
   const {connection, sources} = await fixture(t);
   const analyzer = {name: 'ts7-lit-analyzer', strict: true};
   const json = (plugins: unknown[]) =>
@@ -1533,7 +1633,6 @@ test('project rule profile rejects invalid overrides as a whole and uses CLI ali
   for (const plugins of [
     [analyzer, analyzer],
     [{...analyzer, strict: 'private'}],
-    [{...analyzer, skipUnknownSlots: 'private'}],
     [{...analyzer, rules: 'private'}],
     [
       {
@@ -1559,12 +1658,30 @@ test('project rule profile rejects invalid overrides as a whole and uses CLI ali
     assert.ok(bad.warning);
     assert.doesNotMatch(JSON.stringify(bad), /private/);
   }
+  for (const value of [true, false, 'private']) {
+    const bad = await configure({
+      ...analyzer,
+      skipTypeChecking: value,
+      rules: {'no-incompatible-type-binding': [2]},
+    });
+
+    assert.equal(bad.strict, false);
+    assert.deepEqual(bad.rules, {});
+    assert.match(bad.warning ?? '', /skipTypeChecking.*rules/);
+    assert.doesNotMatch(JSON.stringify(bad), /private/);
+  }
+
   const enabled = await configure({
     ...analyzer,
-    skipTypeChecking: true,
-    checkUnknownEvents: true,
     rules: {
+      'no-unknown-event': 'warn',
+      'no-invalid-boolean-binding': 'off',
+      'no-noncallable-event-binding': 'off',
+      'no-boolean-in-attribute-binding': 'off',
+      'no-complex-attribute-binding': 'off',
+      'no-nullable-attribute-binding': 'off',
       'no-incompatible-type-binding': [2],
+      'no-incompatible-property-type': 'off',
       'no-unknown-tag-name': ['warning'],
     },
   });

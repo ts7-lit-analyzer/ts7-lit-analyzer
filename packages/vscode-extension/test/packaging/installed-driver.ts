@@ -5,6 +5,19 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {ExtensionAPI, TypeScriptSDK} from 'typescript/vscode';
 import * as vscode from 'vscode';
 
+const analyzeCommand = 'ts7LitAnalyzer.analyzeActiveFile';
+
+async function checkActiveFile(errors: number) {
+  const result = await vscode.commands.executeCommand(analyzeCommand);
+  assert.deepEqual(result, {
+    status: 'completed',
+    errors,
+    warnings: 0,
+    analysisIncomplete: false,
+    discoveryIncomplete: false,
+  });
+}
+
 async function until<T>(
   label: string,
   read: () => T | Promise<T>
@@ -16,6 +29,92 @@ async function until<T>(
     await delay(80);
   } while (Date.now() < end);
   throw new Error('Timed out waiting for installed extension ' + label);
+}
+
+async function verifyProjectSettings(
+  workspace: vscode.Uri,
+  extension: vscode.Uri
+) {
+  const file = vscode.Uri.joinPath(workspace, 'tsconfig.lit.json');
+  const lines = [
+    '{"compilerOptions":{"strict":true,"plugins":[',
+    '{"name":"other","skipUnknownTags":true,"rules":{"unknown":"other"}},',
+    '{"name":"ts7-lit-analyzer",',
+    '"disable":false,',
+    '"rules":{',
+    '"no-unknown-tag-name":[2],',
+    '"no-invalid-css":"warn",',
+    '"no-unknown-event":"2",',
+    '"no-missing-import":[1,2],',
+    '"unknown":true',
+    '}}]}}',
+  ];
+
+  await vscode.workspace.fs.writeFile(file, Buffer.from(lines.join('\n')));
+  const document = await vscode.workspace.openTextDocument(file);
+  const editor = await vscode.window.showTextDocument(document);
+  assert.equal(document.languageId, 'jsonc');
+
+  const suggestions = async (line: number) => {
+    const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      file,
+      document.lineAt(line).range.end
+    );
+
+    return list.items.map((item) =>
+      typeof item.label === 'string' ? item.label : item.label.label
+    );
+  };
+
+  const plugin = await until('project schema suggestions', async () => {
+    const labels = await suggestions(2);
+    return labels.includes('scssTemplateTags') ? labels : undefined;
+  });
+
+  assert.ok(plugin.includes('strict'), JSON.stringify(plugin));
+  assert.ok(
+    !plugin.some((name) => /^(skip|checkUnknownEvents)/.test(name)),
+    JSON.stringify(plugin)
+  );
+
+  const rules = await suggestions(4);
+  assert.ok(rules.includes('no-unknown-property'), JSON.stringify(rules));
+
+  // VS Code combines our schema with a remote TypeScript schema. A failed
+  // download suppresses validation, so isolate the installed schema here.
+  const schema = vscode.Uri.joinPath(
+    extension,
+    'dist',
+    'project-settings.schema.json'
+  );
+
+  assert.ok(
+    await editor.edit((edit) => {
+      edit.insert(
+        new vscode.Position(0, 1),
+        '"$schema":' + JSON.stringify(schema.toString()) + ','
+      );
+
+      edit.insert(new vscode.Position(3, 0), '"skipUnknownTags":false,');
+    })
+  );
+
+  assert.ok(await document.save());
+
+  const diagnostics = await until('project schema validation', () => {
+    const issues = vscode.languages.getDiagnostics(file);
+    return issues.some((item) => item.range.start.line === 3)
+      ? issues
+      : undefined;
+  });
+
+  const affected = new Set(diagnostics.map((item) => item.range.start.line));
+  assert.deepEqual(
+    affected,
+    new Set([3, 7, 8, 9]),
+    JSON.stringify(diagnostics)
+  );
 }
 
 async function verifySyntax(root: string, extensions: string[]) {
@@ -478,6 +577,21 @@ async function verifyButton(workspace: vscode.Uri) {
       )
   );
   assert.equal(configured.severity, vscode.DiagnosticSeverity.Error);
+  const problems = vscode.languages
+    .getDiagnostics(uri)
+    .filter((item) => item.source === 'ts7-lit-analyzer');
+  const summary = await vscode.commands.executeCommand<{
+    status: string;
+    errors: number;
+  }>(analyzeCommand);
+
+  assert.equal(summary.status, 'completed');
+  assert.equal(
+    summary.errors,
+    problems.filter((item) => item.severity === vscode.DiagnosticSeverity.Error)
+      .length
+  );
+
   const choices = (await items('appearance=""')).filter(
     (i) => i.kind === vscode.CompletionItemKind.EnumMember
   );
@@ -592,8 +706,17 @@ async function verify() {
   try {
     if (process.env.LIT_SYNTAX_ONLY === '1') {
       await verifySyntax(root, ['ts', 'tsx', 'js', 'jsx']);
+      await verifyProjectSettings(workspace, extension.extensionUri);
       const sdk = await until('bundled SDK', () => events.at(-1));
       assert.equal(sdk.version, '7.0.2');
+      await vscode.window.showTextDocument(
+        vscode.Uri.joinPath(workspace, 'src/incompatible-type-binding.ts')
+      );
+
+      assert.deepEqual(await vscode.commands.executeCommand(analyzeCommand), {
+        status: 'unavailable',
+      });
+
       return;
     }
     await verifyStylesheets(workspace);
@@ -635,6 +758,12 @@ async function verify() {
     );
 
     const execute = vscode.commands.executeCommand;
+    await vscode.window.showTextDocument(document, {preview: false});
+    await checkActiveFile(1);
+    await checkActiveFile(1);
+    assert.equal(findings().length, 1);
+    assert.equal(document.isDirty, false);
+
     const hovers = await execute<vscode.Hover[]>(
       'vscode.executeHoverProvider',
       document.uri,
@@ -663,6 +792,28 @@ async function verify() {
       )
     );
 
+    const tag = document.positionAt(
+      document.getText().indexOf('<counter-element') + 2
+    );
+    const rename = await execute<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider',
+      document.uri,
+      tag,
+      'x-tally'
+    );
+    assert.equal(rename.size, 2);
+    assert.deepEqual(
+      rename.get(document.uri).map((edit) => document.getText(edit.range)),
+      Array(4).fill('counter-element')
+    );
+    assert.equal(rename.get(target).length, 1);
+    assert.ok(
+      rename
+        .entries()
+        .every(([, edits]) => edits.every((edit) => edit.newText === 'x-tally'))
+    );
+    assert.equal(document.isDirty, false);
+
     const bad = document.getText().indexOf("'bad'");
     assert.ok(bad >= 0);
     assert.ok(
@@ -676,8 +827,9 @@ async function verify() {
         )
       )
     );
+    await checkActiveFile(0);
+    assert.equal(document.isDirty, true);
     await until('corrected binding', async () => {
-      await host.orchestration.idle();
       return (
         findings().length === 0 &&
         (
@@ -705,6 +857,93 @@ async function verify() {
       item.range instanceof vscode.Range ? item.range : item.range?.replacing;
     assert.ok(range);
     assert.equal(document.getText(range), 'co');
+    const beforeFix = document.getText();
+    const added = '\nhtml`<input disabled=${false}>`;';
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.insert(document.positionAt(beforeFix.length), added)
+      )
+    );
+    const toggle = await until('ordinary boolean diagnostic', () =>
+      findings().find((d) => d.code === 'no-boolean-in-attribute-binding')
+    );
+    const fixes = await execute<vscode.CodeAction[]>(
+      'vscode.executeCodeActionProvider',
+      document.uri,
+      toggle.range,
+      vscode.CodeActionKind.QuickFix.value
+    );
+    const action = fixes.find((item) => item.title === "Use '?disabled'");
+    assert.ok(action?.command && !action.edit);
+    await execute(action.command.command, ...(action.command.arguments ?? []));
+    assert.equal(
+      document.getText(),
+      beforeFix + added.replace(' disabled=', ' ?disabled=')
+    );
+    await until(
+      'applied Quick Fix',
+      () => !findings().some((d) => d.code === toggle.code)
+    );
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.delete(
+          new vscode.Range(
+            document.positionAt(beforeFix.length),
+            document.positionAt(document.getText().length)
+          )
+        )
+      )
+    );
+    assert.equal(document.getText(), beforeFix);
+    const body = '\nhtml`\n<section>\n  <span>fold</span>\n</section>\n`;';
+    const anchor = document.positionAt(beforeFix.length);
+    assert.ok(await editor.edit((edit) => edit.insert(anchor, body)));
+    await until('markup folded inside TypeScript template', async () => {
+      const ranges = await execute<vscode.FoldingRange[]>(
+        'vscode.executeFoldingRangeProvider',
+        document.uri
+      );
+      return ranges.some(
+        ({start, end}) => start === anchor.line + 2 && end === anchor.line + 3
+      );
+    });
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.delete(
+          new vscode.Range(
+            anchor,
+            document.positionAt(document.getText().length)
+          )
+        )
+      )
+    );
+    assert.equal(document.getText(), beforeFix);
+
+    const opening = '\nhtml`<input disabled=${false}><x-probe`;';
+    const append = document.positionAt(beforeFix.length);
+    assert.ok(await editor.edit((edit) => edit.insert(append, opening)));
+    await until('published template before native tag closing', () =>
+      findings().some((d) => d.code === toggle.code)
+    );
+    const caret = document.positionAt(document.getText().lastIndexOf('`'));
+    editor.selection = new vscode.Selection(caret, caret);
+    assert.ok(await editor.edit((edit) => edit.insert(caret, '>')));
+    const paired = opening.replace('<x-probe', '<x-probe></x-probe>');
+    await until(
+      'native tag closing',
+      () => document.getText() === beforeFix + paired
+    );
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.delete(
+          new vscode.Range(
+            append,
+            document.positionAt(document.getText().length)
+          )
+        )
+      )
+    );
+    assert.equal(document.getText(), beforeFix);
     await verifyExpressions(workspace);
     await verifyMetadata(workspace);
     const {verifyActions}: typeof import('../helpers/verify-actions.js') =

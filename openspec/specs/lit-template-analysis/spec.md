@@ -22,7 +22,7 @@ The analyzer SHALL extract tagged templates from a requested project source file
 
 ### Requirement: Open project-file analysis boundary
 
-The host SHALL request template analysis only for currently open project-owned source files. Closed project files MAY supply discovery and member semantics, but MUST NOT produce template results. Dependency sources, including `node_modules`, MUST NOT be analysis inputs even when open or explicitly requested. Dependency public APIs SHALL remain available to open consumers.
+The host SHALL request template analysis only for currently open project-owned source files. Closed project files MAY supply discovery and member semantics. Only an explicit local tag rename MAY inspect their template occurrences transiently. Closed files MUST NOT receive template results. Dependency sources, including `node_modules`, MUST NOT be analysis inputs even when open or explicitly requested. Dependency public APIs SHALL remain available to open consumers.
 
 #### Scenario: Open project source
 
@@ -31,7 +31,7 @@ The host SHALL request template analysis only for currently open project-owned s
 
 #### Scenario: Closed project source
 
-- **WHEN** a project source file is closed or was never opened
+- **WHEN** a closed or never-opened project source would be inspected outside explicit local tag rename planning
 - **THEN** no new template extraction or consumer template result is produced for that file, while its component and member semantics remain available to open consumers
 
 #### Scenario: Opened dependency source
@@ -88,6 +88,13 @@ The host SHALL request template analysis only for currently open project-owned s
 
 - **WHEN** a caller explicitly configures a dependency entrypoint for standalone discovery and then requests its templates
 - **THEN** template extraction and analysis reject the dependency without losing its public component metadata
+
+#### Scenario: Explicit tag rename includes closed uses
+
+- **WHEN** a user explicitly plans a verified local tag rename from an eligible open source
+- **THEN** core may temporarily extract matching markup references in closed, admitted project sources solely to establish the complete edit set
+- **AND** preparation, automatic features and unrelated requests cannot use that permission
+- **AND** success, rejection and cancellation leave every closed file outside the editor analysis scope, with no retained rename documents, published template result, rule checks, diagnostics or coverage changes and no change to the previously published analysis
 
 ### Requirement: Canonical Lit template identity
 
@@ -451,7 +458,7 @@ In lazy mode, template analysis SHALL enrich only components required by the req
 
 ### Requirement: Direct expression analysis on the shared snapshot
 
-The analyzer core SHALL use TypeScript 7 directly for consumer expression lookup, type inspection and binding checks on the final project snapshot shared with embedded discovery. The expression and any member target MUST resolve through the same checker. The core MUST NOT start another program for binding analysis, use a discovery binding adapter or request a general type graph through the registry.
+Core SHALL use TypeScript 7 directly for expression lookup, inspection and binding checks on the final snapshot shared with embedded discovery. Both operands MUST use one checker. Only a contextual recheck of a failed fresh property write MAY use a private layer of that same final project. Core MUST NOT start an independent program, use a discovery binding adapter or request a general type graph through the registry.
 
 #### Scenario: Property binding after program expansion
 
@@ -473,6 +480,18 @@ The analyzer core SHALL use TypeScript 7 directly for consumer expression lookup
 
 - **WHEN** a target belongs to another project, has the wrong handle kind or has no valid resolution in the captured snapshot
 - **THEN** no checker comparison uses that target and no verdict is inferred from documentation or matching display text
+
+#### Scenario: One contextual batch spans multiple groups
+
+- **WHEN** more consumers than the file concurrency limit contain eligible writes, some in the same file
+- **THEN** the current request collects all eligible sites before checking them in at most one layer of the current project, without a second rule pass, waiting for later groups inside an earlier group or analyzing unrequested files
+- **AND** single-file, combined and reversed input orders agree for independent expressions, including a request limited by CLI early stopping
+
+#### Scenario: Exact original and projected locations
+
+- **WHEN** a file includes repeated expressions, CRLF, non-BMP text or a target declared after earlier edits
+- **THEN** each assignment maps uniquely to the complete original expression, class, write declaration and property name using current file identities and UTF-16 ranges
+- **AND** ambiguous, overlapping or mismatched mappings never authorize a write or publish generated ranges
 
 ### Requirement: Core ownership of Lit value classification
 
@@ -565,7 +584,7 @@ The core SHALL project supported virtual edits onto exact original UTF-16 ranges
 
 ### Requirement: Core binding decisions from checker evidence
 
-For supported expression-only bindings the core SHALL choose the correct target and apply the configured property, boolean and listener rules. It SHALL preserve the distinction between incompatible, unavailable and unsupported values. For a property write the captured checker SHALL decide assignability from the expression type to the member write type. Listeners and `handleEvent` members SHALL also pass if their type matches the captured snapshot's global `Function` by identity.
+Core SHALL select the correct target and apply configured property, boolean and listener rules, distinguishing incompatible, unavailable and unsupported values. For writes the captured checker SHALL compare the expression type to the write type first. Eligible fresh writes MAY recover only through a verified contextual assignment. Listeners and `handleEvent` members SHALL also pass if their type matches the captured snapshot's global `Function` by identity.
 
 #### Scenario: Property assignment uses the setter and hover uses the getter
 
@@ -609,6 +628,23 @@ For supported expression-only bindings the core SHALL choose the correct target 
 - **THEN** the core accepts it without incomplete coverage
 - **AND** an unrelated module-local `Function` with no call signature or callable method still fails as a listener
 - **AND** a missing expression type, an unresolved type annotation or an unknown method type still produces `binding-type-unavailable` without a speculative error
+
+#### Scenario: Contextual assignment evidence
+
+- **WHEN** a supported literal fails the ordinary comparison and its receiver and member can be verified at the assignment site
+- **THEN** TypeScript checks the entire expression in its original lexical and flow context with the effective write target, including an asymmetric setter
+- **AND** acceptance requires positive native compatibility and no applicable compiler errors, without comparing printed types, manually walking target shapes or combining types from distinct snapshots
+
+#### Scenario: Scope and target change
+
+- **WHEN** a local string is narrowed to a valid literal inside one branch and the same expression is written outside it, or a target edit removes the previously accepted literal
+- **THEN** eager and lazy diagnostics match fresh analysis of each version and no earlier result overrides the current scope or write type
+
+#### Scenario: Assignment-local compiler evidence
+
+- **WHEN** a valid projected write shares an otherwise verified file with an unrelated semantic error and a different literal with an unresolved identifier
+- **THEN** the unrelated finding leaves the valid write eligible and the error in the other assignment prevents recovery for that site
+- **AND** a compiler error on the generated receiver, target or right operand prevents acceptance of the affected assignment
 
 ### Requirement: Host-independent results after policy migration
 
@@ -1238,3 +1274,330 @@ Inspection SHALL be limited to exposed checker errors on instantiated fields and
 - **WHEN** a mapped field contains a local generic callback or a conditional with `infer`
 - **THEN** the checker decides assignability unless the inspected field exposes an error, including an error nested in an array or callback return
 - **AND** a setter may bind its own signature, mapped or inferred parameters, but an open component parameter in either conditional branch or an inferred constraint makes that setter unavailable
+
+### Requirement: Generic data attribute presence evidence
+
+A generic `data-*` attribute with a nonempty suffix SHALL carry independent evidence for presence and ordinary text. Core SHALL apply this only through existing namespace-aware generic attribute resolution. Explicit component aliases and session vocabulary SHALL retain their own conversion and uncertainty. A generic name MUST NOT create a property, member type, boolean text converter or inferred list of names.
+
+#### Scenario: HTML and SVG presence
+
+- **WHEN** a recognized generic data name occurs on an HTML element, a custom element without that alias, or an available SVG element
+- **THEN** a toggle can express presence while an ordinary binding remains a text attribute
+- **AND** HTML case normalization stays within HTML, with no new evidence for a bare `data-`, an unrelated string attribute or an unavailable SVG receiver
+
+#### Scenario: Missing platform or receiver
+
+- **WHEN** a generic data toggle on native HTML lacks the project's DOM library, the HTML or SVG receiver is unavailable, or the registration is ambiguous
+- **THEN** its assignment evidence stays incomplete and neither a boolean nor a string source produces a speculative toggle diagnosis
+- **AND** independent attribute spelling and ordinary text evidence are preserved, and a known registered component does not require an additional tag map entry
+
+#### Scenario: Explicit alias and session evidence
+
+- **WHEN** a reactive component explicitly maps a data attribute to a string, a boolean or an unavailable converter, or HTML data declares its own text choices or boolean presence
+- **THEN** that explicit evidence retains its existing target behavior, including incomplete conversion evidence, without falling through to generic presence
+- **AND** the same spelling on another receiver or in another session retains its own evidence
+
+### Requirement: Synchronous template position hint
+
+Core SHALL expose a synchronous lexical hint for a potential template text position using only source text and a UTF-16 offset. The query MUST NOT acquire a compiler, open a project, perform RPCs or resolve tag identity. A positive answer permits waiting for independent evidence and MUST NOT provide a feature or authorize analysis.
+
+#### Scenario: An unfinished or nested template is open
+
+- **WHEN** a caller queries literal text including an unfinished literal, nested template or resumed outer text after a substitution containing braces
+- **THEN** the hint admits positions inside that text, including the end of unfinished input and positions following a surrogate pair
+- **AND** it distinguishes substitution code, the opening delimiter and the position after a closed literal from the literal text
+
+#### Scenario: Ordinary source text or an unverified tag
+
+- **WHEN** a caller queries ordinary TypeScript code, comments or quoted strings containing backticks, or an offset outside the source
+- **THEN** the hint declines these positions
+- **AND** template-like text under an unrelated tag may pass the lexical check but still requires canonical evidence before use
+
+### Requirement: Evidence for conditional child values
+
+Core SHALL use the actual checker result for generic calls. When an inline two-argument Lit conditional loses its result to contextual `unknown`, core SHALL use its verified exported value, selected declaration and checked callback result to assess the child outcomes of that callback and the omitted branch's `undefined`. This recovery MUST NOT change the expression's type, infer arbitrary generic defaults or run user code.
+
+#### Scenario: An omitted false branch does not hide a proven child
+
+- **WHEN** a canonical Lit `when` with a boolean or optional object condition and a single, unambiguous inline callback returning a template or primitive appears in a child
+- **THEN** the inline and extracted forms have complete coverage, including aliases, re-exports and nested templates
+- **AND** supplying a second renderable callback preserves complete coverage in eager and lazy analysis
+
+#### Scenario: Other functions and uncertain outcomes
+
+- **WHEN** a custom generic conditional has a verified renderable result or a local function has the same spelling as a Lit export
+- **THEN** core classifies that function's own result, leaving `unknown` incomplete even if the function borrows the Lit signature or has a declared default of `undefined`
+- **AND** an uncertain callback on a reachable branch, unresolved evidence or a possible non-renderable result leaves the child incomplete at its original UTF-16 range
+
+#### Scenario: Editing a branch changes only its own evidence
+
+- **WHEN** an uncertain fallback is inserted into a verified child and later removed
+- **THEN** the current check acquires then clears the coverage issue while preserving independent diagnostics, their original ranges and enabled rule ownership
+- **AND** non-child bindings and supplied fallback calls continue to use their ordinary checker results
+
+### Requirement: Proven outcomes of built-in rendering helpers
+
+Core SHALL use the captured checker and verified Lit export to classify direct `map`, `cache`, `keyed` and `until` calls in child parts. It MUST retain every reachable uncertain outcome and preserve existing behavior for other parts, opaque directives and ordinary iterables. It MUST NOT execute template code or infer behavior from a name, borrowed namespace type, wrapper type or rendered type text alone.
+
+#### Scenario: An iterable retains the callback result
+
+- **WHEN** a caller uses Lit's `map` with a supported iterable and an unambiguous callback whose checked result is a template, text or another supported child
+- **THEN** the yielded values have complete child coverage even when the generator declaration exposes `unknown`
+- **AND** an unknown callback result, indeterminate callable or unrelated generator with an unknown yield remains incomplete
+
+#### Scenario: An absent input cannot yield callback results
+
+- **WHEN** a verified Lit `map` call receives an input whose checker type is definitely `undefined` and a callback that would return an unknown value or an element-only directive
+- **THEN** no child outcome, incomplete check or placement finding originates from that unreachable callback result
+- **AND** an iterable input that can also be `undefined` still requires checking possible callback outcomes
+
+#### Scenario: Cached or keyed content
+
+- **WHEN** a verified `cache(view)` or `keyed(key, view)` appears in a child
+- **THEN** the original view is checked as child content, including its nested directives, and the key supplies no rendered outcome
+- **AND** an opaque directive or uncertain view remains incomplete
+
+#### Scenario: A pending value has earlier or later alternatives
+
+- **WHEN** `until` receives one or more promises and a synchronous placeholder
+- **THEN** each reachable fulfillment and the first certain synchronous fallback contribute their child outcomes, and pending work without a fallback may preserve existing content
+- **AND** uncertainty in any reachable outcome stays visible even alongside a known template
+- **AND** a later argument cannot introduce a finding once a definite synchronous fallback has won
+
+#### Scenario: Provenance follows the exported value
+
+- **WHEN** a helper comes through a named alias, a namespace import or a re-export of the original Lit declaration
+- **THEN** direct calls use the same verified evidence as the original import in both eager and lazy modes
+- **AND** unrelated local helpers and borrowed module signatures retain their ordinary results, including incomplete coverage when their effect is unknown
+
+### Requirement: File index of verified markup references
+
+The template session SHALL expose async `indexFile(fileName: string, options?: DiscoveryOperationOptions)` returning immutable, JSON-serializable reference entries in source order for one current file, project, snapshot and generation. Entries SHALL identify tag, name, kind, namespace, original half-open UTF-16 name range and the verified targets selected by point definition policy. Only exact, supported names SHALL yield entries.
+
+#### Scenario: An exporter indexes a component consumer
+
+- **WHEN** registered components or classes supplied by a verified global tag map are used in recognized Lit templates across local and imported sources
+- **THEN** each supported opening tag contributes one tag reference regardless of a closing tag, and distinct occurrences remain distinct
+- **AND** ordinary and Boolean attributes, property bindings and event listeners have distinct kinds and exclude modifier punctuation, quotes, delimiters and values from the origin
+- **AND** named fields, setters, effective inherited aliases, documented names and declaration-backed components resolve to the same full and identifier spans as point definitions, preserving all equal-priority targets
+
+#### Scenario: Unsupported or ambiguous input
+
+- **WHEN** an input includes an unrelated template tag, dynamic name, marker, comment, expression text, conflicting registration, unavailable target, stale alias, presentation-only manifest entry or event sharing only a property name
+- **THEN** none of those inputs establishes a reference, and unresolved names do not remove independent supported entries
+- **AND** a verified event declaration or dispatch can supply an event definition independently of property evidence
+- **AND** diagnostic suppression, disabled rules and severity changes leave the supported references unchanged
+
+#### Scenario: Exact origin and namespace
+
+- **WHEN** nested tagged templates, HTML, SVG fragments and HTML within SVG contain repeated names, non-BMP characters, CRLF and escapes
+- **THEN** entries respect their own document and namespace, preserve exact original offsets across intervening expressions and escapes and occur in increasing source order
+- **AND** an imprecise or synthetic span supplies no reference and the index contains no duplicate from a closing tag, stylesheet or value
+
+#### Scenario: Recovery and dynamic receivers cannot invent a reference
+
+- **WHEN** parser recovery reinterprets an attribute of an interrupted opening tag as a new element
+- **THEN** the unconfirmed opening and its bindings supply no indexed references, and a later independent element is still eligible
+- **WHEN** an interpolation in an opening name produces a placeholder spelled like an actual registration
+- **THEN** neither the placeholder nor the bindings on that uncertain receiver establish a reference to the registration or its members, including for point navigation
+- **AND** a real static name with the same spelling, a verified Lit static name and an exact binding on an otherwise known receiver with a cooked escape remain eligible under the existing mapping rules
+
+#### Scenario: Unicode tag names agree with point navigation
+
+- **WHEN** the caret is within a registered tag name containing non-ASCII letters or an astral character
+- **THEN** the definition origin spans the whole tag name in original UTF-16 offsets, and the opening name has the same span in the file index
+
+#### Scenario: One verified view per index request
+
+- **WHEN** eager and lazy sessions index a file containing repeated references to several receivers with diagnostic rules disabled
+- **THEN** both give equivalent entries and the lazy operation gathers its missing receiver requirements together, without unrelated enrichment, repeating analysis per name or performing individual public point requests
+- **AND** the returned generation is the final `registry.current()` generation after the requested enrichment
+- **AND** a consumer or declaration overlay and its removal give the same targets and ranges as fresh analysis of each state, with earlier results unchanged
+
+#### Scenario: Cancellation via the existing session options
+
+- **WHEN** a caller omits options or supplies the same optional `{signal: AbortSignal}` as for `definition`
+- **THEN** the former runs without caller cancellation and the latter rejects on a pre-aborted signal or one observed after any asynchronous step including enrichment, using the session’s existing cancellation behavior
+- **AND** a cancelled request never returns a subset of its references
+
+#### Scenario: An incomplete or obsolete request
+
+- **WHEN** the current file has no eligible references
+- **THEN** the API returns an empty index with current identity and makes no claim that all names are resolved
+- **WHEN** an index request is cancelled, fails, is superseded by a different snapshot or generation, or loses its session during collection
+- **THEN** it rejects without returning a partial or stale index, including on the empty path, holds required reader leases until pending work settles and leaves a later valid request usable
+
+### Requirement: Synchronous markup completion prefix recognition
+
+Core SHALL expose synchronous recognition of binding name starts, supported continuation characters and ordinary static value starts using source text and UTF-16 offsets. These operations SHALL run without a project, server, registry or editor. Their answers are scheduling hints only. The current markup query remains responsible for confirming the template, binding, candidates and exact replacement range.
+
+#### Scenario: An event continues through punctuation
+
+- **WHEN** a caller supplies a line with a growing `@item.ch` prefix after indentation or a space, including after non-BMP text
+- **THEN** the event prefix can start after the modifier and the internal dot continues the name without starting a new property
+- **AND** ordinary, property and toggle names remain distinguishable after whitespace, `.` and `?`, including a lone toggle modifier
+
+#### Scenario: A static value starts or continues
+
+- **WHEN** text includes an ordinary assignment after `=`, between paired quotes or after one opening single or double quote at line end
+- **THEN** core identifies the supported empty position and continuation text, including numeric prefixes
+- **AND** it declines a modified property, toggle or event assignment as an ordinary static value and rejects an empty-position probe immediately before or inside populated text such as `size=|small` or `size="|small"`
+- **AND** whitespace after `=` can precede another attribute as in `trigger=| modeless`, so the hint remains provisional until the current markup query verifies the assignment and range
+
+#### Scenario: Text alone cannot authorize an edit
+
+- **WHEN** a caller probes an invalid offset, unrelated position or a continuation containing a delimiter or newline
+- **THEN** core declines the unsupported input without scheduling work
+- **AND** a possible prefix inside unrelated text supplies no completion, semantic target or range on its own
+
+### Requirement: Verified quick fixes for markup diagnostics
+
+Core SHALL offer deterministic on-demand actions for supported, unsuppressed findings on the current analysis. Each action SHALL identify the rule, original diagnostic range and title and supply one all-or-nothing batch of exact file-local UTF-16 edits. Calculating or discarding an action MUST NOT alter the source, findings, coverage or suppression.
+
+#### Scenario: An unambiguous misspelling
+
+- **WHEN** a supported unknown tag, property, attribute, toggle name, event or explicit direct-child slot has one verified nearby spelling for that kind, receiver and namespace
+- **THEN** the action corrects the name or static slot value with the canonical spelling and preserves modifiers, surrounding quotes and expressions
+- **AND** a paired tag such as `<x-crad>${child}</x-crad>` gets a single action correcting both occurrences to `x-card` if that is the only supported candidate
+
+#### Scenario: The binding needs a different modifier
+
+- **WHEN** an expression-only ordinary binding supplies a proven boolean to a presence attribute such as `disabled`, or a toggle supplies a valid plain string to an unconstrained string attribute such as `title`
+- **THEN** a correction adds or removes only the toggle modifier
+- **WHEN** a complex value is incorrectly assigned through an ordinary component attribute with a proven alias and a compatible writable field
+- **THEN** the correction uses the actual property name with the property modifier, preserving the original value
+
+#### Scenario: A misplaced canonical map directive
+
+- **WHEN** a single, direct one-argument Lit `classMap` or `styleMap` call is reported for placement on the wrong named part and can use the corresponding ordinary attribute
+- **THEN** the correction changes only the binding head to `class` or `style`, including for a verified import alias
+- **AND** an unrelated function of the same name, a nested or mixed result, uncertain identity, a wrong argument count or a child-only directive does not authorize this edit
+
+#### Scenario: No reliable correction exists
+
+- **WHEN** a candidate is ambiguous, speculative, provisional, duplicated on the element, in a different namespace, supplied only by a display hint or unsupported for its receiver
+- **THEN** no edit to that candidate is returned
+- **AND** dynamic or recovered names, uncertain pairs, unsafe markup transformations, protected spans, an invalid request range or unsuccessful projection cannot yield partial or guessed edits
+- **AND** a modifier correction requires positive evidence for the source and destination even if a related rule is disabled
+
+#### Scenario: Independent current actions
+
+- **WHEN** the caller requests a caret or selection in a file with several findings, including suppressed or disabled rules
+- **THEN** only intersecting, eligible diagnostic instances contribute actions, with identical behavior in eager and lazy views
+- **AND** cancellation or supersession rejects the query without returning stale results, including when there are no actions
+- **AND** edits into a supported nested template preserve its outer structure, CRLF, unrelated source escapes and non-BMP characters
+
+### Requirement: Safe static tag closing in markup
+
+Core SHALL use current source-backed markup to identify supported static HTML, custom and SVG tag closures. An automatic close SHALL be a zero-width source edit immediately after the verified opening delimiter, preserving original case and all adjacent text. Suppression and rule severity MUST NOT decide editing behavior. Core MUST NOT mutate source or expose virtual interpolation text.
+
+#### Scenario: An opening tag in a verified template
+
+- **WHEN** a caller queries immediately after the greater-than sign in an unclosed `<x-card .data=${value}>` in supported markup
+- **THEN** the result inserts exactly `</x-card>` at the supplied original UTF-16 position
+- **AND** ordinary HTML, nested templates, unregistered static custom tags, mixed case, inline SVG and tagged SVG fragments use the same source spelling contract
+
+#### Scenario: An existing close or unsafe region
+
+- **WHEN** an opening tag is already matched, even across interpolations or a nested template, or is an HTML void element or uses a self-closing delimiter
+- **THEN** no automatic closing text is returned
+- **AND** a dynamic, projected, escaped or uncertain name, an interrupted tag, a comment, attribute content, an expression, an unsupported raw-text region, a style body or an unverified template cannot authorize an edit
+- **AND** cancellation, stale input and uncertain projection cannot yield stale or partial closing text
+
+#### Scenario: Explicit closing name completion
+
+- **WHEN** the caret follows an empty `</` in a supported markup text region and the closest still-open element can be established exactly
+- **THEN** completion offers the matching source spelling first and accepting that item completes exactly one closing tag
+- **AND** it preserves an existing greater-than sign and leaves the opening name, surrounding source and expressions intact
+- **AND** uncertainty about the owner never invents a matching name or leaks a virtual marker, and other supported tag-name positions retain existing completion behavior
+
+### Requirement: Plan one local custom-element tag rename
+
+Core SHALL prepare and plan a tag rename from an exact eligible occurrence in one configured project. The plan SHALL cover the unique supported registration, all matching global type-map properties and all supported Lit opening and closing names in that project. It SHALL be a deterministic, non-overlapping batch in original UTF-16 coordinates on one current snapshot and registry view. It MUST NOT write files or depend on diagnostic policy.
+
+#### Scenario: A paired element spans several consumers
+
+- **WHEN** a unique static global `customElements.define` call or top-level Lit `@customElement` registers a local class, and a user selects its literal or the static opening or closing tag in a recognized HTML template
+- **THEN** preparation selects just the name, and a valid new tag replaces the registration literal contents and every corresponding opening and closing name including repetitions, nested templates and unopened project consumers
+- **AND** the same source edits are produced independent of the starting occurrence, active rule levels and diagnostic suppression
+
+#### Scenario: A global map is present
+
+- **WHEN** one or more exact quoted property declarations on the project's global `HTMLElementTagNameMap` link the old tag to the same component class
+- **THEN** their key contents participate in the same plan, including a supported local augmentation in another file, and a verified key in an eligible implementation source can itself identify the rename
+- **AND** a missing map needs no insertion, a local unrelated interface with the same spelling is untouched and a conflicting or uneditable global entry invalidates the plan
+
+#### Scenario: Exact ranges in markup
+
+- **WHEN** an input includes CRLF, non-BMP text, repeated or nested elements, interpolations, comments, native SVG descendants and HTML inside a foreign object
+- **THEN** core limits substitutions to exact name spans in HTML namespace, preserving delimiters, indentation, quote style, expression text and source order
+- **AND** a comment, attribute, property, unrelated template, string, style, dynamic placeholder or similarly named tag cannot authorize a change
+
+#### Scenario: No partial or speculative rename
+
+- **WHEN** a relevant registration is missing, conflicting, scoped, shadowed, conditional, declaration-only, external or ambiguous, or the new name is invalid, reserved, unchanged or collides with an existing registration, global entry or supported element
+- **THEN** core returns no edits
+- **WHEN** a matching occurrence depends on recovery, an unmatched end, an escaped or substituted name without an exact editable origin, a missing project input or unverifiable ownership
+- **THEN** no subset of the plan is returned, even if other occurrences are exact
+
+#### Scenario: One verified project operation
+
+- **WHEN** a rename is prepared or planned on an accepted project
+- **THEN** ordinary queries incur no project-wide rename scan, preparation stays local to the request and its registration and type evidence, and full planning uses the existing program and recognition policy without per-occurrence public queries, file writes, rule runs or changes to the published diagnostic scope
+- **AND** cancellation, failed reads, a superseded generation or disposal reject the whole result, and a later eligible request agrees with a fresh project after edits and restoration
+
+### Requirement: Source bounds for folding markup bodies
+
+Core SHALL derive exact source UTF-16 boundaries after the opening delimiter and before the matching closing tag of supported explicit HTML, custom and SVG elements in recognized markup. It SHALL keep folds within their template and use the existing template language and source mapping policy. It MUST NOT infer missing delimiters, include virtual marker text or condition eligibility on diagnostic severity.
+
+#### Scenario: Explicit pairs around expressions
+
+- **WHEN** a recognized template contains nested paired elements, an opening tag with interpolated attributes, a multiline expression, astral text and CRLF
+- **THEN** each supported body starts immediately after the source opening tag and ends immediately before its matching source closing tag
+- **AND** an independently recognized template inside the expression supplies its own source bounds
+
+#### Scenario: No trustworthy body
+
+- **WHEN** a tag is implicit, unpaired, self-closing, void or dynamic, has an uncertain source boundary or participates in ambiguous recovery
+- **THEN** the affected pair supplies no fold
+- **AND** an independently valid template in the same file can still supply its folds
+
+#### Scenario: Markup language selection
+
+- **WHEN** a configured HTML tag, an SVG template, an inline SVG region and an unrelated tagged string share a source file
+- **THEN** the selected markup can supply exact paired bodies even with diagnostic rules disabled
+- **AND** unrelated strings, stylesheets and apparent tags in raw text do not supply markup folds
+
+### Requirement: Format structural HTML indentation
+
+Core SHALL supply non-overlapping original UTF-16 edits for indentation on existing structural lines of current recognized HTML templates. It SHALL use the requested indentation unit and the enclosing source indentation. Only leading spaces and tabs after physical line breaks may change. It MUST preserve template syntax, interpolation contents, bindings and line endings, respect the requested source range and reject unsafe projections.
+
+#### Scenario: Multiline HTML and binding layout
+
+- **WHEN** a template starts after an indented script prefix and contains nested elements, a void element, multiline opening tags with static and bound attributes, an opening delimiter on its own line and explicit closing tags
+- **THEN** a root tag on the next line uses one indentation unit beyond the script prefix, children and attribute continuations add one level and closing tags and separate opening delimiters align with their opening tag
+- **AND** a closing backtick on its own line aligns with the script prefix, and applying the edits and formatting again produces no additional changes
+
+#### Scenario: Exact selection around an expression
+
+- **WHEN** the requested source range includes some tag lines beside a multiline interpolation, CRLF, escaped text and astral characters
+- **THEN** only indentation wholly in the selection and belonging to selected structural tokens changes, using the full template to calculate depth
+- **AND** the surrounding expressions including templates nested in them, escape sequences, untouched bytes and all line endings survive, and reanalysis maps subsequent bindings to their new source positions
+
+#### Scenario: Physical and decoded lines
+
+- **WHEN** an escaped line continuation precedes spaces before a tag or the closing backtick, or a source escape decodes into a line break without a physical line break
+- **THEN** formatting preserves the affected prefixes even if the horizontal spaces themselves have an exact mapping
+- **AND** after a real CRLF immediately before the final backtick a zero-length prefix can receive indentation at the exact end of the line break without replacing either character or losing sibling edits
+
+#### Scenario: Protected content and unsafe evidence
+
+- **WHEN** a file includes prose, inline spaces, comments, multiline attribute values, raw or whitespace-sensitive content, foreign markup, unrelated strings and a separate valid HTML template
+- **THEN** no edit is made in those protected regions, including inside preformatted descendants, embedded styles, scripts, SVG and MathML
+- **AND** the valid template can be formatted independently of an ineligible template, including with all diagnostic rules off
+
+#### Scenario: Current and bounded formatting
+
+- **WHEN** a requested template is unfinished, has ambiguous markup or uncertain mapping, or the batch would cross a protected segment
+- **THEN** no partial edits escape that template
+- **AND** invalid settings or ranges, cancellation or a superseded project or generation produce no Lit edits for the operation

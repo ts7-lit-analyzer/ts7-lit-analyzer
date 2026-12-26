@@ -19,6 +19,7 @@ import {
   type CoordinatorLogger,
 } from '../host/coordinator.js';
 import {ProjectRuntime} from '../host/project-runtime.js';
+import {MarkupFolding} from '../host/markup-folding.js';
 import {observedPaths} from '../host/project-inputs.js';
 import {ProjectWatches} from '../host/project-watches.js';
 import type {
@@ -240,6 +241,7 @@ async function observedTabs(
       diagnostics: [problem],
       issues: [],
       segments: [],
+      interpolationEnds: [],
       templates: [],
     });
     problems.add(doc.uri);
@@ -356,6 +358,224 @@ async function observedTabs(
 suite('Editor scheduling with a controlled clock', () => {
   beforeEach(() => {
     clock = new TestClock();
+  });
+
+  test('folding coalesces withdrawal of the last pair without requesting more work', async ({
+    onTestFinished,
+  }) => {
+    const {coordinator, uri, edit, starts, publications} = await scheduling(
+      settings,
+      '<b>\nbody\n</b>'
+    );
+    const provider = new MarkupFolding(() => coordinator);
+    onTestFinished(async () => {
+      provider.dispose();
+      await coordinator.dispose();
+    });
+
+    const runtime = coordinator.initialOwner(uri)!;
+    const folds = [{start: 3, end: 9}];
+    runtime.published.get(uri.fsPath)!.folds = folds;
+    const read = () =>
+      coordinator.foldingBounds(uri, coordinator['tracker'].get(uri)!.version);
+    assert.equal(read(), folds);
+
+    const notifications: boolean[] = [];
+    provider.onDidChangeFoldingRanges(() => notifications.push(!!read()));
+    coordinator['host']!.output.foldingChanged = () => provider.changed();
+    provider.changed();
+    provider.changed();
+    await Promise.resolve();
+    assert.deepEqual(notifications, [true]);
+
+    edit('ordinary');
+    edit('plain');
+    await Promise.resolve();
+    assert.deepEqual(notifications, [true, false]);
+    assert.deepEqual(starts, []);
+
+    clock.tick(settings.debounceMs);
+    await coordinator.idle();
+    assert.ok(runtime.acceptedRun);
+    assert.equal(runtime.published.get(uri.fsPath)?.folds, undefined);
+    assert.equal(read(), undefined);
+    assert.deepEqual(notifications, [true, false]);
+    assert.deepEqual(starts, ['plain']);
+    assert.deepEqual(publications, ['plain']);
+  });
+
+  test('passive folding rejects a missed contributor version and preserves normal recovery', async ({
+    onTestFinished,
+  }) => {
+    const {
+      coordinator,
+      host,
+      runtime,
+      tracker,
+      uri,
+      a,
+      b,
+      editB,
+      starts,
+      checked,
+    } = await observedTabs();
+    onTestFinished(() => coordinator.dispose());
+    const folds = [{start: 1, end: 6}];
+    runtime.published.get(a.fileName)!.folds = folds;
+    const read = () => coordinator.foldingBounds(uri, a.version);
+    assert.equal(read(), folds);
+
+    const missed = (doc: TrackedDocument) =>
+      doc.uri === b.uri && doc.version === b.version;
+    host.output.current = (docs) => !docs.some(missed);
+    host.output.outdated = (docs) => docs.find(missed)?.uri;
+    const recovered: string[] = [];
+    coordinator['server']!.refreshDocument = (key) => {
+      recovered.push(key);
+      editB('latest');
+    };
+
+    const revision = runtime.revision;
+    for (let i = 0; i < 10; i++) {
+      assert.equal(read(), undefined);
+    }
+
+    assert.equal(runtime.revision, revision);
+    assert.equal(runtime.pending, undefined);
+    assert.equal(tracker['open'].get(b.uri), b);
+    assert.deepEqual(recovered, []);
+    assert.equal(coordinator.featureGuard(uri)(), false);
+    assert.deepEqual(recovered, [b.uri]);
+    const pending = runtime.pending;
+    assert.ok(pending);
+    assert.equal(read(), undefined);
+    assert.equal(runtime.pending, pending);
+    clock.tick(settings.debounceMs - 1);
+    await coordinator['scheduler'].settled();
+    assert.deepEqual(starts, []);
+    clock.tick(1);
+    await coordinator.idle();
+    assert.deepEqual(checked, [[b.fileName]]);
+    assert.equal(read(), folds);
+  });
+
+  test('formatting requires the accepted run, live contributors and a current owner through delivery', async ({
+    onTestFinished,
+  }) => {
+    const {coordinator, host, runtime, session, uri, a, b, editB, starts} =
+      await observedTabs();
+    onTestFinished(() => coordinator.dispose());
+    const read = () => coordinator.formatting(uri, a.version);
+    const request = read();
+    assert.ok(request && request.current());
+    assert.equal(coordinator.formatting(uri, a.version + 1), undefined);
+    const run = runtime.acceptedRun!;
+    session.templates.formatHtml = async (file, _formatting, options) => {
+      assert.equal(file, a.fileName);
+      assert.equal(options?.signal, run.controller.signal);
+      return [];
+    };
+    await request.format({insertSpaces: true, tabSize: 2});
+
+    host.output.current = (docs) => !docs.some((doc) => doc.uri === b.uri);
+    coordinator['server']!.refreshDocument = () =>
+      assert.fail('Unexpected promotion');
+    assert.equal(request.current(), false);
+    assert.equal(read(), undefined);
+    assert.equal(runtime.pending, undefined);
+    host.output.current = () => true;
+    runtime.acceptedRun = {...run};
+    assert.equal(request.current(), false);
+    const fresh = read();
+    assert.ok(fresh && fresh.current());
+    editB('latest');
+    const pending = runtime.pending;
+    assert.ok(pending);
+    assert.equal(fresh.current(), false);
+    assert.equal(read(), undefined);
+    assert.equal(runtime.pending, pending);
+    clock.tick(settings.debounceMs - 1);
+    await coordinator['scheduler'].settled();
+    assert.deepEqual(starts, []);
+  });
+
+  test('formatting cannot bypass save deferral, eviction or disconnect', async ({
+    onTestFinished,
+  }) => {
+    const {coordinator, host, runtime, sibling, b, edit, save, checked} =
+      await observedTabs({...settings, trigger: 'onSave'});
+    onTestFinished(() => coordinator.dispose());
+    const read = () => coordinator.formatting(sibling, b.version);
+    const before = read();
+    assert.ok(before && before.current());
+    edit('later');
+    assert.equal(read(), undefined);
+    assert.equal(before.current(), false);
+    clock.tick(1000);
+    await coordinator.idle();
+    assert.deepEqual(checked, []);
+    save();
+    await coordinator.idle();
+    const after = read();
+    assert.ok(after && after.current());
+    runtime.resident = false;
+    assert.equal(after.current(), false);
+    assert.equal(read(), undefined);
+    runtime.resident = true;
+    host.current = () => false;
+    assert.equal(read(), undefined);
+  });
+
+  test('folding follows retained siblings through save deferral and expires with the owner', async ({
+    onTestFinished,
+  }) => {
+    const {
+      coordinator,
+      host,
+      runtime,
+      session,
+      sibling,
+      a,
+      b,
+      edit,
+      save,
+      checked,
+    } = await observedTabs({...settings, trigger: 'onSave'});
+    onTestFinished(() => coordinator.dispose());
+    const folds = [{start: 1, end: 6}];
+    runtime.published.get(b.fileName)!.folds = folds;
+    const read = () => coordinator.foldingBounds(sibling, b.version);
+    const notifications: boolean[] = [];
+    host.output.foldingChanged = () => notifications.push(!!read());
+    assert.equal(read(), folds);
+    assert.equal(coordinator.foldingBounds(sibling, b.version + 1), undefined);
+    edit('later');
+    assert.ok(runtime.deferred);
+    assert.equal(read(), undefined);
+    clock.tick(1000);
+    await coordinator.idle();
+    assert.deepEqual(checked, []);
+    save();
+    await coordinator.idle();
+    assert.deepEqual(checked, [[a.fileName]]);
+    assert.equal(read(), folds);
+    assert.deepEqual(notifications, [false, true]);
+
+    host.current = () => false;
+    assert.equal(read(), undefined);
+    host.current = () => true;
+    const current = session.current;
+    session.current = () => view(2);
+    assert.equal(read(), undefined);
+    session.current = current;
+    runtime.resident = false;
+    assert.equal(read(), undefined);
+    assert.equal(runtime.resident, false);
+    assert.deepEqual(checked, [[a.fileName]]);
+    runtime.resident = true;
+    await coordinator.dispose();
+    assert.equal(read(), undefined);
+    assert.deepEqual(notifications, [false, true, false]);
   });
 
   test('a late association cannot take priority from the latest active editor', async () => {
@@ -1516,6 +1736,7 @@ suite('Editor scheduling with a controlled clock', () => {
             },
           ],
           segments: [],
+          interpolationEnds: [],
           templates: [],
         };
         runtime.published.set(sibling.fileName, retained);

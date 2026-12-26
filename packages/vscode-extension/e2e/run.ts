@@ -22,13 +22,24 @@ import {
   ensureLitFixture,
 } from '../test/helpers/native-preview.js';
 
+const tagRename = process.argv.includes('--rename');
+const closing = process.argv.includes('--closing');
+const folding = process.argv.includes('--folding');
+const formatting = process.argv.includes('--formatting');
 const markup = process.argv.includes('--markup');
 const matrix = process.argv.includes('--matrix');
 const consumers = matrix || process.argv.includes('--consumers');
 const isolation = process.argv.includes('--isolation');
 const selective = isolation || process.argv.includes('--selective');
 const providers =
-  markup || consumers || selective || process.argv.includes('--providers');
+  formatting ||
+  tagRename ||
+  folding ||
+  closing ||
+  markup ||
+  consumers ||
+  selective ||
+  process.argv.includes('--providers');
 const native = await nativePreview();
 ensureLitFixture();
 const sdk = join(repository, 'node_modules/typescript');
@@ -133,7 +144,178 @@ try {
     );
   }
 
-  if (providers) {
+  if (tagRename) {
+    await writeFile(
+      join(workspace, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: 'ESNext',
+          target: 'ESNext',
+          moduleResolution: 'Bundler',
+          types: [],
+          allowJs: true,
+          jsx: 'preserve',
+        },
+        include: ['src'],
+      })
+    );
+    const src = join(workspace, 'src');
+    await mkdir(src);
+    await mkdir(join(src, 'dormant'));
+    await writeFile(
+      join(src, 'main.ts'),
+      [
+        "import {html} from 'lit';",
+        'export class Card extends HTMLElement { price = 3; }',
+        "customElements.define(/* tag */ 'x-card', Card);",
+        'declare global { interface HTMLElementTagNameMap { "x-card" /* docs */: Card; } }',
+        "const node = document.createElement('x-card');",
+        'const pattern=/`/; const view = html`<x-card .price=${1}></x-card>`;',
+        'const other = 1; console.log(other);',
+        "import {LitElement} from 'lit'; import {customElement as élément} from 'lit/decorators.js';",
+        "@élément('x-box') export class Box extends LitElement {}",
+        'html`<x-box></x-box>`;',
+        'interface HTMLElementTagNameMap { "x-card": string; }',
+      ].join('\n')
+    );
+    await writeFile(
+      join(src, 'second.ts'),
+      "import {html} from 'lit';\nhtml`<x-card></x-card>`;"
+    );
+    await writeFile(
+      join(src, 'map.d.ts'),
+      'export {}; declare global { interface HTMLElementTagNameMap { "x-card": import("./main.js").Card; } }'
+    );
+    await writeFile(
+      join(src, 'more.jsx'),
+      "\uFEFFimport {html} from 'lit';\r\nhtml`😀 <x-card></x-card>`;"
+    );
+    await writeFile(join(src, 'empty.ts'), "export const message = 'x-card';");
+  } else if (formatting) {
+    await writeFile(
+      join(workspace, 'response.ts'),
+      [
+        "import { html } from 'lit';",
+        'const price = 3;',
+        'export const card = html`',
+        '<section>',
+        '<x-card .price=${price}>',
+        '<span>Test  🍎</span>',
+        '</x-card>',
+        '</section>',
+        '`;',
+        'export function render() {',
+        'return html`',
+        '<main>',
+        '<p>${price}</p>',
+        '<p>${ 1 + 1 }</p>',
+        '<p>${',
+        '1 + 1',
+        '}</p>',
+        '</main>',
+        '`;',
+        '}',
+      ].join('\r\n')
+    );
+  } else if (folding) {
+    const siblings = Array.from(
+      {length: 16},
+      (_, index) => 'sibling-' + index + '.ts'
+    );
+    for (const file of siblings) {
+      await writeFile(
+        join(workspace, file),
+        "import {html} from 'lit';\nhtml`\n<p>\nexample\n</p>\n`;"
+      );
+    }
+
+    await writeFile(
+      join(workspace, 'response.ts'),
+      [
+        "import {html} from 'lit';",
+        'export function render() {',
+        '  return html`',
+        '    <section>',
+        '      <x-card',
+        '        .data=${1}>',
+        '        <div>',
+        '          ${html`',
+        '            <em>',
+        '              nested',
+        '            </em>',
+        '          `}',
+        '        </div>',
+        '      </x-card>',
+        '    </section>',
+        '  `;',
+        '}',
+        'html`<main>',
+        '  <div><i>',
+        '    body',
+        '  </i>',
+        '  </div>',
+        '  <span>',
+        '  </span>',
+        '</main>',
+        '`;',
+      ].join('\r\n')
+    );
+    await writeFile(
+      join(workspace, 'shared.ts'),
+      'export function ordinary() {\n  return true;\n}'
+    );
+    await writeFile(
+      join(workspace, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {strict: true, module: 'NodeNext', types: []},
+        files: ['shared.ts', 'response.ts', ...siblings],
+      })
+    );
+  } else if (closing) {
+    await writeFile(
+      join(workspace, 'response.ts'),
+      [
+        "import {html,css} from 'lit';",
+        'html`<x-probe`;',
+        'const value = 42;',
+        'html`<x-bound .data=${value}`;',
+        'html`<x-spaced .data=${value}`;',
+        'html`<x-expression .data=${value + 1 + 3}`;',
+        'html`<x-card`;',
+        'html`<x-$`;',
+        'html`<div><x-Explicit></>`;',
+        'html`<x-managed`;',
+        'html`<x-moved`;',
+        'html`<x-edited`;',
+        'html`<x-change`;',
+        'html`<x-switched`;',
+        'html`<x-disabled`;',
+        'html`<x-deferred`;',
+        'html`<x-paste`;',
+        'html`<x-replace?`;',
+        'html`<x-multi`;',
+        'html`<x-second`;',
+        'html`<x-existing</x-existing>`;',
+        'html`<x-restart`;',
+        'html`<x-after`;',
+        'css`<x-css`;',
+        'other`<x-other`;',
+        'css`<x-style .data=${value}`;',
+        'other`<x-unrelated .data=${value}`;',
+        'const ordinary = "<x-string";',
+        'const comparison = 2  1;',
+      ].join('\n')
+    );
+    await writeFile(join(workspace, 'jsx.tsx'), 'const element = <section');
+    await writeFile(
+      join(workspace, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {strict: true, module: 'NodeNext', jsx: 'preserve'},
+        files: ['app.ts', 'counter.ts', 'response.ts', 'jsx.tsx'],
+      })
+    );
+  } else if (providers) {
     const {createFixture} = await import('../test/helpers/provider-fixture.js');
     await createFixture(workspace);
     if (markup) {
@@ -259,6 +441,22 @@ try {
   for (const bundled of sdks) {
     const userData = bundled ? join(root, 'bundled') : profile;
     const settingsPath = await configure(userData, bundled ? undefined : sdk);
+    if (formatting) {
+      const settings = JSON.parse(await readFile(settingsPath, 'utf8'));
+      await writeFile(
+        settingsPath,
+        JSON.stringify({
+          ...settings,
+          'workbench.startupEditor': 'none',
+          'chat.disableAIFeatures': true,
+          'editor.detectIndentation': false,
+          'editor.insertSpaces': true,
+          'editor.tabSize': 2,
+          'editor.defaultFormatter': 'TypeScriptTeam.native-preview',
+        })
+      );
+    }
+
     if (markup) {
       const settings = JSON.parse(await readFile(settingsPath, 'utf8'));
       await writeFile(
@@ -278,22 +476,30 @@ try {
     const before = await readFile(settingsPath, 'utf8');
     await runSourceTests({
       ...testHost(native.executable, [
-        folders,
+        formatting ? workspace : folders,
         `--user-data-dir=${userData}`,
         extensionsFlag,
       ]),
       extensionDevelopmentPath: providers ? extensionRoot : driver,
       extensionTestsPath: join(
         import.meta.dirname,
-        markup
-          ? 'markup.ts'
-          : consumers
-            ? '../../../tests/performance/editor/consumers.ts'
-            : selective
-              ? 'selective.ts'
-              : providers
-                ? 'providers.ts'
-                : 'probe.ts'
+        formatting
+          ? 'formatting.ts'
+          : tagRename
+            ? 'rename.ts'
+            : folding
+              ? 'folding.ts'
+              : closing
+                ? 'closing.ts'
+                : markup
+                  ? 'markup.ts'
+                  : consumers
+                    ? '../../../tests/performance/editor/consumers.ts'
+                    : selective
+                      ? 'selective.ts'
+                      : providers
+                        ? 'providers.ts'
+                        : 'probe.ts'
       ),
       extensionTestsEnv: {
         ...(consumers

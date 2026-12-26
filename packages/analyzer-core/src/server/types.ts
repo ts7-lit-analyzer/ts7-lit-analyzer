@@ -14,6 +14,10 @@ import type {
   MarkupCompletion,
   MarkupHover,
 } from '../template/markup-features.js';
+import type {
+  NavigationHost,
+  ResolvedDefinition,
+} from './declaration-navigation.js';
 
 export type StartupMarkup =
   | {kind: 'completion'; items: readonly MarkupCompletion[]; current(): boolean}
@@ -52,6 +56,8 @@ export interface ServerProjectInputs {
   readonly observedTransition?: ObservedTransition;
   readonly sources: readonly string[];
   readonly roots: readonly string[];
+  /** A new config match can appear outside every previously known directory. */
+  readonly wildcardRoots?: true;
   readonly references: readonly string[];
   readonly configFileName?: string;
   readonly extendedConfigs: readonly string[];
@@ -75,6 +81,13 @@ export interface MappedLocation extends DefinitionSpans {
 /** An independent registry lifetime with one committed scope at a time. */
 export interface ServerProject {
   readonly templates: ServerTemplateSession;
+  /** Prepare a point definition for synchronous delivery after the host's final checks. */
+  resolveDefinition(
+    fileName: string,
+    offset: number,
+    host: NavigationHost,
+    signal: AbortSignal
+  ): Promise<(() => ResolvedDefinition | undefined) | undefined>;
   stylesheetParts(
     text: string,
     language: CssTemplateDocument['language'],
@@ -85,6 +98,11 @@ export interface ServerProject {
   >;
   /** Changes with the committed lease, independently of lazy enrichment. */
   inputs(): ServerProjectInputs | undefined;
+  /** A fresh native config parse can veto the accepted membership but never supply edits. */
+  verifyProjectInputs(
+    signal: AbortSignal,
+    matches: (fileName: string, text: string) => Promise<boolean>
+  ): Promise<boolean>;
   /** Read canonical text from this project's leased program, including dependencies. */
   sourceText(fileName: string): Promise<string | undefined>;
   /** Check syntax in isolation. Each answer corresponds to the input at the same index. */

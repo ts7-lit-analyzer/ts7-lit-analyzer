@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {existsSync} from 'node:fs';
 import {
+  appendFile,
   copyFile,
   mkdir,
   mkdtemp,
@@ -36,6 +37,17 @@ export async function verifyReload(
     join(root, 'reload-workspace'),
     250
   );
+  await appendFile(
+    join(workspace, 'apps/playground/search/src/filters.ts'),
+    [
+      '',
+      "export const plain = 'plain `<x-popover>`';",
+      'export const nested = html`<section>${html`<x-popover></x-popover>`}</section>`;',
+      'export const unfinished = html`<x-popover @`;',
+      '',
+    ].join('\n')
+  );
+
   const driver = join(root, 'reload-driver');
   // Electron's Unix socket also includes the profile path. Keep it short
   // under the platform's per-user temporary directory.
@@ -103,11 +115,11 @@ export async function verifyReload(
     const {runs, error} = JSON.parse(await readFile(report, 'utf8'));
     assert.ok(!error, error);
     assert.deepEqual(
-      runs.map((run: {early: boolean}) => run.early),
-      [false, true]
+      runs.map((run: {mode: string}) => run.mode),
+      ['passive', 'completion', 'definition', 'both']
     );
     console.log(
-      'Verified passive reload, first definition and event request, dormant tabs, incomplete quote insertion and reactivation (ms)',
+      'Verified passive, independent and simultaneous requests after reload, dormant tabs, incomplete quote insertion and reactivation (ms)',
       runs
     );
   } finally {

@@ -4,6 +4,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -13,12 +14,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterAll, beforeAll, describe, test} from 'vitest';
 import {parseSync, Visitor} from 'rolldown/utils';
+import {ruleIds} from '@ts7-lit-analyzer/analyzer-core/project-settings';
 
 import {assertContained} from './installed.js';
 import {installedTest, runDesktopDriver} from '../helpers/desktop-driver.js';
 import {extensionRoot} from '../helpers/native-preview.js';
 
 const notices = 'THIRD_PARTY_NOTICES.txt';
+const schemaFile = 'project-settings.schema.json';
+const analyzeCommand = 'ts7LitAnalyzer.analyzeActiveFile';
 
 function verifyImports(code: string) {
   const parsed = parseSync('index.js', code);
@@ -61,6 +65,105 @@ async function verifyRuntime(root: string) {
     pkg.extensionDependencies?.includes('TypeScriptTeam.native-preview'),
     'Missing native-preview extension dependency'
   );
+
+  const matches = (item: {command: string}) => item.command === analyzeCommand;
+  assert.deepEqual(
+    pkg.contributes.commands?.filter(matches),
+    [
+      {
+        command: analyzeCommand,
+        category: 'TypeScript 7 Lit Analyzer',
+        title: 'Analyze Active File',
+      },
+    ],
+    'Missing or duplicate active file command'
+  );
+
+  const palette = pkg.contributes.menus.commandPalette.filter(matches);
+  assert.equal(palette.length, 1);
+  assert.match(palette[0].when, /resourceScheme == file/);
+  for (const language of [
+    'typescript',
+    'typescriptreact',
+    'javascript',
+    'javascriptreact',
+  ]) {
+    assert.match(
+      palette[0].when,
+      new RegExp('resourceLangId == ' + language + '\\b')
+    );
+  }
+
+  assert.deepEqual(pkg.contributes.jsonValidation, [
+    {
+      fileMatch: [
+        'tsconfig.json',
+        'tsconfig.*.json',
+        'jsconfig.json',
+        'jsconfig.*.json',
+      ],
+      url: './dist/' + schemaFile,
+    },
+  ]);
+
+  const packagedSchema = await readFile(join(root, 'dist', schemaFile));
+  assert.deepEqual(
+    packagedSchema,
+    await readFile(join(extensionRoot, 'src', schemaFile)),
+    'Packaged project settings schema differs from its source'
+  );
+
+  const schema = JSON.parse(packagedSchema.toString('utf8'));
+  const plugin = schema.properties.compilerOptions.properties.plugins.items;
+  assert.deepEqual(plugin.if, {
+    type: 'object',
+    required: ['name'],
+    properties: {name: {const: 'ts7-lit-analyzer'}},
+  });
+
+  const settings = plugin.then.properties;
+  assert.equal(settings.rules.$ref, '#/definitions/rules');
+  assert.deepEqual(
+    schema.definitions.rules.properties,
+    Object.fromEntries(ruleIds.map((id) => [id, {$ref: '#/definitions/level'}]))
+  );
+
+  const scalar = {$ref: '#/definitions/scalar'};
+  assert.deepEqual(schema.definitions.level.anyOf, [
+    scalar,
+    {type: 'array', minItems: 1, maxItems: 1, items: scalar},
+  ]);
+
+  assert.deepEqual(schema.definitions.scalar.enum, [
+    'off',
+    'warn',
+    'error',
+    'warning',
+    'on',
+    false,
+    true,
+    0,
+    1,
+    2,
+  ]);
+
+  const [pattern] = Object.keys(plugin.then.patternProperties);
+  assert.deepEqual(plugin.then.patternProperties[pattern].not, {});
+  const invalid = new RegExp(pattern);
+  for (const key of [
+    'skipCssChecks',
+    'skipMissingImports',
+    'skipUnknownTags',
+    'skipUnknownAttributes',
+    'skipUnknownProperties',
+    'skipUnknownSlots',
+    'skipTypeChecking',
+    'checkUnknownEvents',
+  ]) {
+    assert.equal(Object.hasOwn(settings, key), false);
+    assert.match(key, invalid);
+  }
+
   const grammars = ['ts', 'tsx', 'js', 'js.jsx'].flatMap((host) => [
     'lit.templates.' + host,
     'lit.substitutions.' + host,
@@ -134,7 +237,12 @@ async function verifyRuntime(root: string) {
   ]);
   assert.deepEqual(
     (await readdir(join(root, 'dist'))).sort(),
-    [notices, 'index.js', ...grammars.map((name) => name + '.json')].sort()
+    [
+      notices,
+      'index.js',
+      schemaFile,
+      ...grammars.map((name) => name + '.json'),
+    ].sort()
   );
   assert.equal(
     await readFile(join(root, 'LICENSE.txt'), 'utf8'),
@@ -213,6 +321,31 @@ describe('VSIX verification rejects incomplete artifacts and installs the origin
       await writeFile(file, original);
     }
   }
+
+  test('reject a missing project settings schema', async () => {
+    const file = join(root, 'dist', schemaFile);
+    const backup = join(temp, schemaFile);
+    await rename(file, backup);
+    try {
+      await assert.rejects(verifyRuntime(root), {code: 'ENOENT', path: file});
+    } finally {
+      await rename(backup, file);
+    }
+  });
+
+  test('reject a missing active file command', () =>
+    corrupt(
+      'package.json',
+      (text) => {
+        const pkg = JSON.parse(text);
+        pkg.contributes.commands = pkg.contributes.commands.filter(
+          (item: {command: string}) => item.command !== analyzeCommand
+        );
+
+        return JSON.stringify(pkg);
+      },
+      /Missing or duplicate active file command/
+    ));
 
   test('reject missing injections', () =>
     corrupt(

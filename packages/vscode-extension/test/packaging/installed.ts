@@ -205,7 +205,12 @@ async function verifyInstalled(archive: string, signal: AbortSignal) {
     for (const disconnected of [true, false]) {
       const initial = join(root, 'initial');
       if (disconnected) {
-        await configure(initial);
+        const path = await configure(initial);
+        const settings = JSON.parse(await readFile(path, 'utf8'));
+        await writeFile(
+          path,
+          JSON.stringify({...settings, 'json.schemaDownload.enable': false})
+        );
       }
       signal.throwIfAborted();
       await runTests({

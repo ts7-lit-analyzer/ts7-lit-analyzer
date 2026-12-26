@@ -29,6 +29,32 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "ts7LitAnalyzer.analyzeActiveFile",
+        "category": "TypeScript 7 Lit Analyzer",
+        "title": "Analyze Active File"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "ts7LitAnalyzer.analyzeActiveFile",
+          "when": "resourceScheme == file && (resourceLangId == typescript || resourceLangId == typescriptreact || resourceLangId == javascript || resourceLangId == javascriptreact)"
+        }
+      ]
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "tsconfig.json",
+          "tsconfig.*.json",
+          "jsconfig.json",
+          "jsconfig.*.json"
+        ],
+        "url": "./dist/project-settings.schema.json"
+      }
+    ],
     "configuration": {
       "title": "TypeScript 7 Lit Analyzer",
       "properties": {
@@ -190,6 +216,7 @@
     }
   },
   "devDependencies": {
+    "@jridgewell/sourcemap-codec": "1.6.0",
     "@types/node": "26.6.5",
     "@types/semver": "7.7.1",
     "@types/vscode": "1.140.0",
@@ -201,7 +228,6 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@jridgewell/sourcemap-codec": "1.6.0",
     "@ts7-lit-analyzer/analyzer-core": "workspace:*",
     "semver": "7.8.5"
   }

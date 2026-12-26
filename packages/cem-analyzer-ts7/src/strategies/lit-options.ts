@@ -15,7 +15,12 @@ import {
 
 import {literalKey} from '../recovery/bundled-class.js';
 import type {MemberConfiguration, MemberOptionEvidence} from '../contracts.js';
-import {sourceRange, type MutableFragment} from './abstract.js';
+import {
+  sourceRange,
+  type FrameworkEvidence,
+  type MutableFragment,
+} from './abstract.js';
+import {optionIdentifier, type PropertyConstants} from './lit-constants.js';
 
 const optionNames = ['attribute', 'state', 'reflect', 'type', 'converter'];
 
@@ -158,7 +163,8 @@ export function addReactiveProperty(
   evidence: Node,
   origin: MemberConfiguration['origin'],
   references?: OptionReference[],
-  stateDecorator = false
+  stateDecorator = false,
+  constants?: PropertyConstants
 ): void {
   const options = readOptions(node, references);
   const attribute = attributeMapping(memberName, stateDecorator, options);
@@ -178,7 +184,7 @@ export function addReactiveProperty(
   }
 
   (fragment.configurationWrites ??= []).push({kind: 'member', configuration});
-  fragment.evidence.push({
+  const fact: FrameworkEvidence = {
     strategy: 'lit',
     fileName,
     range,
@@ -190,5 +196,20 @@ export function addReactiveProperty(
           ? 'reactive-decorator'
           : 'compiled-decorator',
     ...('name' in attribute ? {attributeName: attribute.name} : {}),
-  });
+  };
+
+  fragment.evidence.push(fact);
+
+  const argument = constants && node && optionIdentifier(node);
+  if (argument) {
+    constants.add(argument, (value) => {
+      const options = readOptions(value, references);
+      const attribute = attributeMapping(memberName, false, options);
+      configuration.attribute = attribute;
+      configuration.options = [...options.values()];
+      if ('name' in attribute) {
+        fact.attributeName = attribute.name;
+      }
+    });
+  }
 }

@@ -1,10 +1,9 @@
 {
-  // Overrides take precedence over deprecated aliases.
+  // Keep the strict profile but raise unknown tags to errors.
   "compilerOptions": {
     "plugins": [{
       "name": "ts7-lit-analyzer",
       "strict": true,
-      "skipUnknownTags": true,
       "rules": {"no-unknown-tag-name": [2]},
     }],
   }

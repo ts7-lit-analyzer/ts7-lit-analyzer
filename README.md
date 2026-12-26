@@ -101,4 +101,4 @@ Workspace `pnpm test:integration`, `pnpm test:e2e` and `pnpm test` run real VS C
 
 The project targets Lit in TypeScript projects, including those that consume JavaScript dependencies. Both tools report incomplete checks separately from errors. See the [rule matrix and known gaps](docs/parity.md) if you use `lit-analyzer` or `runem.lit-plugin`.
 
-Full legacy compatibility, automatic fixes and a public indexing API remain goals. The [architecture guide](docs/architecture.md) explains how the CLI and editor share analysis. [Accepted specifications](openspec/specs/) cover verified behavior, and [changes](openspec/changes/) track proposals and their implementation.
+Core can [index markup references](packages/analyzer-core/README.md#index-markup-references) for one consumer file. Full legacy compatibility and automatic fixes remain goals. The [architecture guide](docs/architecture.md) explains how the CLI and editor share analysis. [Accepted specifications](openspec/specs/) cover verified behavior, and [changes](openspec/changes/) track proposals and their implementation.

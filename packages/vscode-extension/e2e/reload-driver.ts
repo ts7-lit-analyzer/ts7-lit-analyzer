@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   existsSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -8,19 +9,43 @@ import {
 } from 'node:fs';
 import {join, dirname, sep} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import type {ExtensionAPI as NativeAPI, TypeScriptSDK} from 'typescript/vscode';
 import type {ExtensionApi} from '../src/index.js';
 import * as vscode from 'vscode';
 
 const root = dirname(import.meta.dirname);
 const marker = join(root, 'reload-state.json');
 const report = join(root, 'reload-report.json');
+const modes = ['passive', 'completion', 'definition', 'both'] as const;
 
 interface Observation {
-  early: boolean;
+  mode: (typeof modes)[number];
   activated: number;
   requested: number;
   answered: number;
 }
+
+interface Feature {
+  file: string;
+  kind: string;
+  offset: number;
+  outcome: string;
+  startupMs?: number;
+}
+
+/** Read the installed extension's own debug records in this disposable host. */
+function features(context: vscode.ExtensionContext) {
+  const logs = dirname(context.logUri.fsPath);
+  return readdirSync(logs, {recursive: true, encoding: 'utf8'})
+    .filter((name) => /Lit.?Analyzer.*\.log$/i.test(name))
+    .flatMap((name) => {
+      const text = readFileSync(join(logs, name), 'utf8');
+      return [...text.matchAll(/\[DEBUG\] work\.feature (\{.*\})\r?\n/g)].map(
+        (match): Feature => JSON.parse(match[1])
+      );
+    });
+}
+
 function save(file: string, value: unknown) {
   writeFileSync(file + '.tmp', JSON.stringify(value));
   renameSync(file + '.tmp', file);
@@ -137,7 +162,9 @@ async function run(context: vscode.ExtensionContext) {
   const {start, runs}: {start: number; runs: Observation[]} = JSON.parse(
     readFileSync(marker, 'utf8')
   );
-  const early = runs.length === 1;
+  const mode = modes[runs.length];
+  assert.ok(mode);
+  const early = mode !== 'passive';
   const elapsed = () => Date.now() - start;
   const doc = await until(
     'active model',
@@ -170,6 +197,22 @@ async function run(context: vscode.ExtensionContext) {
     await until('analyzer activation', () => extension.isActive);
   }
   const activated = elapsed();
+  assert.ok(!('testing' in extension.exports));
+  const initialized: TypeScriptSDK[] = [];
+  if (mode === 'completion' || mode === 'definition') {
+    const native = vscode.extensions.getExtension<NativeAPI>(
+      'TypeScriptTeam.native-preview'
+    );
+    assert.ok(native?.isActive);
+    context.subscriptions.push(
+      native.exports.onLanguageServerInitialized((sdk) => initialized.push(sdk))
+    );
+    // The SDK may already be announced while the analyzer is still
+    // negotiating the API pipe and verifying the first default project.
+    assert.deepEqual(state()?.documents, []);
+    assert.deepEqual(state()?.runtimes, []);
+  }
+
   if (early) {
     const tracked = state()?.documents.find(
       (d) => d.uri === active.toString(true)
@@ -200,35 +243,89 @@ async function run(context: vscode.ExtensionContext) {
     assert.ok(start >= 0, text);
     return doc.positionAt(start + delta);
   };
-  const [links, completion] = await Promise.all([
-    vscode.commands.executeCommand<vscode.DefinitionLink[]>(
+  const tag = position(
+    mode === 'definition' ? '<x-popover></x-popover>' : '<x-popover',
+    3
+  );
+  const event =
+    mode === 'completion' ? position('@`;', 1) : position('@hide=', 1);
+  const definition = async () => {
+    const links = await vscode.commands.executeCommand<vscode.DefinitionLink[]>(
       'vscode.executeDefinitionProvider',
       doc.uri,
-      position('<x-popover', 3)
-    ),
-    vscode.commands.executeCommand<vscode.CompletionList>(
+      tag
+    );
+    assert.equal(links.length, 1);
+    const [link] = links;
+    assert.equal(
+      link.targetUri.fsPath,
+      join(folder.fsPath, 'packages/popover/src/popover.ts')
+    );
+    assert.ok(link.targetSelectionRange);
+    const {start, end} = link.targetSelectionRange;
+    const lines = readFileSync(link.targetUri.fsPath, 'utf8').split(/\r?\n/);
+    assert.equal(
+      lines[start.line].slice(start.character, end.character),
+      'Popover'
+    );
+  };
+  const completion = async () => {
+    const choices = await vscode.commands.executeCommand<vscode.CompletionList>(
       'vscode.executeCompletionItemProvider',
       doc.uri,
-      position('@hide=', 1),
+      event,
       '@'
-    ),
-  ]);
+    );
+    const item = choices.items.find(
+      (i) => typeof i.label !== 'string' && i.label.label === 'position-updated'
+    );
+    assert.ok(item && typeof item.label !== 'string');
+    assert.equal(item.label.description, 'x-popover · CustomEvent<void>');
+  };
+
+  const single =
+    mode === 'definition'
+      ? definition
+      : mode === 'completion'
+        ? completion
+        : undefined;
+  if (single) {
+    await single();
+  } else {
+    await Promise.all([definition(), completion()]);
+  }
+
   const answered = elapsed();
-  assert.equal(links.length, 1);
-  assert.equal(
-    links[0].targetUri.fsPath,
-    join(folder.fsPath, 'packages/popover/src/popover.ts')
-  );
-  const item = completion.items.find(
-    (i) => typeof i.label !== 'string' && i.label.label === 'position-updated'
-  );
-  assert.ok(item && typeof item.label !== 'string');
-  assert.equal(item.label.description, 'x-popover · CustomEvent<void>');
-  assert.ok(accepted(active));
+  const owner = accepted(active);
+  assert.equal(owner?.kind, 'configured');
+  assert.deepEqual(owner.openFiles, [active.toString(true)]);
+
+  if (single) {
+    const offset = doc.offsetAt(mode === 'definition' ? tag : event);
+    const responses = () =>
+      features(context).filter(
+        (row) =>
+          row.file === doc.fileName &&
+          row.kind === mode &&
+          row.offset === offset
+      );
+    const cold = await until('cold ' + mode, () => responses()[0]);
+    assert.equal(cold.outcome, 'returned');
+    assert.ok(cold.startupMs && cold.startupMs > 0);
+    assert.equal(initialized.length, 1);
+    assert.ok(initialized[0].isCurrent());
+    assert.equal(initialized[0].version, '7.1.0-beta');
+    await single();
+    const warm = await until('warm ' + mode, () => responses()[1]);
+    assert.equal(warm.outcome, 'returned');
+    assert.equal(warm.startupMs, undefined);
+    assert.equal(accepted(active)?.acceptedRevision, owner.acceptedRevision);
+  }
+
   checkDormant();
   assert.equal(state()!.runtimes.length, 1);
-  runs.push({early, activated, requested: ready, answered});
-  if (!early) {
+  runs.push({mode, activated, requested: ready, answered});
+  if (runs.length < modes.length) {
     await reload(runs);
     return;
   }

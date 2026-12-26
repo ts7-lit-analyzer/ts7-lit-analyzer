@@ -12,7 +12,7 @@ In templates that use Material Web, the TS7 CLI caught all 696 injected binding 
 
 ### What's missing
 
-The extension has no auto-imports for custom elements or other Lit quick fixes. Tag renaming, auto-close, HTML formatting and folding, and a public indexing API are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
+The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Auto-imports are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
 
 ### What's outside the first release
 
@@ -63,15 +63,26 @@ In a separate strict run on the [219 restored production files](research/2026-12
 | Import `html` under another name                                             | Checks the tag only if its spelling matches a configured name.                                                                                                                                                                                       | Follows the Lit import through aliases, namespaces and re-exports.                                      |
 | Misspell a tag inside inline SVG                                             | The [legacy parser](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/parse/document/text-document/html-document/parse-html-node/parse-html-node.ts#L62) skips SVG children. | Strict checks report the name in inline SVG and Lit `svg` fragments.                                    |
 | Import `repeat` as `each`                                                    | Looks for the name `repeat` and misses the alias.                                                                                                                                                                                                    | Recognizes `each` as `repeat` and checks where you use it.                                              |
+| Render inline `when` with a single template callback                         | [Version 2.0.3](research/2026-12-26-inline-generic-inference.md) reports no problems. Its CLI cannot establish complete coverage.                                                                                                                    | Checks the proven callback and omitted branch. Unknown results of custom helpers remain incomplete.     |
 | Use `nothing` to remove an attribute                                         | Reported a type error for `aria-disabled` on a Material Web button.                                                                                                                                                                                  | Treats `nothing` as attribute removal. In a property binding it checks a write of `undefined`.          |
 | Toggle a text attribute with `<input ?type=${flag}>` where `flag` is Boolean | Reports `no-incompatible-type-binding`. Turning off `no-invalid-boolean-binding` has no effect.                                                                                                                                                      | Reports `no-invalid-boolean-binding`. You can disable the target check separately from the value check. |
 
+### Rendering helpers in child parts
+
+The [pinned legacy CLI](research/2026-12-26-rendering-helpers.md) reported zero problems for the [five rendering examples](../tests/fixtures/reference/apps/playground/examples/rendering.ts). It has no equivalent coverage report. TS7 checks the callback result of a direct Lit `map`, the content passed to `cache` and `keyed`, and the possible fulfillments and fallback of `until`. Both profiles pass these examples with `--fail-on-incomplete`. That flag still fails the [unknown callback and fulfillment](../tests/fixtures/reference/apps/playground/examples/rendering-unknown.ts). Stored generators with unknown yields, unverified directive calls and unresolved thenables can leave checks incomplete.
+
+### Generic data attributes
+
+Use `?data-loading=${busy}` to toggle a CSS selector such as `[data-loading]`. Both profiles accept a boolean or nullish expression on a resolved HTML, custom or SVG element. A declared alias or a configured HTML attribute keeps its own semantics. The [browser and CLI comparison](research/2026-12-26-data-presence.md) explains why TS7 rejects a string such as `"false"` in the toggle and a boolean in ordinary `data-loading=${busy}`. Legacy accepts both.
+
 ### Component discovery
 
-| Scenario                                                                        | Legacy                                                        | TS7                                                                                                                         |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.            |
-| A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Resolves `options` and recognizes `aka`.                      | Keeps the property type but misses `aka`. Use `@property({attribute: 'aka'})` to make the alias visible.[^property-options] |
+| Scenario                                                                        | Legacy                                                        | TS7                                                                                                                  |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.     |
+| A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Recognizes `aka` and warns about `typo` in both forms.        | Recognizes `aka`, warns about `typo` and checks the declared property type as for inline options.[^property-options] |
+
+[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#113](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/113) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer-ts7/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/33).
 
 ### VS Code and styles
 
@@ -96,7 +107,7 @@ Both commands support `code`, `list` and `markdown`. In the counter fixture, bot
 
 ### Command migration evidence
 
-Use the migration guide to update project settings, flags and CI scripts.[^migration]
+Use the migration guide to update project settings, flags and CI scripts.[^migration] The CLI and editor now reject eight Boolean rule switches. [Migrate them to explicit rule levels](cli-migration.md#replace-retired-rule-switches) before sharing the project configuration.
 
 | Scenario                                                                                     | Legacy CLI                                                                        | TS7 CLI                                                                                                                    |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -128,19 +139,32 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | Custom Elements Manifests                     | Pending, no upstream fixture                         | Uses manifests for early editor suggestions and attribute metadata.                                                           |
 | CSS and SCSS                                  | Upstream parser reference only                       | Checks embedded styles and provides editor features in standalone files.                                                      |
 | Completion, hover and definition              | Partially verified on local and installed components | Supports markup and embedded styles.                                                                                          |
-| Diagnostics and quick fixes                   | Partially verified for missing imports               | Both hosts report diagnostics. The extension has no Lit quick fixes.                                                          |
-| Rename, formatting, folding and auto-close    | Pending, no upstream fixture                         | No Lit-specific providers.                                                                                                    |
+| Analyze Active File                           | Upstream reference for a terminal command            | Reports current Lit errors, warnings and coverage gaps for one file. Verified in the installed VSIX.[^active-file]            |
+| Diagnostics and quick fixes                   | Partially verified for missing imports               | [Name, modifier and map fixes][fix-tests] verified in the [editor][fix-editor] and VSIX. Imports remain manual.               |
+| Tag closing                                   | [Legacy HTML service][legacy-close] and 2.0.3 probe  | [Native Preview][closing-editor] closes static tags. [Core][closing-core] also completes the nearest name after `</`.         |
+| Local custom element tag rename               | [Tag visitor][legacy-rename] and 2.0.3 probe         | [Core][rename-core] and [VS Code][rename-editor] cover one registration, global type-map keys and paired HTML tags.           |
+| Markup folding                                | [Outlining visitor][legacy-fold] and 2.0.3 probe     | [Core][fold-core] locates paired bodies. [VS Code][fold-editor] folds whole lines alongside TypeScript ranges.                |
+| HTML formatting                               | 2.0.3 analyzer probe, no upstream fixture            | [VS Code][format-editor] adds [HTML indentation][format-core] to Native Preview document and selection edits.                 |
 | Unsaved buffers and project references        | Partially verified for unsaved edits to the counter  | Tracks unsaved edits and reads referenced projects. Live rebuilding of the entire reference graph remains unverified.         |
-| Public indexing API                           | Upstream reference for indexing                      | No public equivalent yet.                                                                                                     |
+| Public indexing API                           | Pinned [indexer tests][legacy-index]                 | [`indexFile`][index-guide] exports verified markup references in source order. [TS7 cases][index-tests] cover both modes.     |
+
+In a direct 2.0.3 analyzer check, a dynamic tag could produce a synthetic closing name, and a closing tag separated from its opener by an expression could be duplicated. TS7 requires a directly written name and skips matched opening tags even across interpolations.
+
+In a two-file control, `lit-analyzer` 2.0.3 returned four markup locations for `x-card` after analysis. The registration and global map key were absent from those locations. Native Preview 1.0.2 with SDK 7.1.0-beta alone rejected requests on both tags and the registration. Starting on the global map key changed just that key. The TS7 Lit provider returned all six locations. The [editor test][rename-editor] also covers an authored declaration file and an unopened JSX source containing a Lit template. Check [the supported entry points and limits][rename-guide] before applying a rename.
+
+In the 2.0.3 analyzer, `getOutliningSpansInFile` returned spans for both elements in `<div><span>Hello</span></div>` on one line. The [TS7 extension](../packages/vscode-extension/MARKETPLACE.md#fold-markup) requires a full intervening line and explicit tags. In VS Code 1.140.0, Native Preview 1.0.2 supplied function and template folds. The Lit provider added the nested element ranges. When a template and an element started on the same line, VS Code kept one fold at that start.
+
+In a `lit-analyzer` 2.0.3 control, formatting collapsed a double space in text and damaged the boundary of a multiline interpolation. TS7 limits its [HTML edits](../packages/vscode-extension/MARKETPLACE.md#format-html-indentation) to existing line prefixes. With VS Code 1.140.0, Native Preview 1.0.2 and SDK 7.1.0-beta, the native document response indented a `return` statement. Lit used that new indentation for the template. The native selection response was empty, and Lit indented only the selected lines. [Repeat the two commands](../packages/vscode-extension/README.md#run-the-checks) to check cancellation and restart recovery too.
 
 ### TS7 coverage limits
 
 | Area                           | What to expect                                                                                                                                                                                                                                          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Accessors                      | TS7 uses the setter parameter for writes. Open type parameters, receiver-dependent setters, getter-only properties and `readonly` members can leave a write incomplete. Hover shows the getter type.[^property-hover]                                   |
+| Inline property literals       | [Contextual rechecks](architecture.md#contextual-property-writes) can recover failed array and object writes to explicitly annotated fields and setters on non-generic classes. Stored values and inherited members keep the ordinary result.           |
 | Generic fields                 | A generic component needs a [global mapping](#generic-element-registration) for property bindings. TS7 supplies the instantiated field type. Exposed errors, including errors inside arrays, make a write incomplete.                                   |
 | Attributes                     | In a mixed attribute, `null` and `undefined` contribute empty text. Lit's `noChange` preserves the previous value. An unknown converter can prevent value suggestions.                                                                                  |
-| Boolean bindings and listeners | Both analyzers check Boolean inputs more strictly than Lit's runtime truthiness check. TS7 accepts call signatures or the global `Function` type on a listener or its `handleEvent` member. TS7 does not infer callback parameters from event metadata. |
+| Boolean bindings and listeners | TS7 checks [data toggles](#generic-data-attributes) more strictly than legacy or Lit. For listeners or their `handleEvent` members it accepts call signatures or the global `Function` type. It does not infer callback parameters from event metadata. |
 | Dynamic tags                   | TS7 can resolve a whole tag name from a Lit `literal` without substitutions, directly or through one same-file `const`. An unresolved value such as `unsafeStatic` can prevent checks in that template. Nested templates remain independent.            |
 | Imports                        | The missing-import check follows static paths to registration modules. It cannot tell whether a separate bootstrap or a dynamic import will run.                                                                                                        |
 | Installed packages             | **F12** can open original source through a verified declaration map. The CLI and editor check against the installed package until you rebuild it.                                                                                                       |
@@ -150,6 +174,26 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | SVG Boolean values             | Both profiles require [explicit text](svg.md#pass-boolean-values-as-text) for `focusable` and `preserveAlpha`. The `?` prefix controls attribute presence.                                                                                              |
 | Highlighting                   | Grammars recognize `html`, `svg` and `css` spellings in TS, TSX, JS and JSX. Highlighting can differ from semantic checks for renamed imports or unrelated functions with the same name.                                                                |
 | Editor updates                 | VS Code checks open project files on typing or saving. Closed files and dependencies can supply metadata. The extension keeps up to eight projects by default.                                                                                          |
+| Markup index                   | Only exact opening tags and binding names with definition targets qualify. Events require documentation or dispatch evidence. Assignments and metadata alone can lack a target. See the [installed client][index-client].                               |
+
+[legacy-rename]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/document-analyzer/html/rename-locations/rename-locations-for-tag-name.ts
+[rename-editor]: ../packages/vscode-extension/e2e/rename.ts
+[rename-core]: ../packages/analyzer-core/test/tag-rename.test.ts
+[rename-guide]: ../packages/vscode-extension/MARKETPLACE.md#rename-a-local-custom-element
+[legacy-close]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/document-analyzer/html/lit-html-vscode-service.ts#L21-L33
+[closing-editor]: ../packages/vscode-extension/e2e/closing.ts
+[closing-core]: ../packages/analyzer-core/test/markup-closing.test.ts
+[legacy-fold]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/analyze/document-analyzer/html/lit-html-document-analyzer.ts#L119
+[fold-core]: ../packages/analyzer-core/test/markup-folding.test.ts
+[fold-editor]: ../packages/vscode-extension/e2e/folding.ts
+[format-core]: ../packages/analyzer-core/test/markup-formatting.test.ts
+[format-editor]: ../packages/vscode-extension/e2e/formatting.ts
+[legacy-index]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/test/indexer/index-entries.ts
+[index-guide]: ../packages/analyzer-core/README.md#index-markup-references
+[index-tests]: ../packages/analyzer-core/test/markup-index.test.ts
+[index-client]: ../tests/installed-consumer.ts
+[fix-tests]: ../packages/analyzer-core/test/markup-actions.test.ts
+[fix-editor]: ../packages/vscode-extension/e2e/quick-fixes.ts
 
 ## Rule matrix
 
@@ -159,13 +203,13 @@ Structural checks take priority over value checks. Specialized attribute checks 
 
 | Rule ID                                      | Default | Strict | Owner       | Legacy baseline                | TS7 verification and limits                                                                                                     |
 | -------------------------------------------- | ------- | ------ | ----------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `no-boolean-in-attribute-binding`            | error   | error  | Binding     | verified                       | Verified — Presence, interpolated booleans and ARIA                                                                             |
+| `no-boolean-in-attribute-binding`            | error   | error  | Binding     | verified                       | Verified — Presence, [data text](#generic-data-attributes), interpolated booleans and ARIA                                      |
 | `no-complex-attribute-binding`               | error   | error  | Binding     | verified                       | Verified — Object serialization and complex targets                                                                             |
 | `no-expressionless-property-binding`         | error   | error  | Markup      | pending — no upstream fixture  | Verified — Static property, event and toggle names                                                                              |
 | `no-incompatible-property-type`              | warn    | error  | Declaration | verified                       | Verified — Identity, missing conversion and [tuples][tuples]                                                                    |
-| `no-incompatible-type-binding`               | error   | error  | Binding     | verified                       | Verified — Writes, native keywords, toggle sources and element numbers                                                          |
+| `no-incompatible-type-binding`               | error   | error  | Binding     | verified                       | Verified — Writes, native keywords, [toggle sources](#generic-data-attributes) and element numbers                              |
 | `no-invalid-attribute-name`                  | error   | error  | Declaration | pending — no upstream fixture  | Verified — Effective literal names in the selected file                                                                         |
-| `no-invalid-boolean-binding`                 | error   | error  | Binding     | pending — 3 skipped            | Verified — Non-Boolean targets, separate from value types                                                                       |
+| `no-invalid-boolean-binding`                 | error   | error  | Binding     | pending — 3 skipped            | Verified — Non-Boolean targets and [data presence](#generic-data-attributes)                                                    |
 | `no-invalid-css`                             | warn    | error  | CSS         | pending — no upstream fixture  | Verified — Mapped CSS and configured SCSS                                                                                       |
 | `no-invalid-directive-binding`               | error   | error  | Binding     | verified                       | Verified — Identity, placement, arity and map output conversion                                                                 |
 | `no-invalid-tag-name`                        | error   | error  | Declaration | pending — no upstream fixture  | Verified — Global registrations including rejected names                                                                        |
@@ -178,7 +222,7 @@ Structural checks take priority over value checks. Specialized attribute checks 
 | `no-property-visibility-mismatch`            | off     | warn   | Declaration | verified                       | Verified — Reactive public fields and internal state                                                                            |
 | `no-unclosed-tag`                            | warn    | error  | Markup      | verified                       | Verified — Required HTML end tags, including non-void `/>`                                                                      |
 | `no-unintended-mixed-binding`                | warn    | warn   | Markup      | verified                       | Verified — Accidental quote or brace, excluding the closing slash                                                               |
-| `no-unknown-attribute`                       | off     | warn   | Binding     | verified                       | Verified — Aliases, HTML and SVG names, directive coexistence                                                                   |
+| `no-unknown-attribute`                       | off     | warn   | Binding     | verified                       | Verified — Aliases, [scoped HTML names](#native-html-attributes), SVG and directive coexistence                                 |
 | `no-unknown-event`                           | off     | off    | Binding     | verified                       | Verified — Warns only on proven absence; incomplete evidence stays in coverage and CEM editor documentation is rule-independent |
 | `no-unknown-property`                        | off     | warn   | Binding     | verified                       | Verified — Known instances and writable evidence                                                                                |
 | `no-unknown-slot`                            | off     | warn   | Binding     | verified                       | Verified — Literal slots on direct children                                                                                     |
@@ -186,6 +230,12 @@ Structural checks take priority over value checks. Specialized attribute checks 
 
 [tuples]: ./research/2026-12-25-tuple-array-converters.md
 [listeners]: ./research/2026-12-25-global-function-listeners.md
+
+### Native HTML attributes
+
+On the four bindings in [#112](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/112), `lit-analyzer` 2.0.3 in strict mode warned only on the typo `datetim`. The [TS7 CLI example](../packages/analyzer-cli/e2e/playground.test.ts) checks the same names. Both profiles accept `time[datetime]`, `img[srcset]` and `img[src]`. Only `datetim` leaves incomplete coverage. Strict mode adds a warning on the original name.
+
+The [eager and lazy checks](../tests/shared-binding-facts.test.ts) also cover completion, hover and overrides. The [pinned vocabulary](known-deviations.md#bd-7-rules-and-language-features-resolve-some-facts-separately) can include historical names and miss newer ones. DOM properties alone cannot supply absent attributes.
 
 ### Generic element registration
 
@@ -274,6 +324,8 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 
 [^roadmap]: [Issue #10 tracks editor features and the public indexing API](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10).
 
+[^active-file]: The [legacy command](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/vscode-lit-plugin/src/extension.ts#L201-L218) asks for a path or glob and runs the CLI in a terminal. In TS7, [analyze the active file](../packages/vscode-extension/MARKETPLACE.md#analyze-the-active-file) to include eligible unsaved edits. Use the [CLI](../packages/analyzer-cli/README.md) to check a directory or glob on disk. Tests cover the [active editor](../packages/vscode-extension/e2e/providers.ts), [independent projects](../packages/vscode-extension/e2e/selective.ts) and [installed VSIX](../packages/vscode-extension/test/packaging/installed-driver.ts).
+
 [^setup]: [Enable TS7 template checks in VS Code](../packages/vscode-extension/MARKETPLACE.md#enable-template-checks) or [install lit-plugin for classic TypeScript](https://marketplace.visualstudio.com/items?itemName=runem.lit-plugin).
 
 [^editor]: [VS Code comparison and reproduction steps](research/2026-12-22-lit-editor.md).
@@ -282,7 +334,7 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 
 [^material]: [Material Web CLI results by binding type](research/2026-12-13-material-cli-coverage.md#rerun-on-december-22-2026).
 
-[^property-options]: [Issue #99 tracks support for constant options passed to `@property`](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/99).
+[^property-options]: The [strict CLI test](../packages/analyzer-cli/e2e/playground.test.ts) compares both forms in [the example for #99](../tests/fixtures/reference/apps/playground/examples/property-options.ts). TS7 requires an earlier same-file `const` object used only in verified property decorators. Imported, mutated or escaped objects leave attribute checks incomplete. The [registry tests](../tests/registry-integration.test.ts) cover inheritance, disabled attributes and installed JavaScript.
 
 [^cli]: [Historical CLI](../tests/legacy-cli-baseline.test.ts), [current CLI](../packages/analyzer-cli/e2e/configuration.test.ts) and [TS7 project selection and exit policy](../packages/analyzer-cli/e2e/project.test.ts).
 

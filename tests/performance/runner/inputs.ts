@@ -15,7 +15,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {dirname, isAbsolute, join, resolve, sep} from 'node:path';
-import {packages} from './dependencies.js';
+import {manifest, packages} from './dependencies.js';
+import type {ReferenceVersion} from '../../scenarios/reference-apps.js';
 
 const products = [
   'tsconfig.base.json',
@@ -59,6 +60,41 @@ function git(...args: string[]) {
 
 function digest(value: Buffer | string) {
   return createHash('sha256').update(value).digest('hex');
+}
+
+// Exact assertion files from before the workspace declared a contract version.
+const reviewed = new Map<string, ReferenceVersion>([
+  ['a81dccbda3d4ad30e40f16ca5a243d891259ac5f5d589843c55e26269b4f19ee', 1],
+  ['956a8c0da90c26def6c3d80b9c243d8da73d506090c13318394ffa83c7d12621', 2],
+  ['258c3fda54b41b94db48af9c6a3572bf3400a8eb11c26eb817dd818a0b8a7db3', 3],
+  ['fa9ad6b5a341aab6cab6bdffab29b2a47ec3e6a3f63eda54599bde14892fbc98', 4],
+]);
+
+export function referenceContract(
+  source: Endpoint,
+  root: string
+): {
+  version: ReferenceVersion;
+  origin: string;
+  sha256?: string;
+} {
+  const {testContracts} = manifest(root, '.');
+  if (testContracts !== undefined) {
+    const version = testContracts?.['cli-reference'];
+    assert.ok(version === 4, 'Invalid cli-reference version in ' + source.id);
+    return {version, origin: 'manifest'};
+  }
+
+  const path = 'tests/scenarios/reference-apps.ts';
+  const edited = Object.hasOwn(source.edits, path);
+  const sha256 = edited
+    ? source.edits[path]
+    : digest(
+        execFileSync('git', ['cat-file', 'blob', source.revision + ':' + path])
+      );
+  const version = reviewed.get(sha256);
+  assert.ok(version, 'Unrecognized cli-reference assertions in ' + source.id);
+  return {version, origin: edited ? source.kind : 'commit', sha256};
 }
 
 function entries(root: string, paths: string[], copyTo?: string) {

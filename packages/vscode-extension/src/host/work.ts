@@ -57,7 +57,13 @@ export interface StartupWait {
 }
 
 export type FeatureKind =
-  'completion' | 'definition' | 'hover' | 'colors' | 'colorPresentation';
+  | 'completion'
+  | 'definition'
+  | 'hover'
+  | 'colors'
+  | 'colorPresentation'
+  | 'rename'
+  | 'codeAction';
 type Outcome =
   | 'returned'
   | 'empty'

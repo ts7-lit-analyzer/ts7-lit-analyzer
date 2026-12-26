@@ -5,13 +5,16 @@ import {dirname, join} from 'node:path';
 import * as vscode from 'vscode';
 import {
   change,
+  completionLabel,
   findings,
   open,
+  replacementRange,
   until,
 } from '../../packages/vscode-extension/e2e/providers.js';
 import {problemLine} from './problem-line.js';
 import {waitForWorkspaceWatcher} from './workspace-watcher.js';
 import type {TestHost} from '../../packages/vscode-extension/test/helpers/host-api.js';
+import type {ProjectRuntime} from '../../packages/vscode-extension/src/host/project-runtime.js';
 
 const workspace = process.env.REFERENCE_WORKSPACE;
 const apps = ['catalog', 'offers', 'playground'];
@@ -35,7 +38,7 @@ function fresh(app: string, file = 'src/main.ts') {
     .filter((line) => /  (error|warning)  /.test(line));
 }
 
-function freshCoverage(app: string, file: string) {
+function freshCoverage(app: string, file: string, status = 1) {
   assert.ok(workspace);
   assert.ok(process.env.REFERENCE_NODE);
   const cli = join(
@@ -48,7 +51,7 @@ function freshCoverage(app: string, file: string) {
     {cwd: join(workspace, 'apps', app), encoding: 'utf8'}
   );
   assert.ifError(result.error);
-  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.status, status, result.stderr);
   return result.stdout
     .split(/\r?\n/)
     .filter((line) => line.includes('  issue  '));
@@ -86,14 +89,94 @@ async function verifyDirectiveCoverage(host: TestHost) {
   }
 }
 
+async function verifyNativeAttributes(host: TestHost) {
+  const file = 'native-attributes.ts';
+  const expected = fresh('playground/examples', file);
+  assert.equal(expected.length, 1);
+  const coverage: unknown[] = [];
+  const logger = host.testing.logger;
+  const verbose = logger.verbose;
+  logger.verbose = function (event, fields) {
+    if (
+      event === 'analysis.incomplete.details' &&
+      Array.isArray(fields?.issues)
+    ) {
+      for (const issue of fields.issues) {
+        if (issue.file?.endsWith('/' + file)) {
+          coverage.push({code: fields.code, range: issue.range});
+        }
+      }
+    }
+
+    return verbose.call(this, event, fields);
+  };
+
+  try {
+    const doc = await open('apps/playground/examples/' + file);
+    await until(
+      'native attribute warning and coverage',
+      () => findings(doc).length === 1 && coverage.length > 0
+    );
+    await host.orchestration.idle();
+    assert.deepEqual(
+      findings(doc).map((item) => problemLine(doc, item, '')),
+      expected
+    );
+    const start = doc.getText().indexOf('datetim=');
+    assert.deepEqual(coverage, [
+      {
+        code: 'unknown-template-member',
+        range: {start, end: start + 'datetim'.length},
+      },
+    ]);
+
+    for (const name of ['datetime', 'srcset']) {
+      const position = doc.positionAt(doc.getText().indexOf(name + '=') + 2);
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+        'vscode.executeCompletionItemProvider',
+        doc.uri,
+        position
+      );
+      const matches = list.items.filter(
+        (item) =>
+          item.kind === vscode.CompletionItemKind.Field &&
+          completionLabel(item) === name
+      );
+      assert.equal(matches.length, 1, name);
+      assert.ok(matches[0].documentation);
+      const range = replacementRange(matches[0]);
+      assert.equal(doc.getText(range), name);
+
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+        'vscode.executeHoverProvider',
+        doc.uri,
+        position
+      );
+      const attributes = hovers.filter((hover) =>
+        hover.contents.some(
+          (content) =>
+            typeof content !== 'string' &&
+            content.value.includes(`(attribute) ${name}: string`)
+        )
+      );
+      assert.equal(attributes.length, 1, name);
+      assert.ok(attributes[0].range?.isEqual(range));
+    }
+  } finally {
+    logger.verbose = verbose;
+  }
+}
+
 async function verifyExamples(host: TestHost) {
   const project = 'playground/examples';
+  let verifyDataPresence: (() => void) | undefined;
   for (const [file, count] of [
-    ['bindings.ts', 6],
-    ['cases.ts', 9],
+    ['bindings.ts', 5],
+    ['cases.ts', 8],
+    ['data-presence.ts', 4],
     ['listeners.ts', 1],
     ['tuple-properties.ts', 1],
-    ['property-options.ts', 3],
+    ['property-options.ts', 4],
   ] as const) {
     const expected = fresh(project, file).sort();
     assert.equal(expected.length, count, file);
@@ -103,13 +186,20 @@ async function verifyExamples(host: TestHost) {
       () => findings(doc).length === count
     );
     await host.orchestration.idle();
-    assert.deepEqual(
-      findings(doc)
-        .map((item) => problemLine(doc, item, ''))
-        .sort(),
-      expected,
-      file
-    );
+    const verifySavedFindings = () => {
+      assert.deepEqual(
+        findings(doc)
+          .map((item) => problemLine(doc, item, ''))
+          .sort(),
+        expected,
+        file
+      );
+    };
+
+    verifySavedFindings();
+    if (file === 'data-presence.ts') {
+      verifyDataPresence = verifySavedFindings;
+    }
 
     if (file === 'tuple-properties.ts') {
       const [problem] = findings(doc);
@@ -169,10 +259,58 @@ async function verifyExamples(host: TestHost) {
       );
       assert.equal(target.getText(links[0].targetSelectionRange), 'quantity');
 
+      await verifyIconEdits(host, doc, expected);
       await verifyListDefault(host, doc, expected);
     }
   }
+
   await verifyEventEvidence(host);
+  assert.ok(verifyDataPresence);
+  return verifyDataPresence;
+}
+
+async function verifyIconEdits(
+  host: TestHost,
+  doc: vscode.TextDocument,
+  saved: string[]
+) {
+  const valid = "<my-header .leftIcons=${['back']}";
+  const typo = valid.replace('back', 'typo');
+  const icons = "('back' | 'search')[]";
+  const narrow = "'search'[]";
+  const report = () =>
+    findings(doc)
+      .map((item) => problemLine(doc, item, ''))
+      .sort();
+
+  for (const [before, after, target] of [
+    [valid, typo, '("back" | "search")[]'],
+    [typo, valid, undefined],
+    [icons, narrow, '"search"[]'],
+    [narrow, icons, undefined],
+  ] as const) {
+    const expected = target
+      ? [
+          ...saved,
+          `bindings.ts:51:41–51:50  error  Type 'string[]' is not assignable to '${target}'.  (no-incompatible-type-binding)`,
+        ].sort()
+      : saved;
+    await change(doc, before, after);
+    await until(
+      'current inline icon findings',
+      () => findings(doc).length === expected.length
+    );
+    await host.orchestration.idle();
+    assert.ok(doc.isDirty);
+    assert.deepEqual(report(), expected);
+    assert.ok(await doc.save());
+    await host.orchestration.idle();
+    assert.deepEqual(
+      fresh('playground/examples', 'bindings.ts').sort(),
+      expected
+    );
+    assert.deepEqual(report(), expected);
+  }
 }
 
 async function verifyListDefault(
@@ -373,6 +511,135 @@ async function verifyListenerEdit(
   assert.deepEqual(report(), saved);
 }
 
+async function verifyRenderingEdits(host: TestHost) {
+  const project = 'playground/examples';
+  const file = 'rendering.ts';
+  const doc = await open('apps/' + project + '/' + file);
+  const coordinator = host.testing.coordinator();
+  const runtime = await until('saved rendering helpers', () => {
+    const key = coordinator.associations.get(doc.uri.toString(true));
+    const current = key ? coordinator.runtimes.get(key) : undefined;
+    return current?.published.has(doc.fileName) ? current : undefined;
+  });
+  const issues = () => runtime.published.get(doc.fileName)?.issues;
+  const original = doc.getText();
+  const known = original.replace(
+    'const view',
+    'html`<input .value=${42}>`;\nconst view'
+  );
+  const call = "until(Promise.resolve(view), 'Loading')";
+  const uncertain = "until(Promise.resolve(view as unknown), 'Loading')";
+  const changed = known.replace(call, uncertain);
+  const start = changed.indexOf(uncertain);
+  assert.ok(start >= 0);
+  assert.deepEqual(issues(), []);
+  assert.deepEqual(findings(doc), []);
+
+  for (const text of [known, changed, known, original]) {
+    const previous = runtime.acceptedRevision;
+    await change(doc, doc.getText(), text);
+    await until(
+      'current rendering helper coverage',
+      () =>
+        runtime.acceptedRevision > previous &&
+        !runtime.stale &&
+        runtime.published.get(doc.fileName)?.sourceLength === text.length
+    );
+    await host.orchestration.idle();
+    assert.deepEqual(
+      issues()?.map(({code, range}) => ({code, range})),
+      text === changed
+        ? [
+            {
+              code: 'binding-type-unavailable',
+              range: {start, end: start + uncertain.length},
+            },
+          ]
+        : []
+    );
+    const problems = findings(doc).map((item) => problemLine(doc, item, ''));
+    assert.equal(problems.length, text === original ? 0 : 1);
+    if (text !== original) {
+      assert.match(problems[0], /:7:14–7:19 .*no-incompatible-type-binding/);
+    }
+
+    if (doc.isDirty) {
+      assert.ok(await doc.save());
+      await host.orchestration.idle();
+    }
+
+    assert.deepEqual(fresh(project, file), problems);
+    if (text !== original) {
+      assert.equal(
+        freshCoverage(project, file).length,
+        text === changed ? 1 : 0
+      );
+    }
+  }
+}
+
+async function verifyConditionalEdit(
+  host: TestHost,
+  catalog: vscode.TextDocument,
+  runtime: ProjectRuntime,
+  saved: string[]
+) {
+  const currentIssues = () => runtime.published.get(catalog.fileName)?.issues;
+  const inline =
+    'when(selected, () => html`<p>Selected: ${selected?.name}</p>`)';
+  const uncertain = inline.slice(0, -1) + ', () => undefined as unknown)';
+  const start = catalog.getText().indexOf(inline);
+  assert.ok(start >= 0);
+  assert.deepEqual(currentIssues(), []);
+  assert.deepEqual(freshCoverage('catalog', 'src/main.ts', 0), []);
+
+  for (const [before, after] of [
+    [inline, uncertain],
+    [uncertain, inline],
+  ]) {
+    const previous = runtime.acceptedRevision;
+    await change(catalog, before, after);
+    await until(
+      'current Catalog conditional coverage',
+      () =>
+        runtime.acceptedRevision > previous &&
+        !runtime.stale &&
+        runtime.published.get(catalog.fileName)?.sourceLength ===
+          catalog.getText().length
+    );
+    await host.orchestration.idle();
+    assert.deepEqual(
+      findings(catalog).map((item) => problemLine(catalog, item)),
+      saved
+    );
+    assert.deepEqual(
+      currentIssues()?.map(({code, range}) => ({code, range})),
+      after === uncertain
+        ? [
+            {
+              code: 'binding-type-unavailable',
+              range: {start, end: start + after.length},
+            },
+          ]
+        : []
+    );
+    assert.equal(
+      runtime.coverage?.analysis
+        .get('binding-type-unavailable')
+        ?.owners.has(catalog.fileName) ?? false,
+      after === uncertain
+    );
+  }
+
+  if (catalog.isDirty) {
+    assert.ok(await catalog.save());
+    await host.orchestration.idle();
+  }
+
+  assert.deepEqual(fresh('catalog'), saved);
+  assert.deepEqual(currentIssues(), []);
+}
+
 export async function run() {
   assert.ok(workspace);
   const extension = vscode.extensions.getExtension<TestHost>(
@@ -381,7 +648,9 @@ export async function run() {
   assert.ok(extension);
   const host = await extension.activate();
   await verifyDirectiveCoverage(host);
-  await verifyExamples(host);
+  await verifyNativeAttributes(host);
+  await verifyRenderingEdits(host);
+  const verifyDataPresence = await verifyExamples(host);
   const docs: vscode.TextDocument[] = [];
   for (const app of apps) docs.push(await open('apps/' + app + '/src/main.ts'));
   const report = () =>
@@ -390,14 +659,18 @@ export async function run() {
   const initial = apps.map((app) => fresh(app));
   assert.deepEqual(
     initial.map((items) => items.length),
-    [1, 0, 1]
+    [0, 0, 0]
   );
-  await until(
-    'saved initial shop diagnostics',
-    () => JSON.stringify(report()) === JSON.stringify(initial)
+  const coordinator = host.testing.coordinator();
+  await until('current saved shop analyses', () =>
+    docs.every((doc) => {
+      const key = coordinator.associations.get(doc.uri.toString(true));
+      const runtime = key && coordinator.runtimes.get(key);
+      return runtime && !runtime.stale && runtime.published.has(doc.fileName);
+    })
   );
   await host.orchestration.idle();
-  const coordinator = host.testing.coordinator();
+  assert.deepEqual(report(), initial);
   const runtimes = docs.map((doc) => {
     const key = coordinator.associations.get(doc.uri.toString(true));
     assert.ok(key);
@@ -408,6 +681,10 @@ export async function run() {
   const watches = coordinator.server.watches;
   assert.ok(watches);
   assert.equal(new Set(runtimes).size, 3);
+
+  await verifyConditionalEdit(host, docs[0], runtimes[0], initial[0]);
+  assert.deepEqual(report(), initial);
+
   const file = join(workspace, 'packages/components/src/product-card.ts');
   await waitForWorkspaceWatcher(dirname(file));
   await host.orchestration.idle();
@@ -432,6 +709,7 @@ export async function run() {
   );
   await host.orchestration.idle();
   assert.deepEqual(report(), initial);
+  verifyDataPresence();
   const control = runtimes[2];
   const revision = control.revision;
   const versions = docs.map((doc) => doc.version);
@@ -464,7 +742,7 @@ export async function run() {
     const expected = apps.map((app) => fresh(app));
     assert.deepEqual(
       expected.map((items) => items.length),
-      [2, 1, 1]
+      [1, 1, 0]
     );
     assert.deepEqual(expected[2], initial[2]);
     await until(
@@ -472,6 +750,7 @@ export async function run() {
       () => JSON.stringify(report()) === JSON.stringify(expected)
     );
     await host.orchestration.idle();
+    verifyDataPresence();
     assert.deepEqual(
       docs.map((doc) => doc.version),
       versions

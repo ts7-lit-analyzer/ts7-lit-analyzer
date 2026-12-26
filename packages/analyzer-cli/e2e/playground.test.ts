@@ -10,8 +10,8 @@ const cli = join(repository, 'packages/analyzer-cli/dist/bin.js');
 const playground = join(repository, 'tests/fixtures/reference/apps/playground');
 
 test('a closed stdout pipe takes precedence over a failed check', async () => {
-  const child = spawn(process.execPath, [cli, 'src/main.ts'], {
-    cwd: playground,
+  const child = spawn(process.execPath, [cli, 'data-presence.ts'], {
+    cwd: join(playground, 'examples'),
     timeout: 30000,
   });
   const closed = once(child, 'close');
@@ -46,6 +46,48 @@ function exampleOutput(file: string, status = 1, flags = ['--strict']) {
   return result.stdout.trimEnd();
 }
 
+test.each([
+  ['conditional', ['7:5–11:4']],
+  ['rendering', ['7:15–7:41', '8:15–8:57']],
+] as const)(
+  'only uncertain %s children trigger the incomplete exit policy',
+  (name, ranges) => {
+    const summary = 'Checked 1 file. 0 errors.';
+    const known = name + '.ts';
+    const unknown = name + '-unknown.ts';
+    const issue = [
+      ranges.length === 1
+        ? 'Incomplete coverage — 1 issue'
+        : 'Incomplete coverage — 2 issues',
+      '',
+      ...ranges.map(
+        (range) =>
+          `examples/${unknown}:${range}  issue  Cannot establish child semantics for 'div'.  (binding-type-unavailable)`
+      ),
+      '',
+    ];
+
+    for (const profile of ['--no-strict', '--strict']) {
+      const fail = [profile, '--fail-on-incomplete'];
+      assert.equal(exampleOutput(known, 0, [profile]), summary);
+      assert.equal(exampleOutput(known, 0, fail), summary);
+      assert.equal(
+        exampleOutput(unknown, 0, [profile]),
+        [...issue, summary].join('\n')
+      );
+      assert.equal(
+        exampleOutput(unknown, 1, fail),
+        [
+          ...issue,
+          'Incomplete coverage (--fail-on-incomplete)',
+          '',
+          summary,
+        ].join('\n')
+      );
+    }
+  }
+);
+
 test('the Playground strict profile reports its exact findings and coverage gaps', () => {
   assert.equal(
     exampleOutput('cases.ts'),
@@ -53,7 +95,6 @@ test('the Playground strict profile reports its exact findings and coverage gaps
       "examples/cases.ts:37:19–37:25  error  Type '42' is not assignable to '[number, number]'.  (no-incompatible-type-binding)",
       "examples/cases.ts:38:19–38:26  warning  Unknown slot 'missing'.  (no-unknown-slot)",
       "examples/cases.ts:40:11–40:19  warning  Unknown property 'readonly' on <input>.  (no-unknown-property)",
-      "examples/cases.ts:40:29–40:40  error  Boolean binding 'data-active' targets a non-boolean attribute.  (no-invalid-boolean-binding)",
       "examples/cases.ts:41:8–41:15  warning  Unknown attribute 'viewbox' on <svg>.  (no-unknown-attribute)",
       "examples/cases.ts:41:36–41:47  warning  Unknown attribute 'unknown-svg' on <circle>.  (no-unknown-attribute)",
       'examples/cases.ts:42:4–42:18  warning  Unknown HTML element <unknown-sample>.  (no-unknown-tag-name)',
@@ -65,8 +106,47 @@ test('the Playground strict profile reports its exact findings and coverage gaps
       "examples/cases.ts:37:33–37:39  issue  Cannot establish property semantics for 'locked'.  (binding-type-unavailable)",
       "examples/cases.ts:40:11–40:19  issue  Cannot establish property semantics for 'readonly'.  (unknown-template-member)",
       '',
-      'Checked 1 file. 4 errors. 5 warnings.',
+      'Checked 1 file. 3 errors. 5 warnings.',
     ].join('\n')
+  );
+});
+
+test('both profiles distinguish data presence from explicit targets and ordinary text', () => {
+  const expected = [
+    "examples/data-presence.ts:18:20–18:32  error  Type 'string' is not assignable to 'boolean | null | undefined'.  (no-incompatible-type-binding)",
+    "examples/data-presence.ts:19:15–19:25  error  Boolean binding 'data-label' targets a non-boolean attribute.  (no-invalid-boolean-binding)",
+    "examples/data-presence.ts:21:8–21:20  error  Serialize the boolean value for 'data-loading' explicitly as text.  (no-boolean-in-attribute-binding)",
+    "examples/data-presence.ts:22:29–22:33  error  Boolean binding 'type' targets a non-boolean attribute.  (no-invalid-boolean-binding)",
+    '',
+    'Checked 1 file. 4 errors.',
+  ].join('\n');
+
+  assert.equal(exampleOutput('data-presence.ts', 1, ['--no-strict']), expected);
+  assert.equal(exampleOutput('data-presence.ts'), expected);
+});
+
+test('only the misspelled native attribute leaves incomplete coverage', () => {
+  const file = 'native-attributes.ts';
+  const location = 'examples/native-attributes.ts:10:11–10:18';
+  const coverage = [
+    'Incomplete coverage — 1 issue',
+    '',
+    `${location}  issue  Cannot establish attribute semantics for 'datetim'.  (unknown-template-member)`,
+    '',
+  ];
+  const silent = [...coverage, 'Checked 1 file. 0 errors.'].join('\n');
+  const warning = [
+    `${location}  warning  Unknown attribute 'datetim' on <time>.  (no-unknown-attribute)`,
+    '',
+    ...coverage,
+    'Checked 1 file. 0 errors. 1 warning.',
+  ].join('\n');
+
+  assert.equal(exampleOutput(file, 0, ['--no-strict']), silent);
+  assert.equal(exampleOutput(file, 0), warning);
+  assert.equal(
+    exampleOutput(file, 0, ['--rules.no-unknown-attribute', 'off']),
+    silent
   );
 });
 
@@ -115,12 +195,12 @@ test('inline decorator options recognize aka and preserve the label type', () =>
   );
   assert.match(
     output,
-    /25:3–25:7  warning  Unknown attribute 'typo' on <inline-options>/
+    /25:3–25:7  warning  Unknown attribute 'typo' on <inline-options>\.  \(no-unknown-attribute\)/
   );
   assert.doesNotMatch(output, /property-options.ts:23:/);
 });
 
-test.skip('FIXME #99: constant decorator options preserve the alias, typo warning and label type', () => {
+test('constant decorator options preserve the alias, typo warning and label type', () => {
   const output = exampleOutput('property-options.ts');
   assert.match(
     output,
@@ -129,15 +209,16 @@ test.skip('FIXME #99: constant decorator options preserve the alias, typo warnin
   assert.doesNotMatch(output, /property-options.ts:18:/);
   assert.match(
     output,
-    /20:3–20:7  warning  Unknown attribute 'typo' on <referenced-options>/
+    /20:3–20:7  warning  Unknown attribute 'typo' on <referenced-options>\.  \(no-unknown-attribute\)/
   );
+
   assert.doesNotMatch(output, /Incomplete coverage/);
+  assert.match(output, /Checked 1 file\. 2 errors\. 2 warnings\.$/);
 });
 
-test('property writes use setter and registered field types and reproduce #105', () => {
+test('property writes use setter and field types and reject only the invalid icon', () => {
   const output = exampleOutput('bindings.ts');
   const expected = [
-    ['26:21–26:30', 'string[]', '("back" | "menu")[]'],
     ['27:21–27:30', 'string[]', '("back" | "menu")[]'],
     ['33:18–33:26', 'false', 'string | number'],
     ['38:18–38:23', 'number[]', 'string[]'],
@@ -150,8 +231,16 @@ test('property writes use setter and registered field types and reproduce #105',
         `examples/bindings.ts:${range}  error  Type '${source}' is not assignable to '${target}'.  (no-incompatible-type-binding)`
     ),
     '',
-    'Checked 1 file. 6 errors.',
+    'Checked 1 file. 5 errors.',
   ]);
+  assert.equal(
+    exampleOutput('cases.ts', 1, [
+      '--strict',
+      '--fail-fast',
+      'examples/bindings.ts',
+    ]),
+    output.replace('Checked 1 file.', 'Checked 1 of 2 files (stopped early).')
+  );
 });
 
 test('code summarizes Playground coverage until details are requested', () => {

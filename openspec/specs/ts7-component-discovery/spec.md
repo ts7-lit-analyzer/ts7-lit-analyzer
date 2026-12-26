@@ -1823,3 +1823,158 @@ Discovery SHALL use the checker type of a public setter parameter independent of
 - **WHEN** the checker returns a setter parameter containing an open class parameter or receiver-dependent `this` type, including `T | null`, `T[]` or `this["payload"]`
 - **THEN** the setter write is unavailable even when the tag map specializes the class
 - **AND** an independently established inherited setter keeps its own write type
+
+### Requirement: Embedded snapshot storage for expression queries
+
+The embedded context SHALL let its owner reuse registered expression nodes and intern opaque references for types obtained in that read lease. It MUST keep expression origins separate from member origins and reject access after the lease expires. Standalone queries and declaration checks MUST remain independently available.
+
+#### Scenario: Extraction already registered the node
+
+- **WHEN** an embedded caller resolves an expression at its registered range
+- **THEN** it receives the registered node without another traversal or source fetch, and repeated storage of its type returns the same snapshot reference
+- **AND** the reference never gains member successor eligibility through type equality
+
+#### Scenario: Concurrent sessions share source text
+
+- **WHEN** two readers have identical source text in different projects or a reader retains a replaced program
+- **THEN** the reference operation can only intern the type obtained from the selected node in its own captured program
+- **AND** a foreign type, foreign node or previous program's changed source cannot supply evidence for the current handle store even when numeric type IDs match
+
+#### Scenario: An expired reader attempts to store evidence
+
+- **WHEN** a caller attempts to use the embedded reference operation after the read completes
+- **THEN** it fails without changing the current handle store
+
+#### Scenario: Independent installed consumer
+
+- **WHEN** a standalone consumer loads the packed discovery API and queries expressions by position and range, compares references or checks installed mixin constraints
+- **THEN** these operations remain available without core, including rejection of an incompatible mixin base
+
+### Requirement: Inherited attributes through a local constructor mixin
+
+For a declaration-backed class whose constructor intersection preserves one public base, discovery SHALL retain that base's verified attribute aliases and conversions when the matching installed local helper demonstrably returns a subclass of the same base. It MUST preserve canonical declaration ownership and checker types, honor effective overrides and withhold unverified metadata without executing package code.
+
+#### Scenario: An installed helper adds an unrelated field
+
+- **WHEN** a linked or copied package has a constructor intersection of a constructor adding `active` and `typeof BaseField`, and the implementation returns its local class extending the single base parameter
+- **THEN** the mixed and direct subclasses expose the verified inherited `name` and Boolean `is-ready` mapping for `ready` with the same declaring owner in eager and lazy discovery
+- **AND** both invalid string writes to `.ready` still fail on their original property names and the additional field alone supplies no attribute
+
+#### Scenario: Two classes use the same local helper
+
+- **WHEN** the same helper wraps two different bases in one module
+- **THEN** each class preserves only its own base's verified aliases, conversions and declaring owner regardless of discovery order
+
+#### Scenario: Missing evidence and conflicting bases
+
+- **WHEN** only the undecorated declarations exist, multiple constructors compete for the base, the helper is shadowed or replaced, it returns an unrelated class, or the artifacts disagree on the base
+- **THEN** unsupported mappings remain incomplete and independent declaration types and verified mappings survive
+- **AND** an ambiguous contribution or conflicting field cannot establish the base mapping by name alone
+
+#### Scenario: A derived configuration replaces the inherited mapping
+
+- **WHEN** a verified subclass overrides the alias or disables the inherited attribute
+- **THEN** only the effective mapping remains and neither the old alias nor a guessed default is restored
+
+#### Scenario: The installed base is rebuilt
+
+- **WHEN** only the emitted JavaScript changes the verified alias and is then restored
+- **THEN** refreshed eager and lazy results agree with fresh discovery at each step, the previous view retains its original evidence and the active consumer sees only the current alias
+
+#### Scenario: A consumer augmentation changes the proof
+
+- **WHEN** a module augmentation introduces a conflicting base member for an added field and then removes it without changing installed artifacts
+- **THEN** both successful and failed local proofs are reconsidered and agree with fresh discovery in both modes while the direct subclass remains independently usable
+- **AND** an unrelated template-only change leaves the verified artifact reads and parses reusable
+
+### Requirement: Standalone registry views over discovery results
+
+The discovery package root SHALL export `RegistryView`, `createRegistryView`, and the framework-neutral member, property, attribute, event, slot, superclass, declaration and coverage queries. The read-only view MUST adopt the supplied discovery records and snapshot metadata and remain independent of core, live checker objects and mutable session indexes.
+
+#### Scenario: An installed library is indexed without an analyzer host
+
+- **WHEN** a caller imports the packed discovery root with core absent and indexes the results of eager collection or lazy enrichment
+- **THEN** the view resolves primary and alternate registrations and declaration identities, exposes iteration in record order, and returns explicit misses for absent keys
+- **AND** an inherited alias resolves to its property with the base declaration evidence, an instantiated generic member retains its collected type, and event, slot and superclass lookups preserve their recorded evidence
+- **AND** the lookup helpers preserve not-collected, incomplete and undocumented coverage independently
+
+#### Scenario: An input container outlives its original use
+
+- **WHEN** a caller reorders a result's component array or replaces its issue and overlay lists after constructing a view
+- **THEN** the view retains its original iteration, lookup results, issues and overlays while sharing the original `ProjectIdentity` and record objects by reference
+- **AND** disposing the session leaves the view readable but rejects further reference resolution on that session
+
+#### Scenario: A rebuilt dependency changes an alias
+
+- **WHEN** a verified installed base's alias changes and discovery refreshes the dependent component
+- **THEN** the new view resolves only the new mapping and agrees with fresh discovery, while the retained view still resolves the previous mapping
+- **AND** each view preserves its project, snapshot, generation, overlays, issues, observed importers and resolution counts when supplied
+
+#### Scenario: An edit changes only one of two equal member types
+
+- **WHEN** two components expose numeric members and a template supplies a numeric expression in either lookup order in eager and lazy mode
+- **AND** only one component changes type
+- **THEN** a fresh lookup observes the changed type, while only eligible reused members resolve through the successor with current read, write and signature handles of the requested kind
+- **AND** the session rejects the old expression, invalidated member, wrong reference kind and foreign reference, even if a retained view still exposes the old records
+
+### Requirement: Bounded embedded file layer
+
+An embedded project owner MAY read a private file layer of its captured final program inside the current lease. It SHALL serialize layer access, keep at most one live child for the project and limit its lifetime to the base and outstanding readers. Layer operations SHALL use the native project and checker of the layer only. They MUST NOT create public references, alter standalone discovery or assign domain meaning to the file text.
+
+#### Scenario: Exact reuse and replacement
+
+- **WHEN** a concurrent or later request specifies the same changed file texts on the same base and project
+- **THEN** the existing layer can serve both requests without another native update
+- **AND** a different set, different content or replacement base requires retiring the previous layer before deriving a new one directly from the current base
+
+#### Scenario: Lease expiry and release
+
+- **WHEN** a layer reader exits, fails, is cancelled or loses its base
+- **THEN** its access expires and no invalid layer is cached
+- **AND** replacing the base retires its layer even with unbounded snapshot history, waiting for an active layer reader before releasing the child and releasing the parent only after child cleanup
+
+#### Scenario: Missing child or wrong project
+
+- **WHEN** a native update returns the parent unchanged, fails, or does not yield the requested native project
+- **THEN** no parent is disposed as a child and no operation receives an unverified program
+- **AND** a distinct unusable child is released exactly once, without affecting independent owners
+
+### Requirement: Local constant Lit property options
+
+For a verified Lit property decorator, discovery SHALL read a directly referenced earlier same-file `const` object with proven identity and safe uses as it reads inline options. It SHALL preserve option locations, declaration authority and write order. If identity or stability is uncertain, it MUST keep the affected mapping incomplete without evaluating code or inferring the alias from a type.
+
+#### Scenario: Equivalent source and inline options
+
+- **WHEN** a component passes `const options = {attribute: 'aka'}` to `@property` on a string field named `label`
+- **THEN** eager and enriched views resolve `aka` to `label`, identify the decorator and the literal in the initializer separately, and agree with the inline form
+- **AND** strict consumers accept `aka`, warn about `typo` and reject a number written to `.label` without incomplete coverage for either attribute
+
+#### Scenario: Overrides and shared options
+
+- **WHEN** a subclass replaces one inherited alias with a local constant alias and disables another with `{attribute: false} as const`
+- **THEN** only the replacement alias is effective for those fields, both properties remain available and the base record is unchanged
+- **AND** using the same stable object in verified decorators on separate components preserves each component's own member and evidence
+
+#### Scenario: Verified compiled property
+
+- **WHEN** a supported decorator helper applies the imported Lit property decorator with a stable local object specifying `type: Boolean` and `attribute: 'action-disabled'` to a declared base field
+- **THEN** the installed subclass exposes the inherited alias and conversion alongside its inline alias, and a real editor completion includes both
+- **AND** public types and member identity still come from the corresponding declaration and an unverified helper cannot supply the mapping
+- **AND** a local lookalike named `__decorate` neither proves a compiled argument nor counts as a safe second use of an otherwise verified object's binding
+
+#### Scenario: Unsafe or unresolved references
+
+- **WHEN** the binding is unresolved, ambiguous, mutable, imported, initialized by a call, used before initialization, mutated through another use or passed to unknown code
+- **THEN** the mapping remains incomplete at the decorator argument, any superseded alias stays hidden, and the property type and unrelated verified mappings survive
+- **AND** a shadowing declaration cannot borrow an outer constant's evidence and unknown writes within a proven object follow the same uncertainty rules as inline options
+
+#### Scenario: Changes to a shared initializer
+
+- **WHEN** an overlay changes only the constant's alias, makes it unsafe, or restores the original file
+- **THEN** eager and lazy results for affected components agree with fresh discovery in each snapshot and a retained view keeps its original evidence
+
+#### Scenario: An edit outside the initializer changes stability
+
+- **WHEN** a refresh adds or removes a write to `options.attribute` inside a previously empty function called before the class, or replaces an unrelated simple template substitution with `options` passed to an unknown tag and then restores it
+- **THEN** supplied programs with and without continuous edit observation invalidate positive and negative stability evidence as needed and agree with fresh discovery in both directions
+- **AND** earlier views retain their own facts, unrelated records stay reusable, and ordinary static template edits preserve established incremental behavior

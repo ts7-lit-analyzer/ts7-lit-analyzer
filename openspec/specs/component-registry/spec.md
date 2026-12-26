@@ -155,7 +155,7 @@ The registry SHALL retain canonical declaration identity for dependency componen
 
 ### Requirement: Discovery-backed registry session
 
-A registry session SHALL compose embedded discovery with a core-owned TS7 context without requiring a manifest. Core SHALL own API client creation, native snapshot lifetime, scope and overlay coordination and disposal. Discovery, registry queries and template checks SHALL use one final program and checker per published snapshot. The registry MUST NOT implement a parallel type model.
+A registry session SHALL compose embedded discovery with a core-owned TS7 context without requiring a manifest. Core SHALL own API client creation, native snapshot lifetime, scope, overlays and disposal. Discovery, queries and template checks SHALL share one final program and checker per published snapshot. Only contextual property rechecks MAY use one unpublished layer of that program. The registry MUST NOT implement a parallel type model.
 
 #### Scenario: Consumer project session
 
@@ -188,6 +188,18 @@ A registry session SHALL compose embedded discovery with a core-owned TS7 contex
 
 - **WHEN** the CLI or another existing consumer creates a registry without an editor connection
 - **THEN** it retains its independent spawned client, overlay operations and disposal semantics without requiring VS Code
+
+#### Scenario: Private checks on the current base
+
+- **WHEN** a standalone or server-backed owner provides a layer to recheck a property assignment
+- **THEN** the layer derives from the admitted final project including current unsaved changes and uses the existing client
+- **AND** neither the published program, generation, overlays, import coverage, native reference stores nor another project's view is changed by the layer
+
+#### Scenario: Replacement during private work
+
+- **WHEN** an edit, project replacement, cancellation or shutdown overtakes a private check
+- **THEN** the superseded operation cannot publish results, reuse its native objects or defer cleanup beyond the last participating reader
+- **AND** other readers and the successor keep the existing snapshot retention and disposal guarantees
 
 ### Requirement: Server-owned registry connections
 
@@ -388,7 +400,7 @@ The core SHALL support a synchronized successor within one server-backed registr
 
 - **WHEN** a caller refreshes the same live server project with a synchronized program and an updated consumer set
 - **THEN** the registry keeps its logical project identity and exposes a newer generation with the successor snapshot and the verified reused records
-- **AND** a reader can capture either complete context and view pair, and all checks for a pair use its own final program
+- **AND** a reader can capture either complete context and view pair, and all checks for a pair use its own final program except the single private layer for contextual property rechecks derived from that program
 
 #### Scenario: Preparation fails or loses ownership
 
@@ -412,6 +424,12 @@ The core SHALL support a synchronized successor within one server-backed registr
 - **WHEN** two independent sessions share a connection, even for the same native project, and one refreshes or closes
 - **THEN** each session accepts only its own eligible references and the surviving session remains usable
 - **AND** connection shutdown refuses new work, drains or interrupts pending work according to the pipe state and releases owned resources without terminating the server
+
+#### Scenario: An outstanding private check during a server refresh
+
+- **WHEN** a refresh replaces the final program while its contextual assignment check is waiting for the server
+- **THEN** the old reader can settle on its leased layer without publishing, that layer retires before its base is released and a new check derives only from the successor
+- **AND** an independent open cannot consume a layer or mapped evidence owned by another session
 
 ### Requirement: Evidence of server project inputs
 
@@ -638,3 +656,109 @@ The registry SHALL derive a presentation entry from the current discovery view a
 - **THEN** the entry retains applicable CEM events for the verified component or declaring ancestor independently of the unknown-event rule level
 - **AND** eligible completion and hover preserve that documentation even when canonical evidence supports an enabled unknown-event diagnostic for the same name; disabling the rule suppresses only the diagnostic
 - **AND** verified evidence for the same name and kind wins once, with the declaration that supplies it, and the canonical coverage still describes discovery's own extraction
+
+### Requirement: Embedded consumer queries in analyzer core
+
+Core SHALL select consumer nodes by UTF-16 position or exact range and perform registry assignability on the captured project's checker independently of the three standalone discovery queries. These operations MUST preserve lexical narrowing, cancellation and opaque reference validity without enriching unrelated members.
+
+#### Scenario: Ready program before the first view
+
+- **WHEN** an eager caller queries a relative file by position and range, displays the resulting types and compares the references before collection
+- **THEN** it uses the active program without publishing a view, while a lazy session with no active scope rejects those queries
+
+#### Scenario: Position and range before enrichment
+
+- **WHEN** a scoped caller queries an identifier inside a compound call by position and the entire call by exact range before and after template extraction
+- **THEN** the position selects the deepest containing node and the range selects the complete expression, even when their checker types differ
+- **AND** repeated lookups preserve snapshot identity without requiring a target for child content
+
+#### Scenario: Expression and target have separate roles
+
+- **WHEN** a caller queries a typed array, inline literal, narrowed value, generic call or its local result and compares it with an asymmetric member's write reference
+- **THEN** the comparison uses the captured expression and setter types independently of the getter
+- **AND** the existing comparison against a collected member read reference retains its separate read semantics
+- **AND** missing or erroneous evidence yields no expression reference while explicit `any` retains one
+
+#### Scenario: An overlay overtakes a registry comparison
+
+- **WHEN** a target changes during a pending comparison
+- **THEN** the pending reader finishes on its original snapshot or rejects on cancellation, and a fresh comparison sees the new target
+- **AND** stale expressions, invalidated members, wrong handle kinds and foreign references fail, while explicitly retained members resolve through the successor
+
+### Requirement: Compatible neutral registry exports in core
+
+Core SHALL re-export the standalone view factory, view and query contracts and framework-neutral lookups from discovery. It SHALL retain session coordination, overlay handling, cancellation, disposal, Lit-specific ambiguity policy and provisional documentation joins. Shared lookup state MUST NOT introduce mutable access to discovery indexes.
+
+#### Scenario: Existing imports after the move
+
+- **WHEN** an installed consumer uses the existing core imports and another uses the discovery imports on the same records
+- **THEN** both entry points expose compatible types, and with one shared installation of discovery the neutral functions are reference-identical and return the same results and records
+- **AND** the standalone view cannot introduce provisional documentation or Lit diagnostics into verified component facts
+
+#### Scenario: Lookup positions survive an equivalent layout
+
+- **WHEN** a new registry generation changes a record without changing its project or ordered lookup keys
+- **THEN** core reuses the verified positions for registration and template indexes and returns records and ranges from the requested view
+- **AND** changing the project, record order, declaration identity or file, primary tag, registration order, name or scope prevents unsafe reuse
+
+#### Scenario: Multiple registrations keep their evidence
+
+- **WHEN** both installed factories index two declarations competing for a primary tag, an alternate tag, a scoped registration and an associated discovery issue
+- **THEN** the neutral lookup preserves the existing deterministic first match together with access to all competing records, registration scopes and issues
+- **AND** the core retains its ambiguity checks and cannot treat a contested registration as a proven binding target
+
+### Requirement: Resolve canonical navigation targets in core
+
+The server-backed core SHALL resolve an existing ordered definition through local declaration maps using only host-authorized file evidence and isolated source verification. It SHALL retain the full UTF-16 range and exact identifier of each verified destination or its own current canonical fallback. Map evidence MUST NOT create a binding, authorize a read, change the canonical index or introduce files into a TypeScript program.
+
+#### Scenario: Resolution starts at a current point definition
+
+- **WHEN** a caller navigates through another project sharing the same declaration file or after an alias has disappeared from the new generation
+- **THEN** the resolver uses only that project's fresh point definition and never consumes a saved definition or identifier from another view
+- **AND** if the current query has no verified binding it returns no links before any request for a map or mapped source
+- **AND** the canonical point and index APIs retain their existing data contracts
+
+#### Scenario: An inherited alias and property reach one field
+
+- **WHEN** a linked or copied package maps the canonical declaration of `Base.variant` used through both `.variant` and `appearance`
+- **THEN** both queries resolve to the original field, including its decorators, selecting exactly `variant` even after CRLF and non-BMP text
+- **AND** changing only an unbuilt decorator cannot introduce a new binding, while a renamed field with a decoy on another class preserves the declaration fallback
+
+#### Scenario: Map failure affects one target
+
+- **WHEN** a direct or documented definition has several verified canonical targets and one local map, segment, owner or source is unsupported, missing, unsafe, ambiguous, stale or exceeds the navigation budget
+- **THEN** that target keeps its canonical declaration and other verified destinations remain in their original order, deduplicated by final file and identifier range
+- **AND** named documentation without an exact name segment requires both exact block boundaries and unique syntax verification on the same owner, while an invalid explicit segment cannot use the block alternative
+
+#### Scenario: Shared and warm candidates
+
+- **WHEN** several targets use one physical map or original source
+- **THEN** the request shares the read, decoding and isolated syntax verification for that file where applicable
+- **AND** subsequent unchanged lookups validate retained evidence before reuse without another full map or original-source read, decode, syntax parse or TypeScript project
+- **AND** misses and invalidations permit a current request to recover after repair, including the same text at a different file identity
+
+#### Scenario: Freshness at delivery
+
+- **WHEN** only a map or mapped source changes between preparation and delivery
+- **THEN** core revalidates within the budget or keeps that target's valid canonical fallback
+- **WHEN** the request is cancelled, the current project view is lost or canonical declaration evidence becomes invalid before delivery
+- **THEN** no destination survives for that request, including fallback, and an abandoned request cannot publish an obsolete cache entry or alter a newer response
+- **AND** a cancelled or obsolete verification still releases any acquired syntax resource exactly once
+- **AND** if the current request completes before an older verification of a replaced map, the next unchanged lookup can still reuse the current result with current authorization
+
+### Requirement: Navigation owned by the server project
+
+Core SHALL expose mapped point navigation through the server project that owns the template query. The server entry point SHALL retain exactly its connection factory and synchronization error as runtime exports. Clients SHALL be able to describe the host input and result types through public declarations, without a new runtime helper, an editor dependency or any access to a compiler handle.
+
+#### Scenario: An installed client requests a definition
+
+- **WHEN** a client loads the packaged server entry point and uses a project from its connection
+- **THEN** the only runtime names are `connectToServer` and `ServerSynchronizationError`
+- **AND** the client can typecheck a request using a filename, UTF-16 position, authorized inputs and cancellation and consume the verified result at delivery
+- **AND** a previously saved definition cannot be substituted for an origin query
+
+#### Scenario: Resolution stays with the current project
+
+- **WHEN** two projects share a declaration path or a prepared result outlives its project
+- **THEN** each request uses its own current canonical targets and host evidence, and no obsolete result can be delivered
+- **AND** warm verified reuse, per-target fallback and source verification remain subject to the same bounds and invalidation as ordinary mapped navigation

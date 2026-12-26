@@ -8,7 +8,9 @@ import {
 import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
-import {identity} from './nodes.js';
+import {hasDirectCallee, identity} from './nodes.js';
+import {conditionalChild} from './conditional.js';
+import {directiveInstance, renderingChildren} from './rendering.js';
 
 export type Outcome =
   | Type
@@ -40,7 +42,7 @@ async function resolve(
   type: Type | undefined,
   node: Node | undefined,
   seen: Set<number>,
-  splitNullish = false
+  options?: {splitNullish?: boolean; fromHelper?: 'when' | 'rendering'}
 ): Promise<Outcome[]> {
   while (node && isParenthesizedExpression(node)) {
     node = node.expression;
@@ -54,12 +56,80 @@ async function resolve(
     ) {
       const name = origin.symbol.name;
       const args = node.arguments;
-      if (args.some(isSpreadElement)) {
+      const rendering =
+        binding.kind === 'child' &&
+        /\/node_modules\/lit-html\/(?:development\/)?directives\/(map|cache|keyed|until)\.d\.ts$/.exec(
+          origin.file
+        )?.[1] === name;
+      if (
+        args.some(isSpreadElement) ||
+        (options?.fromHelper &&
+          !rendering &&
+          !(await hasDirectCallee(checks.checker, node)))
+      ) {
         return ['opaque'];
       }
 
       if (checkDirective(name, args.length)) {
         return ['blocked'];
+      }
+
+      if (rendering && type) {
+        const children = await renderingChildren(
+          checks,
+          node,
+          origin.symbol,
+          type
+        );
+        if (children) {
+          const values: Outcome[] = [];
+          for (const child of children) {
+            values.push(
+              ...(await resolve(
+                checks,
+                binding,
+                checkDirective,
+                child.type,
+                child.node,
+                seen,
+                {fromHelper: 'rendering'}
+              ))
+            );
+          }
+
+          return values;
+        }
+      }
+
+      if (
+        binding.kind === 'child' &&
+        type &&
+        type.flags & TypeFlags.Unknown &&
+        name === 'when' &&
+        /\/node_modules\/lit-html\/(?:development\/)?directives\/when\.d\.ts$/.test(
+          origin.file
+        )
+      ) {
+        const branch = await conditionalChild(checks, node, origin.symbol);
+        if (!branch) {
+          return ['incomplete'];
+        }
+
+        const omitted = await checks.checker.getUndefinedType();
+        if (branch === 'omitted') {
+          return [omitted];
+        }
+
+        const values = await resolve(
+          checks,
+          binding,
+          checkDirective,
+          branch.type,
+          branch.node,
+          seen,
+          {fromHelper: 'when'}
+        );
+        return [...values, omitted];
       }
 
       if (name === 'live' || name === 'ifDefined') {
@@ -75,7 +145,7 @@ async function resolve(
           await checks.checker.getTypeAtLocation(arg),
           arg,
           seen,
-          splitNullish || name === 'ifDefined'
+          name === 'ifDefined' ? {...options, splitNullish: true} : options
         );
 
         return name === 'ifDefined'
@@ -142,6 +212,12 @@ async function resolve(
     !type ||
     type.isErrorType() ||
     type.flags & TypeFlags.Unknown ||
+    (options?.fromHelper === 'rendering' &&
+      type.flags &
+        (TypeFlags.Void |
+          TypeFlags.Conditional |
+          TypeFlags.IndexedAccess |
+          TypeFlags.NonPrimitive)) ||
     seen.has(type.id)
   ) {
     return ['incomplete'];
@@ -167,7 +243,7 @@ async function resolve(
         part,
         undefined,
         path,
-        splitNullish
+        options
       );
 
       if (branch.length !== 1 || branch[0] !== part) {
@@ -181,7 +257,7 @@ async function resolve(
       return unchanged ? [type] : ['incomplete'];
     }
 
-    if (binding.kind === 'property' && !splitNullish && unchanged) {
+    if (binding.kind === 'property' && !options?.splitNullish && unchanged) {
       return [type];
     }
 
@@ -219,30 +295,16 @@ async function resolve(
 
   const output = await effectiveOutput(checks, type);
   return output
-    ? resolve(
-        checks,
-        binding,
-        checkDirective,
-        output,
-        undefined,
-        path,
-        splitNullish
-      )
+    ? resolve(checks, binding, checkDirective, output, undefined, path, options)
     : ['opaque'];
 }
 
 async function effectiveOutput(checks: BindingContext, type: Type) {
-  if (!type.isTypeReference()) {
+  const instance = await directiveInstance(checks.checker, type);
+  if (!instance) {
     return;
   }
 
-  const [constructor] = await checks.checker.getTypeArguments(type);
-  const signatures = await constructor?.getConstructSignatures();
-  if (signatures?.length !== 1) {
-    return;
-  }
-
-  const instance = await signatures[0].getReturnType();
   const symbol = await instance.getSymbol();
   const declaration = symbol && (await selectDeclaration(symbol));
   if (

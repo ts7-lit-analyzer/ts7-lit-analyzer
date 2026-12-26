@@ -99,6 +99,26 @@ The repository SHALL own the comparison between the built CLI and the real VS Co
 - **WHEN** the provider or installed VSIX tests run with the extension prerequisites and no analyzer CLI build
 - **THEN** they verify the expected diagnostic directly from Problems
 
+#### Scenario: Exercise six saved dependency states
+
+- **WHEN** a configured consumer loads a local dependency with no manifest, a complete mapping, a valid partial manifest omitting the mapping, a stale alias contradicted by installed JavaScript, malformed JSON or a manifest as the sole source of the mapping
+- **THEN** the built CLI and real editor run on unchanged saved bytes with the same rule profile in each case
+- **AND** the comparison checks all findings by file, UTF-16 range, severity, rule ID and message, the expected CLI status and the expected incomplete coverage separately from Problems
+- **AND** each state has independent expected outcomes so a shared omission or an extra finding fails the comparison
+
+#### Scenario: Confirm the installed alias after discovery
+
+- **WHEN** the installed implementation proves the attribute and String conversion and the checker supplies a finite string union
+- **THEN** the tests verify the invalid literal, valid control, current alias and value suggestions across the first five states
+- **AND** a conflicting stale spelling supplies no verified alias or navigation target after publication
+
+#### Scenario: Check a manifest without runtime proof
+
+- **WHEN** only the manifest links the attribute to a declared property and no installed implementation supplies a conversion
+- **THEN** the tests verify that the attribute is recognized, an unsupported conversion remains incomplete, and an incompatible property write still uses the declaration type
+- **AND** no conversion-dependent values are offered and navigation for the verified binding selects the declared field
+- **AND** a manifest member with no matching declaration supplies no verified property, type or definition after publication
+
 ### Requirement: Runtime-complete VSIX
 
 The packaged desktop extension SHALL bundle its production JavaScript dependencies, including the pinned TS7 client, into one entry with only `vscode` and Node built-ins external. It SHALL preserve required license notices, declare the external native-preview extension dependency and omit the native compiler. Verification SHALL install the built VSIX into an isolated profile outside the repository and exercise the installed entry point without access to workspace package resolution.
@@ -197,6 +217,13 @@ Verification SHALL exercise actual provider results and coexistence in an isolat
 - **WHEN** the core, CLI and Problems analyze the same saved fixture with a default warning, an error and a suppressed finding
 - **THEN** normalized file, UTF-16 range, severity, rule, message and suppression agree, and an unsaved fix affects only the editor until saved
 - **AND** the extension package remains independently testable without importing or invoking the CLI
+
+#### Scenario: Exercise a claimed rename across disk changes
+
+- **WHEN** an isolated editor requests a local tag rename on a verified global map key with a read-only participant, a participant changed during validation or a matching consumer added during validation
+- **THEN** each case verifies the intended precondition and requires the actual command to return an empty edit
+- **AND** the two in-flight checks independently confirm that the mutation occurred on a valid plan before normal watcher delivery
+- **AND** after reconciliation a fresh request includes the full current set of occurrences, including the new consumer
 
 ### Requirement: Production editor batch and reuse measurements
 
@@ -695,3 +722,91 @@ The offline consumer SHALL typecheck and execute a client of `@ts7-lit-analyzer/
 - **THEN** the two-argument call typechecks and returns the expected canonical level
 - **AND** the previous three-argument call is rejected by the declarations and an extra JavaScript argument cannot restore string conversion
 - **AND** the installed CLI continues to accept the five command-line spellings
+
+### Requirement: Packed markup index client
+
+An offline consumer SHALL be able to typecheck and run the documented TS7 replacement for the legacy `indexFile` iterator through the installed core root export. The migration guide SHALL show the change in input, result shape, ownership and coverage without claiming binary compatibility with an old TypeScript program.
+
+#### Scenario: Store an installed client's references
+
+- **WHEN** an isolated client indexes a template from a consumer of a dependency using only the public packages and disposes its registry
+- **THEN** the saved JSON references still identify the verified tag and a supported binding and their canonical declaration spans
+- **AND** an aborted request through the exported `DiscoveryOperationOptions` rejects and a later uncancelled request can succeed before disposal
+- **AND** consuming the result needs no workspace imports, document objects, compiler nodes, live registry, checker handles or VS Code APIs
+
+### Requirement: Complete rule inventory across products
+
+The workspace SHALL verify the complete built-in rule inventory on saved fixtures using the public core API, the built CLI and the real VS Code Problems collection. Each product MUST match explicit expectations for all 23 legacy rule IDs and the TS7 generic registration rule. Current evidence SHALL remain independent of the historical installation.
+
+#### Scenario: Exercise every rule in one shared selection
+
+- **WHEN** a configured project uses strict checks and explicit levels for the rules that remain disabled in strict mode
+- **THEN** the selected sources elicit at least one expected diagnostic from every built-in ID including stylesheet and declaration rules
+- **AND** all products match the complete expected multiset of files, rule IDs, messages, severities and original half-open UTF-16 ranges, including an astral character and CRLF before a finding
+- **AND** both warning and error levels are exercised and the CLI reports the expected totals and exits with status 1
+- **AND** a missing ID, extra diagnostic, duplicate or wrong source attribution fails verification, even if all products agree with each other
+
+#### Scenario: Distinguish diagnostic evidence from other inputs
+
+- **WHEN** a registration is present in the TypeScript project but lacks a static import from the selected consumer
+- **THEN** the comparison includes the expected missing-import finding in that consumer and leaves the unselected dependency out of the selected results
+- **AND** analysis coverage remains separate from the diagnostic vector and cannot count towards rule coverage
+
+#### Scenario: Preserve whole and mixed nullable behavior
+
+- **WHEN** a nullable string is bound to an ordinary attribute both alone and after literal text, with an explicit non-nullish fallback as a control
+- **THEN** the whole and mixed forms produce the current nullable diagnostic on the attribute name
+- **AND** the fallback control produces no nullable diagnostic
+
+### Requirement: Independent historical installation
+
+Preparing the optional legacy comparison SHALL leave the installation of the current products untouched. It MUST preserve the pinned historical analyzer, compiler and fixture expectations. Historical diagnostic helpers SHALL typecheck against the actual legacy diagnostic contract.
+
+#### Scenario: Install comparison tools before or after products
+
+- **WHEN** a developer installs the historical fixture with its frozen lockfile before the main workspace
+- **THEN** the fixture does not install dependencies into the core or discovery package directories
+- **AND** after the normal root setup and build, historical and current tests can both run
+- **WHEN** the developer installs the historical fixture after preparing the main workspace
+- **THEN** the existing SDK resolutions of core and discovery are unchanged and the current snapshot observations continue to exercise the active checker
+
+#### Scenario: Keep the historical sample reproducible
+
+- **WHEN** the optional fixture is typechecked and its historical CLI and upstream cases run
+- **THEN** the helpers describe the original diagnostic representation and the registered historical failures and skips retain their documented meaning
+- **AND** the local core package remains resolvable for the historical type imports and scope measurement
+- **AND** the normal workspace suite remains usable without the historical directory
+
+### Requirement: Isolated product builds across workspace ownership changes
+
+The shared comparison runner SHALL verify the installed graph against the checkout and prepare each endpoint from its own declared product graph. A transfer of a uniquely owned, pinned external runtime leaf between directly connected workspace packages MAY be compared only with proof of identical external resolutions, compiler inputs and workspace links across both endpoints and the installation.
+
+#### Scenario: An installed library changes owner
+
+- **WHEN** a single directly declared external runtime leaf moves between two connected product packages without changing the exact pin, resolved key, integrity or dependency graph
+- **THEN** each build exposes that runtime input to its declared owner using the same proven installed package in either comparison direction
+- **AND** this holds when the other owner is outside the selected products and when a test helper still uses that library
+- **AND** the frozen test tools cannot supply an undeclared package to a product build
+
+#### Scenario: Insufficient evidence for a transfer
+
+- **WHEN** the installed graph is stale, the owner or installed origin is ambiguous, the declaration disagrees with the lock, or the requested graph changes a version, integrity, peer, transitive edge, optional dependency, build tool or workspace resolution
+- **THEN** the comparison fails with the offending input and no relative verdict
+- **AND** a package available only through a test or transitive dependency cannot substitute for a direct runtime input
+
+### Requirement: Exact reference application results across TS7 revisions
+
+The shared TS7 workload SHALL use the same frozen reference project, operations and command sequence for both endpoints. Each endpoint MUST have exactly one independently established set of expected results before the workload runs. Recorded answers MUST NOT determine the expected result.
+
+#### Scenario: Intentional change to a reference diagnostic
+
+- **WHEN** two supported TS7 revisions have different reviewed results on the same saved applications
+- **THEN** the runner checks all six invocations against the expected status, stderr and complete output for the corresponding endpoint before and after the same declaration edit
+- **AND** reversing the endpoints reverses the assigned expectations, and identical contracts require identical results
+- **AND** a single current run and the current application tests continue to require the current contract
+
+#### Scenario: Refuse an incorrect output or an unknown contract
+
+- **WHEN** a measurement returns the other endpoint's valid output, omits a coverage issue, alters a location or otherwise violates its assigned expectation
+- **THEN** the scenario fails without a fallback attempt under a different expectation
+- **AND** unknown or invalid contract evidence prevents measurement of that workload without creating a dependency on historical tools for unrelated scenarios

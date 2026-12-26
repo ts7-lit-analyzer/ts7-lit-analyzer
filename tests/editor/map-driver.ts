@@ -12,7 +12,15 @@ import {
 import type {TestHost} from '../../packages/vscode-extension/test/helpers/host-api.js';
 
 type MapWork = Record<
-  'maps' | 'sources' | 'bytes' | 'decodes' | 'syntax' | 'releases' | 'projects',
+  | 'canonicalReads'
+  | 'canonicalBytes'
+  | 'maps'
+  | 'sources'
+  | 'bytes'
+  | 'decodes'
+  | 'syntax'
+  | 'releases'
+  | 'projects',
   number
 >;
 
@@ -85,6 +93,11 @@ export async function run() {
   assert.ok(connection);
   const {mapWork: work} = connection as typeof connection & {mapWork?: MapWork};
   const cold = {...work};
+  if (work) {
+    assert.equal(cold.canonicalReads, 0);
+    assert.equal(cold.canonicalBytes, 0);
+  }
+
   if (work && !report) {
     assert.equal(cold.maps, 0);
     assert.equal(cold.sources, 0);
@@ -156,6 +169,12 @@ export async function run() {
 
   assert.equal(project.current(), view);
   assert.deepEqual(project.inputs()?.sources, inputs);
+  if (work) {
+    assert.equal(work.canonicalReads, first.canonicalReads);
+    assert.equal(work.canonicalBytes, first.canonicalBytes);
+    assert.equal(work.canonicalBytes > 0, work.canonicalReads > 0);
+  }
+
   assert.equal(
     host.orchestration.snapshot().runtimes.filter((r) => r.resident).length,
     1

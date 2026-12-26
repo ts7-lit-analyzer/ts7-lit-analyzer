@@ -1,4 +1,5 @@
 import {defineRule} from '../../rule-engine/context.js';
+import {missingEndTag} from '../../lit-document.js';
 
 export const rule = defineRule({
   id: 'no-unclosed-tag',
@@ -10,10 +11,8 @@ export const rule = defineRule({
       element({document, element}) {
         if (
           element.tagRange &&
-          !element.endTagRange &&
-          !optionalOrVoid.has(element.tagName) &&
-          !document.hasUnfinishedMarkup &&
-          !element.selfClosing
+          missingEndTag(element) &&
+          !document.hasUnfinishedMarkup
         ) {
           report({
             document,
@@ -25,9 +24,3 @@ export const rule = defineRule({
     };
   },
 });
-
-const optionalOrVoid = new Set(
-  'area base br col embed hr img input link meta param source track wbr html head body li dt dd p rt rp optgroup option colgroup thead tbody tfoot tr td th'.split(
-    ' '
-  )
-);

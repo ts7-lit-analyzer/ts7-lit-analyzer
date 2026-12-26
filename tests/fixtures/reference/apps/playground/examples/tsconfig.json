@@ -12,11 +12,17 @@
   },
   "files": [
     "cases.ts",
+    "conditional.ts",
+    "conditional-unknown.ts",
+    "rendering.ts",
+    "rendering-unknown.ts",
+    "data-presence.ts",
     "property-options.ts",
     "bindings.ts",
     "directives.ts",
     "tuple-properties.ts",
     "listeners.ts",
+    "native-attributes.ts",
     "event-evidence.ts"
   ]
 }

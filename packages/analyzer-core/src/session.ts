@@ -5,6 +5,8 @@ import {API} from 'typescript/async';
 import {
   ProjectContext,
   createEmbeddedDiscovery,
+  findDeepestNodeAtPosition,
+  successorView,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import {
   type DiscoveryOperationOptions,
@@ -21,7 +23,7 @@ import {
   type TaggedTemplateRecord,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7';
 
-import {successorView, findProperty, type RegistryView} from './registry.js';
+import {findProperty, type RegistryView} from './registry.js';
 import {RegistrySemantics, type SemanticProvider} from './semantics.js';
 import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
 
@@ -251,7 +253,11 @@ class RegistrySessionImpl implements LazyRegistrySession {
       getMemberType: (componentId, memberName, options) =>
         this.resolveMemberType(componentId, memberName, options),
       isAssignable: (source, target, options) =>
-        this.engine.isAssignable(source, target, options),
+        context.readActive(async (access) => {
+          const from = await access.resolveType(source);
+          const to = await access.resolveType(target);
+          return access.checker.isTypeAssignableTo(from, to);
+        }, options),
     };
     this.semantics = new RegistrySemantics(provider);
   }
@@ -352,7 +358,13 @@ class RegistrySessionImpl implements LazyRegistrySession {
     options?: DiscoveryOperationOptions
   ): Promise<SemanticReference | undefined> {
     this.ensureActive();
-    return this.engine.getTypeAtPosition(fileName, position, options);
+    return this[projectContext].readActive(async (access) => {
+      const source = await access.expressionSource(
+        resolve(access.currentDirectory, fileName)
+      );
+      const node = source && findDeepestNodeAtPosition(source, position);
+      return node && access.expressionReference(node);
+    }, options);
   }
 
   async getTypeAtRange(
@@ -361,7 +373,13 @@ class RegistrySessionImpl implements LazyRegistrySession {
     options?: DiscoveryOperationOptions
   ): Promise<SemanticReference | undefined> {
     this.ensureActive();
-    return this.engine.getTypeAtRange(fileName, range, options);
+    return this[projectContext].readActive(async (access) => {
+      const node = await access.expressionNode(
+        resolve(access.currentDirectory, fileName),
+        range
+      );
+      return node && access.expressionReference(node);
+    }, options);
   }
 
   isProjectSourceFile(fileName: string): boolean {

@@ -154,8 +154,19 @@ For [F5](fixtures/reference/README.md), the workspace suite resolves the checked
 | Installed VSIX                                                                     | Separate syntax-only and connected profiles, then a dedicated reload driver that verifies restored tabs                                                                                             |
 | Provider diagnostics, direct F5, shared card, Search sizes and mapped declarations | Keep their own startup inputs, disposable edits and independent work counts                                                                                                                         |
 | Declaration metadata                                                               | Two fresh single-root sessions and two multi-root sessions in opposite folder orders. After each mutation the other consumer retains its completions, diagnostic count and local definition target. |
+| Saved manifest states                                                              | One multi-root session with six independent installations of the same compiled dependency. The CLI runs before the editor opens the saved consumers.                                                |
 
 The workspace consistency suite runs all four metadata layouts automatically. To reproduce one after setup, run `node --import tsx/esm tests/editor/metadata.ts --matrix` with `--pair` for two folders and `--documented` to open the documented base first. Timing comparisons keep their own fresh processes.
+
+After desktop setup, `pnpm build` and `pnpm fixtures:reference`, run the [saved manifest comparison](editor/manifest-states.ts) alone with the following command.
+
+```sh
+pnpm exec vitest run --config tests/vitest.config.ts --project consistency --no-cache -t 'six saved manifest states'
+```
+
+Each project uses the same strict profile and saved template. With no manifest, a complete mapping, a partial record, a stale alias or malformed JSON, installed JavaScript supplies the `appearance` alias and String conversion. The sixth project keeps the declarations and manifest but omits JavaScript. The verified alias still leads to `Base.variant`, while conversion checks remain incomplete and value suggestions are unavailable. The unmatched `.phantom` property produces a warning and a separate coverage issue in every project.
+
+The [editor driver](editor/manifest-driver.ts) compares all Problems and accepted coverage details to the checked CLI output, then verifies suggestions, hover and definition ranges after publication. This case covers fixed saved inputs. Startup hints, dependency updates and installed VSIX behavior have separate tests.
 
 ## Extension host fixture ownership
 
@@ -186,4 +197,25 @@ The CLI comparison against the historical product remains a manual study. Prepar
 
 The [CLI and editor suite](cli-vscode-parity.test.ts) owns the [declaration matrix](editor/metadata.ts), navigation, editor project and saved-input comparisons. Only the workspace runs these checks. The extension package can run its own editor scenarios without the CLI.
 
+After `pnpm build`, `pnpm fixtures:reference` and the [desktop setup](../packages/vscode-extension/README.md#native-preview-archive), run the [complete rule inventory](scenarios/rule-inventory.ts) on its own.
+
+```sh
+pnpm exec vitest run --config tests/vitest.config.ts --project consistency --no-cache -t 'complete rule inventory'
+```
+
+The [comparison](editor/rule-inventory.ts) checks the public core API, built CLI and [VS Code Problems](editor/rule-inventory-driver.ts) against the same marked UTF-16 ranges, rule IDs, messages and severities. A disposable project selects three saved files and enables all 24 rules. The two nullable `alt` bindings bring the total to 25 findings. An unselected file registers a component and contains a deliberate error that must stay out of the results. The unknown `.readonly` property also leaves one incomplete check, counted separately. This verifies TS7 reporting across products. Individual rule tests and historical comparisons retain their own expectations.
+
 The project's tests define current behavior. Current tests must still work when the entire historical folder is absent. Only explicit historical commands install those dependencies. Regenerate HTML data with `node tests/generate-html-data.mjs` using the pinned root dependency. The manual [historical comparison](../docs/parity.md#reproducible-baseline) keeps the TypeScript 5.2.2 upstream runner isolated. For an intentional difference, assert the current behavior first and skip only the affected historical case with a reason and decision reference in its name. Keep upstream skips separate. Unexpected failures still fail the command.
+
+### Historical installation
+
+Run `pnpm fixtures:legacy` before or after the root install. Its workspace manages only the historical package. A relative link to core keeps the `AnalyzerConfig` import available to the helpers and the CLI scope comparison. Run the root install and `pnpm build` before checking those imports. The [manual suite](legacy-cli-baseline.test.ts) checks the product SDK paths and runs the fixture's TypeScript 5.2.2 compiler. To check the adapter alone, run `pnpm --dir tests/fixtures/legacy typecheck`.
+
+At `e0e8dcd` the adapter failed that check with `TS2322`. The pinned `lit-analyzer` supplies `LitDiagnostic` with `file` and `location`. The adapter and assertions now use that type directly. The upstream cases and expected outcomes are unchanged.
+
+An older historical install may have redirected the TypeScript links in core and discovery into `tests/fixtures/legacy/node_modules`. With the root dependencies in the pnpm store, restore both links from the repository root. Clear the Vitest cache once if you ran tests with the old links. Its transformed modules can retain the historical paths even with `--no-cache`.
+
+```sh
+pnpm --filter @ts7-lit-analyzer/analyzer-core --filter @ts7-lit-analyzer/cem-analyzer-ts7 install --offline --frozen-lockfile --force
+pnpm exec vitest --config tests/vitest.config.ts --clearCache
+```

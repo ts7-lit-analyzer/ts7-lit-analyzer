@@ -32,6 +32,12 @@ export function candidate(
     disposed: 0,
     inputs: () => undefined,
     current: () => snapshot,
+    async verifyProjectInputs() {
+      throw new Error('Unexpected config verification');
+    },
+    async resolveDefinition() {
+      throw new Error('Unexpected definition request');
+    },
     async verifyLocations() {
       throw new Error('Unexpected navigation verification');
     },
@@ -45,6 +51,15 @@ export function candidate(
       throw new Error('Unexpected stylesheet query');
     },
     templates: {
+      async formatHtml() {
+        throw new Error('Unexpected HTML formatting request');
+      },
+      async renameTag() {
+        throw new Error('Unexpected tag rename');
+      },
+      async closingTag() {
+        throw new Error('Unexpected tag closing request');
+      },
       async documentColors() {
         return [];
       },
@@ -80,6 +95,12 @@ export function candidate(
       },
       async definition() {
         return undefined;
+      },
+      async indexFile() {
+        throw new Error('Unexpected markup index request');
+      },
+      async codeActions() {
+        throw new Error('Unexpected markup action request');
       },
       async hoverProperty() {
         return undefined;

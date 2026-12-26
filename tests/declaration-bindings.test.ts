@@ -460,6 +460,17 @@ for (const mode of modes) {
         const next = await analyze();
         assert.deepEqual(names(record), ['appearance']);
         assert.deepEqual(names(next.record), ['variant-name']);
+        const index = await session.indexFile(file);
+        assert.deepEqual(
+          index.entries
+            .filter(({kind}) => kind === 'attribute')
+            .map(({tagName, name}) => [tagName, name]),
+          [
+            ['x-direct', 'variant-name'],
+            ['x-documented', 'appearance'],
+          ]
+        );
+
         assert.deepEqual(
           next.result.issues.map((i) => i.range!.start),
           [text.lastIndexOf('appearance')]

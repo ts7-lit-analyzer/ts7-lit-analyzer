@@ -704,6 +704,64 @@ test('reject invalid settings and data before checking or disabling', async (t) 
     assert.match(check(cwd, 2, '--max-warnings', value), /--max-warnings/);
 });
 
+test('only retired switches in the effective analyzer entry prevent reporting', async (t) => {
+  const cwd = fixture(t, {
+    'views/a.ts': tag + invalid,
+    'tsconfig.json': '{"extends":"./base.json"}',
+    'report.txt': 'previous report',
+  });
+
+  const base = join(cwd, 'base.json');
+  for (const [key, id] of [
+    ['skipCssChecks', 'no-invalid-css'],
+    ['skipMissingImports', 'no-missing-import'],
+    ['skipUnknownTags', 'no-unknown-tag-name'],
+    ['skipUnknownAttributes', 'no-unknown-attribute'],
+    ['skipUnknownProperties', 'no-unknown-property'],
+    ['skipUnknownSlots', 'no-unknown-slot'],
+    ['skipTypeChecking', 'no-incompatible-type-binding'],
+    ['checkUnknownEvents', 'no-unknown-event'],
+  ]) {
+    await writeFile(
+      base,
+      settings({disable: true, [key]: false, rules: {[id]: [2]}})
+    );
+
+    const message = check(
+      cwd,
+      2,
+      '--out-file',
+      'report.txt',
+      '--rules.' + id,
+      'off'
+    );
+
+    assert.match(message, /tsconfig\.json.*base\.json/);
+    assert.ok(message.includes(key), message);
+    assert.match(message, /rules/);
+    assert.equal(
+      await readFile(join(cwd, 'report.txt'), 'utf8'),
+      'previous report'
+    );
+  }
+
+  await writeFile(
+    join(cwd, 'tsconfig.json'),
+    JSON.stringify({
+      extends: './base.json',
+      compilerOptions: {
+        plugins: [
+          {name: 'other', skipCssChecks: true},
+          {name: 'ts-lit-plugin', skipTypeChecking: true},
+          {name: plugin, rules: {'no-incompatible-type-binding': 'warn'}},
+        ],
+      },
+    })
+  );
+
+  assert.match(check(cwd, 0), /1 warning/);
+});
+
 test('rule arguments match typed project levels without overriding other rules', async (t) => {
   const cwd = fixture(t, {
     'views/a.ts':
@@ -715,7 +773,6 @@ test('rule arguments match typed project levels without overriding other rules',
     writeFile(
       join(cwd, 'tsconfig.json'),
       settings({
-        checkUnknownEvents: true,
         rules: {'no-unknown-event': value, 'no-unknown-tag-name': 'warn'},
       })
     );
@@ -807,13 +864,12 @@ test('rule overrides cannot mask invalid project levels or invalid earlier flags
   }
 });
 
-test('strict precedence, scalar migration, aliases and explicit CLI overrides', async (t) => {
+test('strict precedence, migrated levels and explicit CLI overrides', async (t) => {
   const cwd = fixture(t, {
     'views/a.ts':
       tag + 'html`<x-unknown></x-unknown><div @notreal=${()=>{}}></div>`;',
     'tsconfig.json': settings({
       strict: true,
-      checkUnknownEvents: true,
       rules: {'no-unknown-event': [2]},
     }),
   });
@@ -848,61 +904,48 @@ test('strict precedence, scalar migration, aliases and explicit CLI overrides', 
       });
     }
   }
-  const aliases = {
-    skipMissingImports: true,
-    skipUnknownTags: true,
-    skipUnknownProperties: true,
-    skipUnknownSlots: true,
-    skipUnknownAttributes: true,
-    skipTypeChecking: true,
-    checkUnknownEvents: true,
+
+  const migrated = {
+    'no-invalid-css': 'off',
+    'no-missing-import': 'off',
+    'no-unknown-tag-name': 'off',
+    'no-unknown-property': 'off',
+    'no-unknown-slot': 'off',
+    'no-unknown-attribute': 'off',
+    'no-invalid-boolean-binding': 'error',
+    'no-noncallable-event-binding': 'off',
+    'no-boolean-in-attribute-binding': 'off',
+    'no-complex-attribute-binding': 'off',
+    'no-nullable-attribute-binding': 'off',
+    'no-incompatible-type-binding': 'off',
+    'no-incompatible-property-type': 'off',
+    'no-unknown-event': 'warn',
   };
-  const options = await config({
-    ...aliases,
-    externalHtmlTagNames: ['x-old'],
-    globalTags: ['x-new'],
-    securitySystem: 'off',
-    rules: {'no-invalid-boolean-binding': 2},
-  });
-  assert.deepEqual(
-    options.rules,
-    Object.fromEntries(
-      [
-        'missing-import',
-        'unknown-tag-name',
-        'unknown-property',
-        'unknown-slot',
-        'unknown-attribute',
-        'noncallable-event-binding',
-        'boolean-in-attribute-binding',
-        'complex-attribute-binding',
-        'nullable-attribute-binding',
-        'incompatible-type-binding',
-        'incompatible-property-type',
-        'unknown-event',
-        'invalid-boolean-binding',
-      ].map((key) => [
-        'no-' + key,
-        key === 'unknown-event'
-          ? 'warn'
-          : key === 'invalid-boolean-binding'
-            ? 'error'
-            : 'off',
-      ])
-    )
-  );
-  assert.deepEqual(
-    options.htmlData?.map((scope) => scope.tag),
-    [undefined, 'x-new']
-  );
-  assert.deepEqual(
-    (
-      await config(
-        Object.fromEntries(Object.keys(aliases).map((key) => [key, false]))
-      )
-    ).rules,
-    {}
-  );
+
+  const profile = await config({strict: true, rules: migrated});
+  assert.deepEqual(profile.rules, migrated);
+  const report = check(cwd, 0, '--format', 'list');
+  assert.match(report, /warning.*no-unknown-event/);
+  assert.doesNotMatch(report, /no-unknown-tag-name/);
+
+  for (const [globalTags, tags] of [
+    [undefined, ['x-old']],
+    [[], []],
+    [['x-new'], ['x-new']],
+  ] as const) {
+    const options = await config({
+      externalHtmlTagNames: ['x-old'],
+      globalTags,
+      securitySystem: 'off',
+    });
+
+    assert.deepEqual(
+      options.htmlData?.map((scope) => scope.tag),
+      [undefined, ...tags]
+    );
+
+    assert.deepEqual(options.rules, {});
+  }
 });
 
 test('configured tags preserve suppression and canonical aliases and classify CSS separately', async (t) => {
@@ -1019,7 +1062,7 @@ test('exports and package tsconfig bases protect the actual resolved entry', asy
     'views/a.ts': tag + invalid,
     'node_modules/@test/settings/tsconfig.json': settings({disable: true}),
     'node_modules/@test/settings/preset.json': settings({
-      skipTypeChecking: true,
+      rules: {'no-incompatible-type-binding': 'off'},
     }),
     'node_modules/@test/settings/hidden.json': settings({disable: true}),
   });
@@ -1289,8 +1332,11 @@ test('inline names and referenced sets apply with ordinary case-sensitive events
   assert.doesNotMatch(result, /Incomplete coverage|[0-9] warning/);
 });
 
-test('CSS and configured SCSS share skip, rule and flag precedence', async (t) => {
-  const options = {skipCssChecks: true, scssTemplateTags: ['theme.sheet']};
+test('CSS and configured SCSS share rule and flag precedence', async (t) => {
+  const options = {
+    rules: {'no-invalid-css': 'off'},
+    scssTemplateTags: ['theme.sheet'],
+  };
   const cwd = fixture(t, {
     'views/a.ts':
       tag +

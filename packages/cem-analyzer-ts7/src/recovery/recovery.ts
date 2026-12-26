@@ -339,8 +339,9 @@ export class Recovery {
       return edge?.moduleSpecifier === ref.from ? edge : undefined;
     }
 
+    const checkerSources = this.checkerSources;
     const signatureFor = mixinExports(checker, (file, specifier, name) => {
-      this.checkerSources.add(file);
+      checkerSources.add(file);
       const edges = graph
         .get(file)
         ?.dependencies.filter((e) => e.moduleSpecifier === specifier);
@@ -362,7 +363,7 @@ export class Recovery {
         seen.add(key);
       }
       visited.add(target);
-      this.checkerSources.add(target);
+      checkerSources.add(target);
       return declarations.get(target);
     });
     async function follow(root: string, js: Runtime, from: string | undefined) {
@@ -525,7 +526,8 @@ export class Recovery {
               intersection,
               cls,
               js.info,
-              signatureFor
+              signatureFor,
+              checkerSources
             );
             runtimeParent = mixinBase;
           }
@@ -535,6 +537,17 @@ export class Recovery {
         const actual = runtimeParent
           ? js.info?.imports.get(runtimeParent)
           : undefined;
+        // A forwarded argument must identify the same kind of binding.
+        // An independent visit can already have supplied facts for the base.
+        if (mixinBase && parent) {
+          const matchingBinding = imp
+            ? actual && !actual.typeOnly
+            : dts.classes.has(parent) && js.info?.classes.has(mixinBase);
+          if (!matchingBinding || dts.unsafe.has(parent)) {
+            ambiguous = true;
+          }
+        }
+
         // Ambient heritage can use an import type. Only the installed
         // implementation must import a value to extend it.
         if (

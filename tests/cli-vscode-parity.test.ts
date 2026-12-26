@@ -16,6 +16,13 @@ import {
 
 const repository = resolve(import.meta.dirname, '..');
 
+test(
+  'Core, CLI and VS Code agree on the complete rule inventory',
+  desktopTest,
+  (context) =>
+    runDesktopDriver(context, {script: 'tests/editor/rule-inventory.ts'})
+);
+
 const bindingParity =
   'CLI and VS Code agree on SVG, registrations and a referenced count binding';
 test(bindingParity, desktopTest, async (t) => {
@@ -165,16 +172,9 @@ test(bindingParity, desktopTest, async (t) => {
 // These editor fixtures also run the built CLI and compare its output with VS Code.
 const reference = 'tests/editor/reference-host.ts';
 test(
-  'Reference launch target supports inherited attributes and mapped source navigation',
+  'Reference launch target completes inherited inline and constant aliases and maps source navigation',
   desktopTest,
   (context) => runDesktopDriver(context, {script: reference})
-);
-
-test.skip(
-  'FIXME #99: VS Code completes the inherited alias from constant decorator options',
-  desktopTest,
-  (context) =>
-    runDesktopDriver(context, {script: reference, args: ['--constant-options']})
 );
 
 for (const [name, script, args] of [
@@ -188,6 +188,7 @@ for (const [name, script, args] of [
     'tests/editor/editor-project.ts',
     [],
   ],
+  ['six saved manifest states', 'tests/editor/manifest-states.ts', []],
   [
     'declaration metadata with the separate base first',
     'tests/editor/metadata.ts',

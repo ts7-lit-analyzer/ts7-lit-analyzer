@@ -11,8 +11,13 @@ import {componentEntry, findMember} from '../registry.js';
 import {settleAll} from './binding-context.js';
 import {valueInserter} from './edit-projection.js';
 import type {MarkupLocation, MarkupPosition} from './markup-position.js';
+import {emptyClosingName, closingNameCompletion} from './markup-closing.js';
+import {isMarkupCompletionName} from './markup-prefix.js';
 import type {SemanticInput} from './semantics/context.js';
-import {builtInHtmlVocabulary} from './semantics/html-data.js';
+import {
+  builtInHtmlVocabulary,
+  withCustomAttribute,
+} from './semantics/html-data.js';
 import {Targets, type AttributeTarget} from './semantics/targets.js';
 import {acceptsBoolean} from './lit-binding.js';
 
@@ -88,6 +93,10 @@ export function completeManifestMarkup(
   offset: number,
   documentation: readonly ManifestClassDocumentation[]
 ): MarkupCompletion[] {
+  if (emptyClosingName(position)) {
+    return [];
+  }
+
   const choices = manifestNames(position, documentation);
   if (!choices) return [];
   const {kind, names} = choices;
@@ -171,25 +180,19 @@ async function platform(tag: string) {
   return {native, attributes};
 }
 
-function bindingKey(raw: string) {
+export function bindingKey(raw: string) {
   return /^[.@]/.test(raw) ? raw : raw.replace(/^\?/, '').toLowerCase();
-}
-
-/** Check a bare name, a single initial character, or a run of continuation
- * characters. The binding modifier is outside the completion range. */
-export function isMarkupCompletionName(
-  text: string,
-  part: 'initial' | 'continuation' | 'name' = 'name'
-): boolean {
-  if (part === 'initial') return /^[\p{L}_$]$/u.test(text);
-  if (part === 'continuation') return /^[\p{L}\d_:.$-]+$/u.test(text);
-  return /^[\p{L}_$][\p{L}\d_:.$-]*$/u.test(text);
 }
 
 export async function completeMarkup(
   position: MarkupPosition,
   input: SemanticInput
 ) {
+  if (emptyClosingName(position)) {
+    const item = closingNameCompletion(position);
+    return item ? [item] : [];
+  }
+
   const {tagName: tag, modifier, range} = position;
   const targets = new Targets(input, position.namespace === 'svg');
   const items = new Map<string, MarkupCompletion>();
@@ -228,11 +231,7 @@ export async function completeMarkup(
       const existing = new Set(position.assigned.map(bindingKey));
       const available = (name: string) =>
         !existing.has(bindingKey(modifier + name));
-      if (modifier === '.') {
-        await propertyNames(tag, targets, available, add);
-      } else {
-        await attributeNames(position, targets, available, add);
-      }
+      await bindingNames(position, targets, available, add, true);
     }
   }
   if (
@@ -380,11 +379,27 @@ async function valueChoices(
   }
 }
 
+/** Filter before resolving types so spelling queries need no presentation lookups. */
+export async function bindingNames(
+  position: MarkupPosition,
+  targets: Targets,
+  available: (name: string) => boolean,
+  add: AddChoice,
+  details: boolean
+) {
+  if (position.modifier === '.') {
+    await propertyNames(position.tagName, targets, available, add, details);
+  } else {
+    await attributeNames(position, targets, available, add, details);
+  }
+}
+
 async function propertyNames(
   tag: string,
   targets: Targets,
   available: (name: string) => boolean,
-  add: AddChoice
+  add: AddChoice,
+  details: boolean
 ) {
   const component = targets.component(tag);
   const input = targets.context;
@@ -398,16 +413,24 @@ async function propertyNames(
           !member.readonly &&
           available(member.name)
         ) {
-          const type = await input.registry.memberType(
-            component.declarationEvidence.id,
-            member.name,
-            input.options
-          );
+          const type = details
+            ? await input.registry.memberType(
+                component.declarationEvidence.id,
+                member.name,
+                input.options
+              )
+            : undefined;
           add('property', member.name, member.description, type?.text);
         }
       })
     );
-  } else if (targets.svg || (await platform(tag)).native) {
+    if (details) {
+      return;
+    }
+  }
+
+  // A correction must also consider inherited platform writes on a component.
+  if (component || targets.svg || (await platform(tag)).native) {
     const instance = await targets.instance(tag);
     const fields = (await instance?.getProperties()) ?? [];
     await settleAll(
@@ -484,7 +507,8 @@ async function attributeNames(
   position: MarkupPosition,
   targets: Targets,
   available: (name: string) => boolean,
-  add: AddChoice
+  add: AddChoice,
+  details: boolean
 ) {
   const {tagName: tag, modifier} = position;
   const component = targets.component(tag);
@@ -531,13 +555,19 @@ async function attributeNames(
         ...events.map((event) => event.name),
         ...(component.eventDispatches?.map((dispatch) => dispatch.name) ?? []),
       ]);
-      const documented = documentedEventTypes(component);
+      const documented = details ? documentedEventTypes(component) : undefined;
       await settleAll(
         [...names].map(async (name) => {
+          if (!available(name)) {
+            return;
+          }
+
           const target = await targets.event(tag, name);
-          if (available(name) && target.kind === 'known') {
-            const type = await eventTypeText(component, name, targets);
-            const documentedType = !type && documented.get(name)?.type;
+          if (target.kind === 'known') {
+            const type = details
+              ? await eventTypeText(component, name, targets)
+              : undefined;
+            const documentedType = !type && documented?.get(name)?.type;
             add('event', name, target.event?.description, type, name, {
               tagName: tag,
               ...(documentedType && {documentedType}),
@@ -548,13 +578,20 @@ async function attributeNames(
     }
   } else {
     const toggle = modifier === '?';
-    for (const {name, description, boolean} of attributes.values()) {
+    for (const native of attributes.values()) {
+      const {name, description} = native;
       if (
         available(name) &&
-        (!toggle || boolean) &&
         !name.startsWith('on') &&
         (!component || !targets.attributeResolution(tag, name))
       ) {
+        if (toggle) {
+          const custom = targets.context.htmlData?.attribute(tag, name);
+          if (withCustomAttribute(native, custom).conversion !== 'Boolean') {
+            continue;
+          }
+        }
+
         add(toggle ? 'toggle' : 'attribute', name, description);
       }
     }
@@ -738,18 +775,20 @@ export async function markupHover(
         typeText = await checker.typeToString(property);
       }
     } else {
+      const target = attributeTarget ?? (await targets.attribute(tag, name));
       const native = targets.svg
         ? undefined
-        : (await platform(tag)).attributes.get(name);
-      const target = await targets.attribute(tag, name);
+        : (await builtInHtmlVocabulary()).attribute(tag, name);
       if (!native && target.kind !== 'known') {
         return;
       }
-      documentation = native?.description ?? target.description;
+
+      documentation = target.description ?? native?.description;
+      const conversion = target.conversion ?? native?.conversion;
       typeText =
-        native?.boolean || target.conversion === 'Boolean'
+        conversion === 'Boolean'
           ? 'boolean'
-          : target.conversion === 'Number'
+          : conversion === 'Number'
             ? 'number'
             : 'string';
     }

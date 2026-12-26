@@ -6,6 +6,7 @@ import {
 } from './work.js';
 import {
   type DiscoveryOptions,
+  type HtmlFormattingOptions,
   type LazyRegistrySession,
 } from '@ts7-lit-analyzer/analyzer-core';
 import {
@@ -677,7 +678,78 @@ export class EditorAnalysisCoordinator implements Disposable {
     );
   }
 
-  featureGuard(uri: Uri): () => boolean {
+  /** A background buffer can contradict the program but cannot establish
+   * an unsaved overlay or a second project owner for a rename. */
+  renameParticipant(origin: Uri, other: TextDocument) {
+    const source = this.tracker.get(origin);
+    const participant = this.tracker.get(other.uri);
+    if (!source || other.isClosed) {
+      return false;
+    }
+
+    if (!participant || !isInput(participant)) {
+      return !other.isDirty;
+    }
+
+    return (
+      participant.version === other.version &&
+      this.registry.runtimeFor(participant) === this.registry.runtimeFor(source)
+    );
+  }
+
+  foldingBounds(uri: Uri, version: number) {
+    const doc = this.tracker.get(uri);
+    if (!doc || doc.version !== version) return;
+    const runtime = this.registry.runtimeFor(doc);
+    const bounds = runtime?.published.get(doc.fileName)?.folds;
+    if (
+      bounds &&
+      runtime?.openFiles.has(doc.uri) &&
+      this.featureGuard(uri, 'passive')()
+    ) {
+      return bounds;
+    }
+
+    return;
+  }
+
+  /** A native formatting response can only use an already accepted analysis. */
+  formatting(uri: Uri, version: number) {
+    const doc = this.tracker.get(uri);
+    if (!doc || doc.version !== version) {
+      return;
+    }
+
+    const runtime = this.registry.runtimeFor(doc);
+    const project = runtime?.serverProject;
+    const run = runtime?.acceptedRun;
+    if (
+      !project ||
+      !run ||
+      !runtime.openFiles.has(doc.uri) ||
+      !runtime.published.has(doc.fileName)
+    ) {
+      return;
+    }
+
+    const current = this.featureGuard(uri, 'passive');
+    if (!current()) {
+      return;
+    }
+
+    return {
+      current,
+      format: (options: HtmlFormattingOptions) =>
+        project.templates.formatHtml(doc.fileName, options, {
+          signal: run.controller.signal,
+        }),
+    };
+  }
+
+  featureGuard(
+    uri: Uri,
+    mode: 'interactive' | 'passive' = 'interactive'
+  ): () => boolean {
     const doc = this.tracker.get(uri);
     const runtime = doc && this.registry.runtimeFor(doc);
     const run = runtime?.acceptedRun;
@@ -699,7 +771,9 @@ export class EditorAnalysisCoordinator implements Disposable {
       !!view &&
       runtime.view === view &&
       runtime.serverProject?.current() === view &&
-      !!this.server?.live(run);
+      (mode === 'passive'
+        ? !!this.server?.versionsCurrent(run)
+        : !!this.server?.live(run));
   }
 
   // Avoid promoting scheduled analysis on common triggers in ordinary source.
@@ -742,6 +816,54 @@ export class EditorAnalysisCoordinator implements Disposable {
     return !text.startsWith(baseline.text.slice(0, last + 1));
   }
 
+  /** Capture the post-edit owner before a native response can be delayed. */
+  markupEditGuard(document: TextDocument, start: number) {
+    const {uri} = document;
+    const doc = this.tracker.get(uri);
+    const runtime = doc && this.registry.runtimeFor(doc);
+    if (
+      !doc ||
+      doc.version !== document.version ||
+      !runtime?.resident ||
+      runtime.deferred ||
+      !runtime.openFiles.has(doc.uri) ||
+      !this.mayContainTemplate(uri, start) ||
+      !this.inMarkupSegment(runtime, doc, start)
+    ) {
+      return;
+    }
+
+    const revision = runtime.revision;
+    return () =>
+      !this.disposed &&
+      runtime.resident &&
+      !runtime.deferred &&
+      runtime.revision === revision &&
+      this.tracker.get(uri)?.lifetime === doc.lifetime &&
+      this.initialOwner(uri) === runtime;
+  }
+
+  private inMarkupSegment(
+    runtime: ProjectRuntime,
+    doc: TrackedDocument,
+    start: number
+  ) {
+    const evidence = runtime.published.get(doc.fileName);
+    if (!evidence) {
+      return false;
+    }
+
+    const delta = doc.text.length - evidence.sourceLength;
+    const earliest = start - Math.max(delta, 0);
+    const latest = start - Math.min(delta, 0);
+    return (
+      evidence.segments.some(
+        (segment) => segment.start <= latest && earliest <= segment.end
+      ) ||
+      evidence.interpolationEnds.some((end) => earliest <= end && end <= latest)
+    );
+  }
+
   /** Cheap eligibility only. The live markup query still verifies the exact
    * name, kind and span before an automatic list may be opened. */
   canStartBinding(uri: Uri, start: number) {
@@ -759,20 +881,12 @@ export class EditorAnalysisCoordinator implements Disposable {
     // A structural edit can invalidate all provider answers while the
     // caret is still inside a known tag. The old span is only a hint to
     // request a new list. It never authorizes serving the old one.
-    const evidence = runtime.published.get(doc.fileName);
     if (!runtime.openFiles.has(doc.uri) || !this.mayContainTemplate(uri, start))
       return false;
-    if (evidence) {
-      const delta = doc.text.length - evidence.sourceLength;
-      if (
-        evidence.segments.some(
-          (segment) =>
-            segment.start + Math.min(delta, 0) <= start &&
-            start <= segment.end + Math.max(delta, 0)
-        )
-      )
-        return true;
+    if (this.inMarkupSegment(runtime, doc, start)) {
+      return true;
     }
+
     // A first template or a new tag re-export has no previous mappings.
     // Ask only about a plausible opening tag in the current literal.
     if (!runtime.stale) return false;

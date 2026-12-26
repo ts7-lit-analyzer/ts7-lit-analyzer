@@ -24,30 +24,16 @@ import {
   type AttributeResolution,
 } from '../../registry.js';
 import type {SemanticInput} from './context.js';
-import {builtInHtmlVocabulary, nativeAttributeEvidence} from './html-data.js';
+import {
+  builtInHtmlVocabulary,
+  isAriaAttribute,
+  withCustomAttribute,
+} from './html-data.js';
 import {conversion, type Conversion} from './conversion.js';
 import {evidence} from './evidence.js';
 import {genericField, genericReceiver} from './generic-writes.js';
 import {hasSvgAttribute} from './svg-data.js';
 import {nodeAt} from './nodes.js';
-
-const globalNames = new Set(
-  'accesskey autocapitalize autofocus class contenteditable dir draggable enterkeyhint exportparts hidden id inert inputmode is itemid itemprop itemref itemscope itemtype lang nonce part popover role slot spellcheck style tabindex title translate'.split(
-    ' '
-  )
-);
-
-const aria = new Set(
-  'activedescendant atomic autocomplete braillelabel brailleroledescription busy checked colcount colindex colindextext colspan controls current describedby description details disabled dropeffect errormessage expanded flowto grabbed haspopup hidden invalid keyshortcuts label labelledby level live modal multiline multiselectable orientation owns placeholder posinset pressed readonly relevant required roledescription rowcount rowindex rowindextext rowspan selected setsize sort valuemax valuemin valuenow valuetext'.split(
-    ' '
-  )
-);
-
-const native = new Set(
-  'accept action alt autocomplete autoplay capture checked cols colspan controls default disabled download for form height href label list loop max maxlength min minlength multiple muted name open pattern placeholder readonly rel required reversed rows rowspan selected size span src start step target type value width wrap'.split(
-    ' '
-  )
-);
 
 type PropertyTarget =
   | Type
@@ -59,9 +45,9 @@ export interface AttributeTarget {
   kind: 'known' | 'missing' | 'unavailable';
   name?: string;
   description?: string;
-  boolean?: boolean;
   choices?: ReadonlySet<string>;
   conversion?: Conversion;
+  genericPresence?: true;
   type?: Type;
   acceptsBooleanText?: boolean;
   keywords?: ReadonlySet<string>;
@@ -69,6 +55,14 @@ export interface AttributeTarget {
   config?: MemberConfiguration;
   resolution?: AttributeResolution;
   fieldName?: string;
+}
+
+function genericDataAttribute(name: string): AttributeTarget | undefined {
+  if (!/^data-.+/.test(name)) {
+    return;
+  }
+
+  return {kind: 'known', name, conversion: 'String', genericPresence: true};
 }
 
 export interface EventTarget {
@@ -272,6 +266,15 @@ export class Targets {
     return pending;
   }
 
+  async hasReceiver(tag: string) {
+    if (this.component(tag)) {
+      return true;
+    }
+
+    const instance = await this.instance(tag);
+    return !!instance && !instance.isErrorType();
+  }
+
   private async lookup(tag: string) {
     if (this.conflict(tag)) return;
     const {checker, program} = this.context.checks;
@@ -439,16 +442,11 @@ export class Targets {
     name: string
   ): Promise<AttributeTarget> {
     if (this.svg) {
-      const instance = await this.instance(tag);
-      if (!instance || instance.isErrorType()) {
+      if (!(await this.hasReceiver(tag))) {
         return {kind: 'unavailable'};
       }
 
-      if (
-        hasSvgAttribute(tag, name) ||
-        /^data-.+/.test(name) ||
-        (name.startsWith('aria-') && aria.has(name.slice(5)))
-      ) {
+      if (hasSvgAttribute(tag, name) || isAriaAttribute(name)) {
         return {
           kind: 'known',
           conversion: 'String',
@@ -456,7 +454,7 @@ export class Targets {
         };
       }
 
-      return {kind: 'missing'};
+      return genericDataAttribute(name) ?? {kind: 'missing'};
     }
 
     if (this.conflict(tag)) return {kind: 'unavailable'};
@@ -492,23 +490,17 @@ export class Targets {
 
     name = name.toLowerCase();
     const custom = this.context.htmlData?.attribute(tag, name);
-    const nativeSemantics = nativeAttributeEvidence(tag, name);
-    const nativeEvidence = (await builtInHtmlVocabulary()).attribute(tag, name);
-    const nativeTarget = (): AttributeTarget => {
-      const target: AttributeTarget = {
-        ...nativeSemantics,
-        ...nativeEvidence,
-      };
-      if (custom && !target.keywords && target.conversion === 'String')
-        return {...target, ...custom};
-      return target;
-    };
-    if (
-      globalNames.has(name) ||
-      /^data-.+/.test(name) ||
-      (name.startsWith('aria-') && aria.has(name.slice(5)))
-    )
-      return nativeTarget();
+    const data = genericDataAttribute(name);
+    if (data) {
+      return custom ?? data;
+    }
+
+    const html = await builtInHtmlVocabulary();
+    const native = html.attribute(tag, name);
+    if (native && html.isGlobal(name)) {
+      return withCustomAttribute(native, custom);
+    }
+
     if (component) {
       if (
         custom &&
@@ -534,16 +526,13 @@ export class Targets {
       return {kind: 'missing'};
     }
 
-    const instance = await this.instance(tag);
-    if (!instance || instance.isErrorType())
+    if (!(await this.hasReceiver(tag))) {
       return custom ?? {kind: 'unavailable'};
-    const property = nativeSemantics.propertyName ?? name;
-    if (
-      (native.has(name) || nativeSemantics.propertyName !== undefined) &&
-      (await instance.getProperty(property))
-    )
-      return nativeTarget();
-    return custom ?? {kind: 'missing'};
+    }
+
+    return native
+      ? withCustomAttribute(native, custom)
+      : (custom ?? {kind: 'missing'});
   }
 }
 async function callResult(method: Type) {

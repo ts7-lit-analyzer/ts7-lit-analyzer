@@ -5,7 +5,6 @@ import {
   ruleProfile,
   ruleLevel,
   ruleIds,
-  ruleAliases,
   templateTagOptions,
 } from '@ts7-lit-analyzer/analyzer-core/project-settings';
 import {Option} from 'commander';
@@ -28,7 +27,6 @@ const keys = new Set([
   'globalEvents',
   'externalHtmlTagNames',
   'customHtmlData',
-  ...ruleAliases,
 ]);
 
 const ruleScalars = new Map<string, boolean | number>([
@@ -57,10 +55,14 @@ export function configure(project: string, flags: CliOptions) {
   try {
     const {file, settings} = readSettings(project, inputs);
     source = file;
+    const {strict, rules} = ruleProfile(settings);
+
     for (const key of Object.keys(settings)) {
-      if (!keys.has(key))
+      if (!keys.has(key)) {
         throw new Error('Unsupported ts7-lit-analyzer option ' + key);
+      }
     }
+
     if (
       settings.securitySystem !== undefined &&
       settings.securitySystem !== 'off'
@@ -78,7 +80,7 @@ export function configure(project: string, flags: CliOptions) {
       levels.indexOf(logging),
       flags.debug ? levels.indexOf('debug') : 0
     );
-    const {strict, rules} = ruleProfile(settings);
+
     for (const {id, option} of ruleOptions) {
       const value: unknown = Reflect.get(flags, option.attributeName());
       if (value !== undefined) rules[id] = ruleLevel(id, value);

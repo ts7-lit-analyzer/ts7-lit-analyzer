@@ -1,7 +1,9 @@
 import {grammars} from './syntaxes/grammars.mjs';
 import {readdirSync, readFileSync} from 'node:fs';
 import {isBuiltin} from 'node:module';
-import {join} from 'node:path';
+import {join, sep} from 'node:path';
+
+const extensionSource = join(import.meta.dirname, 'src') + sep;
 
 function notices(modules) {
   const sources = new Map([
@@ -96,8 +98,28 @@ export default {
   },
   plugins: [
     {
+      name: 'extension-runtime-imports',
+      resolveId(source, importer) {
+        if (
+          importer?.startsWith(extensionSource) &&
+          /^(?:typescript|@jridgewell\/sourcemap-codec)(?:\/|$)/.test(source)
+        ) {
+          this.error(
+            `Use analyzer-core for runtime access to ${source} in ${importer}`
+          );
+        }
+      },
+    },
+    {
       name: 'extension-licenses',
       generateBundle(_, bundle) {
+        const schema = 'project-settings.schema.json';
+        this.emitFile({
+          type: 'asset',
+          fileName: schema,
+          source: readFileSync(join(extensionSource, schema)),
+        });
+
         for (const host of ['ts', 'tsx', 'js', 'js.jsx']) {
           for (const grammar of grammars(host)) {
             this.emitFile({

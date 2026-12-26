@@ -841,7 +841,7 @@ The host SHALL check previous unresolved imports against the committed set of ob
 
 ### Requirement: Current and bounded navigation inputs
 
-The host SHALL consult declaration maps only for eligible definition targets and bound local reads, parsing and retained data. It SHALL validate the declaration, map and source used for a link through final delivery, including live editor versions. Navigation MUST NOT fetch remote resources, execute package code, expand the consumer program or affect accepted analysis history.
+The host SHALL authorize and bound local navigation reads and supply current file evidence to core only for eligible targets. It SHALL validate the declaration, map and source inputs through final delivery, including live editor identities and versions. Core SHALL bound map decoding and retained navigation data. Navigation MUST NOT fetch remote resources, execute package code, expand the consumer program or affect accepted analysis history.
 
 #### Scenario: An open source has unsaved edits
 
@@ -878,6 +878,12 @@ The host SHALL consult declaration maps only for eligible definition targets and
 - **WHEN** consumers alternate diagnostics, hover, completion and definition on the same installed library
 - **THEN** only definition may require navigation inputs and repeated targets within a request share reads and parsing
 - **AND** unchanged warm lookups reuse validated results without repeated full reads, parsing or new TypeScript projects
+
+#### Scenario: A declaration changes while another target is resolving
+
+- **WHEN** a canonical declaration changes before delivery while another mapping is pending, including when the first target has no usable map
+- **THEN** the obsolete request returns no links and a fresh request can use the current declaration
+- **AND** a map path, cached result or symlink cannot broaden the allowed roots on a new request
 
 ### Requirement: Independent resident work while requests drain
 
@@ -982,7 +988,7 @@ The editor SHALL account for observed file changes independently of their locati
 
 ### Requirement: Relevant interactive work
 
-The editor SHALL avoid starting or advancing project work for a position known to be outside supported templates. It MUST preserve automatic names, immediate eligible requests and current version checks, including during pending analysis.
+The editor SHALL avoid starting or advancing project work for a position known to be outside supported templates, except for an explicit custom-element rename at a potential registration literal or tag-map key. It MUST preserve automatic names, immediate eligible requests and current version checks, including during pending analysis.
 
 #### Scenario: A method follows a template
 
@@ -996,6 +1002,24 @@ The editor SHALL avoid starting or advancing project work for a position known t
 - **THEN** available binding names from that generation can be delivered before unrelated enrichment or rules even when several consumers need checking
 - **AND** a missing receiver, a need to enrich that receiver, deferred edits, stale input and uncertain observation can never use this permission
 - **AND** diagnostics, value completion, hover and navigation retain their publication requirements
+
+#### Scenario: Explicit request on a declaration
+
+- **WHEN** a caller requests Rename Symbol on a possible direct custom-element registration or global tag-map key outside a template
+- **THEN** the host can ask core to verify that exact site on the owning project without admitting unrelated ordinary code, opening editors or starting analysis in other projects
+- **AND** this permission does not apply to automatic features or bypass deferred work, project ownership, cancellation or synchronization
+
+#### Scenario: A multi-file plan loses an input
+
+- **WHEN** a contributing tab is replaced, becomes dirty or closes, a local disk source changes before watcher delivery, or the host loses its current project while a rename is pending
+- **THEN** the host withholds the entire stale edit through the final delivery step
+- **AND** an independent project keeps its current results, pending deadlines and eligibility
+
+#### Scenario: The project gains an unobserved consumer
+
+- **WHEN** a new source matching a configuration include contains a use of the old tag or a conflict with the new tag before the watcher delivers it
+- **THEN** the original project cannot supply the rename, even when every previously present file is unchanged
+- **AND** a later request uses current TypeScript membership after reconciliation and includes the new occurrences or rejects the conflict
 
 ### Requirement: Correlated work summaries in debug Output
 
@@ -1203,3 +1227,61 @@ Standalone CSS and SCSS tabs SHALL request component metadata only upon evidence
 - **WHEN** an unsaved metadata edit is deferred under `onSave`
 - **THEN** stylesheet requests cannot open another project to bypass the deferral
 - **AND** a save allows the new part names to become available
+
+### Requirement: Host ownership of cold request waiting
+
+Before the first verified result, the editor SHALL use core's lexical hint for position-based startup admission. It SHALL retain the five-second maximum wait, connection, project and document identity checks, first publication, cancellation and save policy. Admission MUST NOT initiate a connection, load dormant models or authorize a result. Warm requests MUST bypass the startup scan and wait.
+
+#### Scenario: Each provider is the first request after restore
+
+- **WHEN** a restored active template receives completion or definition independently before the connection and document association finish
+- **THEN** each eligible request can join existing startup work and deliver its own verified result without another editor command
+- **AND** the definition targets the verified declaration, unrelated inactive tabs remain unloaded and a subsequent warm request uses current evidence
+
+#### Scenario: Waiting is unsafe or unnecessary
+
+- **WHEN** the position lies in ordinary quoted text or a substitution expression, or the document has deferred save-only changes
+- **THEN** the request cannot trigger template analysis or promote deferred work through this check
+- **AND** cancellation, edit, closure, replacement or disconnection while waiting prevents a stale response and releases the caller independently of shared work
+
+#### Scenario: No usable SDK arrives
+
+- **WHEN** the SDK remains unavailable after an eligible request joins startup
+- **THEN** the host releases the caller at the five-second deadline without returning an answer
+- **AND** a later connection or publication cannot revive that request
+
+### Requirement: Manual analysis shares the active project's accepted work
+
+An explicit analysis command SHALL use the active tracked document's current owner, work queue and accepted publication. It SHALL bring eligible pending analysis forward for that project and reuse results that are already current. It MUST NOT bypass a save deferral, start a separate analyzer, load dormant documents or force unrelated residents to run.
+
+#### Scenario: A pending or current file
+
+- **WHEN** the user requests analysis before debounce expires for an eligible edit
+- **THEN** the command joins or promotes that check and presents the latest accepted result without waiting for an unrelated project to become idle
+- **AND** repeated requests for the same current revision reuse the accepted evidence without another rule traversal or publication
+
+#### Scenario: Startup and stale commands
+
+- **WHEN** a request arrives during normal startup of an eligible template file
+- **THEN** it can join the existing bounded startup wait without reading provisional markup or metadata as a result
+- **WHEN** an edit, document switch, close and reopen, ownership change, invalidated dependency, connection reset or disposal supersedes a pending command
+- **THEN** the old request cannot display obsolete counts, replace a newer summary, release a deferral or cancel shared analysis
+
+#### Scenario: Admission joins the latest eligible run
+
+- **WHEN** another visible tab joins the same project during initial acquisition with the original editor still active
+- **THEN** a waiting command can report the accepted successor for that file without an extra acquisition
+- **WHEN** a background contributor had invalidated a publication before the command began and the normal feature queue reconciles it on demand
+- **THEN** the first command can report the reconciled result and a warm repeat reuses that publication
+- **AND** a later invalidation of the admitted result still prevents delivery
+
+#### Scenario: First connection fails
+
+- **WHEN** Native Preview reports that the first connection is unavailable while an active editor command waits
+- **THEN** that editor receives unavailable guidance without counts
+- **AND** a replacement connection or a newer command cannot receive the earlier request's message
+
+#### Scenario: Save mode with independent projects
+
+- **WHEN** an unsaved change defers one resident under `onSave`
+- **THEN** a command for that resident preserves the deferral, a command for an independent current resident can still report results and a normal save allows the first resident's next command to report current results

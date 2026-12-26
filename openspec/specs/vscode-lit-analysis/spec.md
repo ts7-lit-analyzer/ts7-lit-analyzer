@@ -316,7 +316,7 @@ VS Code SHALL limit component presentation to confirmed bindings and independent
 
 ### Requirement: Verified local declaration map targets
 
-For each supported HTML definition backed by a declaration file, the extension SHALL resolve the declaring file's local `sourceMappingURL` and use the original location only when mapping and current source evidence establish a unique corresponding target. It SHALL preserve the origin, full target and exact selection in UTF-16. An unreliable mapping SHALL preserve that target's original valid declaration link.
+For each supported HTML definition backed by a declaration, the extension SHALL use core's resolution of the declaring file's local `sourceMappingURL`. It SHALL publish an original location only for a unique verified current match and retain that target's current declaration link on mapping failure. The template origin, full target and exact selection SHALL be preserved in UTF-16.
 
 #### Scenario: An inherited field is used through a re-export
 
@@ -497,11 +497,11 @@ VS Code SHALL keep automatic suggestions available for supported static attribut
 
 ### Requirement: Rule profile from the owning project
 
-The editor SHALL interpret the unique effective `compilerOptions.plugins` entry named `ts7-lit-analyzer` as data. It SHALL use the CLI's strict profile, deprecated rule aliases, level normalization, explicit per-rule precedence and explicit template language settings without executing plugin code or requiring any plugin package.
+The editor SHALL interpret the unique effective `compilerOptions.plugins` entry named `ts7-lit-analyzer` as data. It SHALL use the CLI's strict profile, level normalization, explicit per-rule precedence and explicit template language settings without executing plugin code or requiring any plugin package.
 
 #### Scenario: An inherited profile changes the editor's rule levels
 
-- **WHEN** a configured project inherits a JSONC plugin entry with `strict: true`, `skipUnknownTags: true` and an explicit `no-unknown-tag-name: error` override
+- **WHEN** a configured project inherits a JSONC plugin entry with `strict: true` and an explicit `no-unknown-tag-name: error` override
 - **THEN** a verified unknown tag is an error, a strict-only unknown property is a warning, and an event with no declaration remains unchecked unless explicitly enabled
 - **AND** the same source and rule configuration produce the same diagnostic IDs, severities and ranges as the CLI without flags
 
@@ -513,16 +513,16 @@ The editor SHALL interpret the unique effective `compilerOptions.plugins` entry 
 
 #### Scenario: A profile is malformed and repaired
 
-- **WHEN** the effective profile has duplicate analyzer entries, an invalid strict value or alias, or an unknown, unsupported or invalid rule override
+- **WHEN** the effective profile has duplicate analyzer entries, an invalid strict value or a retired rule switch, or an unknown, unsupported or invalid rule override
 - **THEN** the editor uses the default profile without partial overrides, identifies the project and problem once in Output and keeps individual editor features available
 - **AND** correcting the profile restores the configured behavior without reactivation and permits a later recurrence to be reported
 - **AND** the CLI retains its usage failure for invalid configuration
 
 #### Scenario: Settings outside the editor rule profile
 
-- **WHEN** an analyzer entry specifies a valid profile alongside CLI, HTML data, logging, disable or unknown top-level settings
+- **WHEN** an analyzer entry specifies a valid profile alongside CLI, HTML data, logging, disable or unrelated unknown top-level settings
 - **THEN** only the rule profile and template tag lists affect editor analysis, no external HTML data is opened and existing host preferences remain in force
-- **AND** `skipTypeChecking` covers the same seven rules as in the CLI and explicit levels still win
+- **AND** the eight retired keys trigger invalid-profile handling even with false values or valid explicit levels
 - **AND** an override of `[2]` is an error level including for `no-invalid-css`, while a string `"2"` is invalid
 - **AND** configuration feedback never copies raw setting values or source text to Output
 
@@ -530,8 +530,20 @@ The editor SHALL interpret the unique effective `compilerOptions.plugins` entry 
 
 - **WHEN** a saved configuration moves `theme.sheet` from `cssTemplateTags` to `scssTemplateTags` without editing its consumer
 - **THEN** the next accepted view uses SCSS and no older CSS findings survive
-- **AND** `skipCssChecks: true` disables CSS findings unless a valid explicit rule level overrides it
+- **AND** `"rules": {"no-invalid-css": "off"}` disables CSS findings and an explicit error level restores them
 - **AND** an invalid tag list or cross-language overlap triggers configuration feedback and use of the default profile and tag recognition
+
+#### Scenario: Project settings schema
+
+- **WHEN** the installed extension supplies JSON configuration guidance for `ts7-lit-analyzer` entries in `compilerOptions.plugins`
+- **THEN** the schema covers the supported rule IDs and scalar and single-element levels, rejects retired keys and never suggests them as supported options
+- **AND** unrelated plugins and existing TypeScript settings remain usable, host preferences retain their scope and saved profiles remain authoritative at runtime
+
+#### Scenario: Saved migration in an open project
+
+- **WHEN** a saved analyzer profile containing a retired key becomes current for an open consumer
+- **THEN** VS Code reports the problem once in Output without the input value and applies defaults for that project alone, leaving completion and navigation available
+- **AND** replacing the key with explicit levels restores current results without reopening the document or restarting the extension, in agreement with the saved-file CLI
 
 ### Requirement: Initial manifest documentation
 
@@ -595,3 +607,191 @@ The extension SHALL highlight inline and tagged SVG before activation and use cu
 
 - **WHEN** a user edits an SVG fragment in a configured project
 - **THEN** accepting a tag or attribute suggestion replaces only the intended name, hover and navigation use SVG declarations where available and Problems reflects current invalid bindings and misspelled tags
+
+### Requirement: Editor ownership of completion retries
+
+VS Code SHALL use core's synchronous prefix recognition for retry syntax. The host SHALL own caret tracking, timers, preferences, cancellation and list presentation. Before retrying it MUST verify a current result at the same document, version, editor, caret, kind and replacement range. A native or explicit request covering the same pending value MUST prevent a duplicate popup.
+
+#### Scenario: A dotted event advances while a request is pending
+
+- **WHEN** a focused editor advances from `@item` to `@item.ch` before the first result for the prefix is ready
+- **THEN** the current event choice replaces exactly `item.ch` and accepting it inserts exactly `@item.change` with the rest of the document unchanged
+- **AND** a late answer cannot restart a property list or open a list after caret movement or cancellation
+
+#### Scenario: A lone quote precedes another attribute
+
+- **WHEN** an opening single or double quote follows an ordinary assignment before another attribute on the next line, and the user types a matching prefix
+- **THEN** accepting a current value closes the value once using that quote style and preserves the entire next line
+- **AND** no duplicate list appears on acceptance and the user can still explicitly complete the value with automatic trigger suggestions disabled
+
+#### Scenario: An explicit request overtakes an automatic value retry
+
+- **WHEN** a fallback is awaiting a value for an empty quoted assignment with automatic suggestions enabled and an explicit provider request reaches the same document, version and caret before the fallback resolves
+- **THEN** the explicit request receives the current choices once, with the exact replacement range
+- **AND** releasing the previous response causes no fallback list attempt or second edit
+
+### Requirement: Analyze the active file on request
+
+The installed extension SHALL expose `ts7LitAnalyzer.analyzeActiveFile` as **TypeScript 7 Lit Analyzer: Analyze Active File**. It SHALL show a brief summary of the accepted Lit errors and warnings in the active supported file, distinguish incomplete file analysis and project discovery, and separate missing results from a successful zero count. The command SHALL leave code, settings and other extensions' diagnostics unchanged.
+
+#### Scenario: Explicit request on a current file
+
+- **WHEN** a user runs the command with a local TypeScript, JavaScript, TSX or JSX file active
+- **THEN** the summary uses the accepted project profile and the same findings, after rule levels and suppression, as Lit Problems for that file
+- **AND** an incomplete file check or incomplete project discovery remains visible separately even with zero diagnostics, with guidance to consult Output
+- **AND** another open file's findings and the TypeScript service's own errors do not enter the counts
+
+#### Scenario: The extension cannot provide a result
+
+- **WHEN** the server is unavailable, the active document is unsupported, the project cannot be used or the current publication failed
+- **THEN** the command offers no diagnostic counts, no success claim and no fallback to another document, and gives actionable feedback when still applicable
+- **WHEN** a contributing edit awaits a save under `onSave`
+- **THEN** the user receives save guidance and no stale counts
+
+#### Scenario: Installed command and recovery
+
+- **WHEN** the built VSIX is installed with Native Preview and the command runs before and after a repair of an active binding
+- **THEN** its contribution and execution agree, a single command sees the repaired count and repeated requests create no duplicate Problems or registrations
+
+### Requirement: Apply a current Lit quick fix
+
+The extension SHALL offer Lit Quick Fix actions only for matching published Lit diagnostics and current, verified core actions. Selecting an action SHALL apply its complete batch once to the originating editor document with current version and project evidence. The extension MUST NOT accept arbitrary file names, ranges or replacement text from command arguments.
+
+#### Scenario: Correct and undo a diagnostic
+
+- **WHEN** a user chooses a Lit name, modifier or directive fix in a supported file
+- **THEN** VS Code associates it with the matching diagnostic and changes exactly the authorized text in one undoable operation
+- **AND** subsequent analysis reflects the edit under the existing trigger policy, while independent problems and providers remain available
+
+#### Scenario: Only applicable requests
+
+- **WHEN** the supplied diagnostics are absent, foreign or mismatched, the requested action kinds exclude Quick Fix, the scope is unsupported or the publication is provisional, deferred or unavailable
+- **THEN** the provider offers no Lit edit and starts no unrelated analysis
+- **AND** no fix-all, automatic save-time rewrite or arbitrary command invocation can apply a Lit correction
+
+#### Scenario: A result becomes obsolete
+
+- **WHEN** the user edits or reopens the document, a contributing file changes, the project switches, the server reconnects or the provider is disposed between computing and executing an action
+- **THEN** selecting the old action cannot apply even the first edit
+- **AND** cancellation during provider work cannot publish stale actions, and a fresh request after recovery can succeed
+
+#### Scenario: An edit or replay races application
+
+- **WHEN** selection starts and the source version changes before the editor applies the batch
+- **THEN** the intervening edit is preserved and the old correction cannot modify text at shifted offsets
+- **AND** two overlapping invocations of the same handle can start at most one edit transaction, even if the first one fails
+
+### Requirement: Native auto-insert for static Lit tags
+
+VS Code SHALL use Native Preview's supported auto-insert response path to close a verified static tag on a single typed `>` in the active supported file. It SHALL preserve a nonempty native response and the user's tag-closing preferences. Without a current eligible response it MUST leave the text and caret alone. Explicit closing-name completion SHALL remain independently available.
+
+#### Scenario: One insertion with the caret inside
+
+- **WHEN** a user types `>` to finish an eligible opening tag with tag closing enabled
+- **THEN** the editor inserts one matching close with the cursor between the tags and later typing appears there
+- **AND** completing `</` can insert the nearest supported closing name using the ordinary completion provider without inserting a second delimiter
+
+#### Scenario: Declined or obsolete insertion
+
+- **WHEN** tag closing is disabled, another provider or JSX supplied an answer, the trigger was a paste of multiple characters, replacement, undo, redo or a multiple-caret edit, or work is deferred by save policy
+- **THEN** the extension adds no automatic close and does not change others' answers or trigger settings
+- **WHEN** the caret moves, the editor switches, the document changes or reopens, or a contributing revision or connection is replaced before the response is ready
+- **THEN** the pending Lit response cannot insert late text or disturb further typing
+
+#### Scenario: Two insertions share a position
+
+- **WHEN** a real Native Preview response is delayed, the user deletes the greater-than sign and types it again at the same position in the same file
+- **THEN** the old request contributes no insertion and cannot consume the newer request's eligibility
+- **AND** releasing both responses produces exactly one matching close from the current request with the caret inside
+
+#### Scenario: Availability and coexistence
+
+- **WHEN** the installed extension runs with a compatible Native Preview connection and a selected supported SDK
+- **THEN** actual tag insertion works inside Lit markup while ordinary TS comparisons, JSX, strings, CSS and unrelated templates receive no Lit edit
+- **AND** missing middleware, unsupported SDK or unavailability leaves other supported features and existing diagnostics unchanged
+- **AND** repeated initialization does not duplicate responses or apply an old answer after a restart
+
+### Requirement: Rename a verified custom element in VS Code
+
+The extension SHALL make a verified local tag rename available through Rename Symbol in a supported, synchronized project. It SHALL return a single text-only workspace edit for the complete current plan. It MUST guard the requesting document, every affected input and the owning connection through delivery, refuse unauthorized paths and preserve unrelated native TypeScript operations.
+
+#### Scenario: Rename and undo in the editor
+
+- **WHEN** the user renames a tag from a supported Lit element, registration or verified map key in an open, supported implementation source
+- **THEN** the editor selects only the name and receives one edit containing the registration, matching global type-map keys and full set of supported opening and closing usages
+- **AND** applying the batch updates open and closed files, preserves unrelated unsaved content, permits one undo and gives matching current navigation and diagnostics after each eligible analysis
+
+#### Scenario: A rename cannot be completed
+
+- **WHEN** a claimed Lit rename has an invalid replacement, a stale, missing, read-only or unauthorized participant, a cancelled request or otherwise incomplete evidence
+- **THEN** the extension cannot publish a partial workspace edit, write to disk or silently fall back to a subset of its claimed edits
+- **AND** a later independent request can succeed after recovery
+
+#### Scenario: A declaration-only augmentation contributes a target
+
+- **WHEN** an authored local declaration file contains a matching global tag-map key and the rename starts in a supported implementation source
+- **THEN** the complete batch includes the exact key without admitting the declaration file for editor analysis
+- **AND** requests originating in a declaration file, or on an unrelated key of a local interface, remain outside the Lit provider
+
+#### Scenario: Other symbols remain available
+
+- **WHEN** a user renames an ordinary TypeScript symbol or requests a rename on an unsupported markup property or attribute
+- **THEN** native symbol rename remains available with its original locations and the Lit provider contributes no general member rename
+- **AND** no extra provider rewrites unrelated strings, declarations or expressions
+
+### Requirement: Fold current Lit markup in the editor
+
+VS Code SHALL contribute folds from current accepted markup, leaving the opening delimiter line and the closing tag line visible. It SHALL refresh folding as eligible results arrive or become invalid. Folding requests MUST NOT advance analysis, activate another project, bypass deferral or require a new TypeScript query. The extension MUST preserve compatible native folding and decline unavailable, stale or cancelled results.
+
+#### Scenario: Compatible nested ranges
+
+- **WHEN** a supported document has a multiline function and nested markup bodies with at least one full intervening line
+- **THEN** the markup ranges start on the opening delimiter lines and end before the closing tag lines, alongside native folds
+- **AND** the extension supplies no duplicate, crossing, conflicting same-start or empty markup ranges
+- **AND** when native and markup folds share a start line, the editor can select one without losing independent native folds
+
+#### Scenario: Publication and loss of ownership
+
+- **WHEN** delayed initial analysis succeeds, a dependent input changes, or an edit is deferred until save
+- **THEN** only folds for a current accepted result are available, with a refresh after publication or withdrawal
+- **AND** a cancelled request, close, eviction or connection change cannot return previously accepted ranges for obsolete content
+
+#### Scenario: Background requests and retained siblings
+
+- **WHEN** folding is requested before analysis, during a scheduled edit, or after a selective update with unchanged eligible consumers
+- **THEN** requests never trigger extra analysis or expand the resident set
+- **AND** current retained consumers keep their valid folds without rechecking merely to answer a folding request
+
+#### Scenario: An unobserved contributor version
+
+- **WHEN** a live contributor is ahead of its tracked version while another file still has accepted folding evidence
+- **THEN** repeated folding requests for that file return no Lit ranges and leave the tracker, pending deadlines and project revision untouched
+- **AND** ordinary triggers can still recover the missed version
+
+### Requirement: Format Lit HTML with the TypeScript formatter
+
+When Native Preview formats a supported document or selection, the extension SHALL add compatible indentation edits for current Lit HTML to the same response. It SHALL preserve native edits, settings, formatter choice, version and cancellation safeguards and save deferral. It MUST NOT write the buffer independently, start another project, register a competing formatter or promote analysis solely for a formatting response.
+
+#### Scenario: Format document or selection
+
+- **WHEN** document formatting produces TypeScript edits and the file has current HTML templates with misaligned nested lines
+- **THEN** one operation includes both kinds of edits without overlap and uses the requested spaces or tabs, including when native formatting changes the indentation of the containing line
+- **AND** range formatting can add Lit edits inside the selection even when the native edit list is empty, leaving unselected templates alone
+
+#### Scenario: Native response takes precedence
+
+- **WHEN** native edits conflict with proposed Lit edits, the request has invalid coordinates, evidence is unavailable or the extension cannot safely combine the results
+- **THEN** the original native response is preserved without a partial conflicting Lit batch
+- **AND** unsupported middleware leaves the remaining editor features operational
+
+#### Scenario: Lifecycle during formatting
+
+- **WHEN** analysis is deferred, a contributing version changes, a document closes or reopens, or the project or connection changes before delivery
+- **THEN** formatting supplies no Lit edits from the obsolete or deferred evidence
+- **AND** native cancellation remains effective and a live request can succeed after ordinary analysis recovers
+
+#### Scenario: An earlier response is held before the Lit callback
+
+- **WHEN** an earlier response transformer holds either command while the document changes and is reanalyzed, the cursor moves, or the same URI closes and reopens
+- **THEN** the real client applies no edits from the cancelled operation, including when coordinates still fit or the reopened document has the same version
+- **AND** if the server restarts during the hold, a callback captured on the old connection adds no Lit edits even if the native client still runs it, and a fresh request can format the template

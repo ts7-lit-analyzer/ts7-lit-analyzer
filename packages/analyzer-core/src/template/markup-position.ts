@@ -2,7 +2,11 @@ import type {SourceRange} from '../contracts.js';
 import type {TemplateAnalysisResult} from './analysis.js';
 import {HtmlScanner, type MarkupToken} from './html-scanner.js';
 import type {LitTemplateDocument, LitElementRecord} from './lit-document.js';
-import {mapSourcePosition, mapVirtualPosition} from './source-map.js';
+import {
+  mapSourcePosition,
+  mapVirtualPosition,
+  virtualCharacterIndex,
+} from './source-map.js';
 
 export interface MarkupPosition extends MarkupToken {
   document: LitTemplateDocument;
@@ -15,6 +19,38 @@ export interface MarkupLocation extends MarkupToken {
   range: SourceRange;
 }
 
+/** Escapes and verified static names can identify an owner even without an exact tag range. */
+function staticReceiver(
+  document: LitTemplateDocument,
+  startTagStart: number,
+  tagName: string
+) {
+  const start = startTagStart + 1;
+  const end = start + tagName.length;
+  const {mappings} = document;
+  let index = virtualCharacterIndex(mappings, start);
+  while (index < mappings.length && mappings[index].virtualRange.start < end) {
+    if (mappings[index].kind === 'interpolation') {
+      return false;
+    }
+
+    index++;
+  }
+
+  return true;
+}
+
+/** Recovery can turn an interrupted tag's attribute into a separate element. */
+export function definitionReceivers(document: LitTemplateDocument) {
+  const starts = document.hasUnfinishedMarkup
+    ? new HtmlScanner(document.elements).openingTagStarts(document.virtualText)
+    : undefined;
+
+  return ({startTagRange, tagName}: LitElementRecord) =>
+    (!starts || starts.has(startTagRange.start)) &&
+    staticReceiver(document, startTagRange.start, tagName);
+}
+
 function usesSvgChildren(
   document: LitTemplateDocument,
   parent: LitElementRecord | undefined
@@ -25,18 +61,21 @@ function usesSvgChildren(
     : document.svgFragment;
 }
 
+export function openAt(item: LitElementRecord, start: number) {
+  return (
+    item.startTagRange.end <= start &&
+    start < (item.endTagRange?.start ?? item.range.end) &&
+    !item.selfClosing
+  );
+}
+
 /** parse5 drops unfinished start tags. Find the closest open ancestor. */
 export function svgChildContext(
   document: LitTemplateDocument,
   start: number,
   closing = false
 ) {
-  const parent = document.elements.findLast(
-    (item) =>
-      item.startTagRange.end <= start &&
-      start < (item.endTagRange?.start ?? item.range.end) &&
-      !item.selfClosing
-  );
+  const parent = document.elements.findLast((item) => openAt(item, start));
   if (closing && parent) {
     return parent.namespace === 'svg';
   }
@@ -44,18 +83,26 @@ export function svgChildContext(
   return usesSvgChildren(document, parent);
 }
 
-export function markupPosition(
+export function markupDocument(
   result: Pick<TemplateAnalysisResult, 'documents'>,
-  offset: number,
-  mode: 'completion' | 'hover' | 'definition'
-): MarkupPosition | undefined {
+  offset: number
+) {
   const documents = result.documents.filter(
     (doc) => doc.templateRange.start <= offset && offset < doc.templateRange.end
   );
   const document = documents.sort(
     (a, b) => b.templateRange.start - a.templateRange.start
   )[0];
-  if (!document || document.hasStaticValueUncertainty) return;
+  return document?.hasStaticValueUncertainty ? undefined : document;
+}
+
+export function markupPosition(
+  result: Pick<TemplateAnalysisResult, 'documents'>,
+  offset: number,
+  mode: 'completion' | 'hover' | 'definition'
+): MarkupPosition | undefined {
+  const document = markupDocument(result, offset);
+  if (!document) return;
   const token = markupLocation(document, offset, mode);
   if (!token) return;
   const {elements, virtualText} = document;
@@ -84,6 +131,14 @@ export function markupPosition(
           start + (closing ? 2 : 1) + token.tagName.length
         )
       : token.tagName);
+
+  if (
+    mode === 'definition' &&
+    token.kind === 'binding' &&
+    !staticReceiver(document, start, tagName)
+  ) {
+    return;
+  }
 
   return {
     ...token,

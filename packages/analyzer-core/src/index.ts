@@ -118,11 +118,25 @@ export type {
   MarkupDefinition,
   MarkupDefinitionTarget,
 } from './template/markup-definition.js';
-export {
-  isMarkupCompletionName,
-  type MarkupCompletion,
-  type MarkupHover,
+export type {
+  MarkupIndexEntry,
+  MarkupIndexResult,
+} from './template/markup-index.js';
+export type {MarkupCodeAction} from './template/markup-actions.js';
+export type {HtmlFormattingOptions} from './template/markup-formatting.js';
+export {markupFoldingBounds} from './template/markup-folding.js';
+export type {
+  MarkupCompletion,
+  MarkupHover,
 } from './template/markup-features.js';
+export {
+  isMarkupCompletionContinuation,
+  isMarkupCompletionName,
+  markupCompletionPrefix,
+  type MarkupCompletionPrefix,
+} from './template/markup-prefix.js';
+export {possibleTagRename} from './template/possible-tag-rename.js';
+export {possibleTemplate} from './template/possible-template.js';
 
 export type {
   CssColor,

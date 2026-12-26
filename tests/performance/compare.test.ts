@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
+import {createRequire} from 'node:module';
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {withBuilds} from './runner/revisions.js';
@@ -82,8 +83,11 @@ test('each build loads its own discovery engine and cleans up on failure', async
   const paths: string[] = [];
   const failure = new Error('stop after checking builds');
   const current = endpoint();
+  const selection = [{name: 'template', product: 'core'}] as const;
+  const sources = {base: current, head: current};
   await assert.rejects(
-    withBuilds({base: current, head: current}, ['core'], async ({roots}) => {
+    withBuilds(sources, selection, async ({roots, referenceContracts}) => {
+      assert.equal(referenceContracts, undefined);
       const base = resolve(roots.base, 'tests/performance/trial.ts');
       const head = resolve(roots.head, 'tests/performance/trial.ts');
       assert.notEqual(base, head);
@@ -113,6 +117,15 @@ test('each build loads its own discovery engine and cleans up on failure', async
         );
         assert.equal(realpathSync(embedded), realpathSync(discovery));
         assert.ok(existsSync(core));
+        assert.ok(createRequire(trial).resolve('tsx/esm'));
+        assert.equal(
+          existsSync(resolve(packages, '../node_modules/tsx')),
+          false
+        );
+        assert.equal(
+          existsSync(resolve(packages, 'analyzer-core/node_modules/vitest')),
+          false
+        );
         paths.push(trial, core, discovery);
       }
 

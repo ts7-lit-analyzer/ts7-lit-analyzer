@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {test} from 'vitest';
+import {API} from 'typescript/async';
 
 import dedent from 'ts-dedent';
+import {createTestProject} from '../../../tests/project-builder.js';
+import {
+  fieldBindings,
+  fixture,
+} from '../../../tests/helpers/declaration-metadata.js';
 
 import {
+  createEmbeddedDiscovery,
+  ProjectContext,
+  withAnalyzerWork,
+  type AnalyzerWork,
+} from '../dist/embedded.js';
+import {
+  AnalysisCapability,
   createDiscoverySession,
   type DiscoveryResult,
   type DiscoverySession,
@@ -279,3 +294,278 @@ test('a compiled mixin preserves the unique class constructor as documentation o
     }
   );
 });
+
+test('installed decorator options follow body and template edits outside the consumer program', async (t) => {
+  const {root} = createTestProject(t.onTestFinished);
+  const app = await fixture(root, {installed: true});
+  const file = join(app, 'view.ts');
+  const js = join(root, 'node_modules/metadata-kit/dist/base.js');
+  const configFileName = join(app, 'tsconfig.json');
+  const options = {
+    mode: 'consumer',
+    currentDirectory: app,
+    configFileName,
+  } as const;
+  const runtime =
+    (await readFile(js, 'utf8'))
+      .replace(
+        'export class Base',
+        [
+          "const options = {type: String, attribute: 'appearance'};",
+          'function configure() {}',
+          'configure();',
+          'export class Base',
+        ].join('\n')
+      )
+      .replace(
+        "property({ type: String, attribute: 'appearance' })",
+        'property(options)'
+      ) + '\nconst another = {}; tag`value: ${another}`;';
+  await writeFile(js, runtime);
+
+  const api = new API({cwd: app, runExternalCode: false});
+  t.onTestFinished(() => api.close());
+  async function acquire() {
+    const snapshot = await api.createSnapshot({
+      openProjects: [configFileName],
+      openFiles: [file],
+      ensurePrograms: true,
+    });
+    const project = snapshot.getConfiguredProject(configFileName);
+    assert.ok(project);
+    assert.equal(await project.program.getSourceFile(js), undefined);
+    return {snapshot, project, scope: [file]};
+  }
+
+  const context = new ProjectContext(api, 0, await acquire());
+  t.onTestFinished(() => context.dispose());
+  const supplied = await createEmbeddedDiscovery(
+    {...options, eagerness: 'lazy'},
+    context
+  );
+  const lazy = await createDiscoverySession({...options, eagerness: 'lazy'});
+  t.onTestFinished(() => lazy.dispose());
+  await lazy.collectScope([file]);
+
+  async function read(session: LazyDiscoverySession) {
+    const id = component(await session.collect(), 'Direct').declarationEvidence
+      .id;
+    return component(await session.enrich([id]), 'Direct');
+  }
+
+  let retained = [await read(supplied), await read(lazy)];
+  const aliases = [{name: 'appearance', fieldName: 'variant'}];
+  let previousText = runtime;
+
+  for (const text of [
+    runtime.replace(
+      'configure() {}',
+      "configure() { options.attribute = 'other'; }"
+    ),
+    runtime,
+    runtime.replace('${another}', '${options}'),
+    runtime,
+  ]) {
+    const {snapshotId} = await supplied.collect();
+    const work: AnalyzerWork = {counts: {}, decisions: [], paths: []};
+    await withAnalyzerWork(work, () =>
+      context.refresh(
+        async () => ({
+          ...(await acquire()),
+          metadataOverlays: new Map([[js, text]]),
+          documentEdit: {
+            fileName: js,
+            previousText,
+            text,
+            baseSnapshotId: snapshotId,
+          },
+          assertCurrent() {},
+          async validate() {},
+        }),
+        {observedEdit: true}
+      )
+    );
+
+    assert.ok(
+      work.decisions.includes('metadata-changed'),
+      work.decisions.join(', ')
+    );
+    const observed = await read(supplied);
+    await writeFile(js, text);
+    await lazy.update([]);
+    const refreshed = await read(lazy);
+    const fresh = await createDiscoverySession(options);
+    try {
+      const expected = component(await fresh.collect(), 'Direct');
+      assert.deepEqual(
+        expected.declaration.attributes,
+        text === runtime ? aliases : []
+      );
+      assert.equal(
+        !!(expected.analysis.incomplete & AnalysisCapability.attributes),
+        text !== runtime
+      );
+
+      for (const record of [observed, refreshed]) {
+        assert.deepEqual(
+          record.declaration.attributes,
+          expected.declaration.attributes
+        );
+        assert.deepEqual(
+          record.memberConfigurations,
+          expected.memberConfigurations
+        );
+        assert.deepEqual(record.bindingEvidence, expected.bindingEvidence);
+        assert.equal(record.analysis.incomplete, expected.analysis.incomplete);
+      }
+
+      for (const prior of retained) {
+        assert.deepEqual(
+          prior.declaration.attributes,
+          previousText === runtime ? aliases : []
+        );
+      }
+    } finally {
+      await fresh.dispose();
+    }
+
+    retained = [observed, refreshed];
+    previousText = text;
+  }
+});
+
+for (const installed of [false, true]) {
+  const layout = installed ? 'copied' : 'linked';
+  for (const runtime of [true, false]) {
+    const artifacts = runtime ? 'JS and declarations' : 'declarations alone';
+    test(`local mixin in a ${layout} package with ${artifacts}`, async (t) => {
+      const {root} = createTestProject(t.onTestFinished);
+      const app = await fixture(root, {
+        installed,
+        runtime,
+        includeFields: true,
+      });
+      const consumer = join(app, 'view.ts');
+      await writeFile(consumer, fieldBindings);
+
+      const options = {
+        mode: 'consumer',
+        currentDirectory: app,
+        configFileName: join(app, 'tsconfig.json'),
+      } as const;
+
+      for (const eagerness of ['eager', 'lazy'] as const) {
+        const lazy =
+          eagerness === 'lazy'
+            ? await createDiscoverySession({...options, eagerness})
+            : undefined;
+        const session = lazy ?? (await createDiscoverySession(options));
+        t.onTestFinished(() => session.dispose());
+
+        const result = lazy
+          ? await collectFields(lazy, consumer, installed)
+          : await session.collect();
+        const attributes = (name: string) =>
+          component(result, name)
+            .declaration.attributes?.map((a) => a.name)
+            .sort();
+        const mixed = component(result, 'MixedField');
+        const plain = component(result, 'PlainField');
+        assert.deepEqual(
+          attributes('PlainField'),
+          runtime ? ['is-ready', 'name'] : []
+        );
+        assert.deepEqual(attributes('MixedField'), attributes('PlainField'));
+        assert.deepEqual(
+          attributes('MixedTextField'),
+          runtime ? ['status'] : []
+        );
+        assert.deepEqual(
+          attributes('RenamedField'),
+          runtime ? ['available', 'name'] : []
+        );
+        assert.deepEqual(attributes('PrivateField'), runtime ? ['name'] : []);
+        assert.ok(mixed.members.some((item) => item.memberName === 'active'));
+
+        if (runtime) {
+          const evidence = mixed.bindingEvidence?.find(
+            (item) => item.name === 'is-ready'
+          );
+          assert.ok(evidence);
+          assert.equal(evidence.source, 'implementation');
+          assert.match(evidence.owner, /cards\.d\.ts#BaseField$/);
+          assert.equal(
+            evidence.owner,
+            plain.bindingEvidence?.find((item) => item.name === 'is-ready')
+              ?.owner
+          );
+          assert.equal(
+            component(result, 'PrivateField').bindingEvidence?.find(
+              (entry) => entry.memberName === 'ready'
+            )?.status,
+            'disabled'
+          );
+
+          for (const [member, name] of [
+            ['ready', 'Boolean'],
+            ['name', 'String'],
+          ]) {
+            const configuration = mixed.memberConfigurations?.find(
+              (entry) => entry.memberName === member
+            );
+            assert.deepEqual(
+              configuration?.options.find((option) => option.name === 'type')
+                ?.value,
+              {kind: 'reference', name}
+            );
+            assert.deepEqual(
+              configuration,
+              plain.memberConfigurations?.find(
+                (entry) => entry.memberName === member
+              )
+            );
+          }
+        } else {
+          for (const record of [plain, mixed]) {
+            assert.ok(
+              record.analysis.incomplete & AnalysisCapability.attributes
+            );
+            assert.equal(record.memberConfigurations?.length ?? 0, 0);
+          }
+        }
+
+        for (const [name, type] of [
+          ['MixedField', 'boolean'],
+          ['MixedTextField', 'string'],
+        ]) {
+          const field = component(result, name);
+          if (lazy) {
+            const write = await lazy.getMemberWriteType(
+              field.declarationEvidence.id,
+              'ready'
+            );
+            assert.equal(write?.text, type);
+          } else {
+            const write = field.members.find(
+              (member) => member.memberName === 'ready'
+            )?.writeType;
+            assert.ok(write);
+            assert.equal(await session.getTypeText(write), type);
+          }
+        }
+      }
+    });
+  }
+}
+
+async function collectFields(
+  lazy: LazyDiscoverySession,
+  file: string,
+  reverse: boolean
+) {
+  const scope = await lazy.collectScope([file]);
+  const ids = scope.components
+    .filter((record) => record.declaration.name.endsWith('Field'))
+    .map((record) => record.declarationEvidence.id);
+  return lazy.enrich(reverse ? ids.reverse() : ids);
+}

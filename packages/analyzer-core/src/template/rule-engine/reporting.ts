@@ -8,7 +8,7 @@ export interface Finding extends Omit<
   document?: LitTemplateDocument;
 }
 
-export type Report = (finding: Finding) => void;
+export type Report = (finding: Finding) => AnalyzerDiagnostic | undefined;
 
 export class Reporter {
   private readonly fileName: string;
@@ -21,17 +21,22 @@ export class Reporter {
   forRule(id: string, severity: AnalyzerDiagnostic['severity']): Report {
     return ({document, ...finding}) => {
       if (document && isSuppressed(document, finding.range)) return;
-      this.diagnostics.push({
+      const diagnostic = {
         ...finding,
         fileName: this.fileName,
         severity,
         source: id,
-      });
+      };
+
+      this.diagnostics.push(diagnostic);
+      return diagnostic;
     };
   }
 
-  finish() {
-    const {diagnostics} = this;
+  finish(accepted: ReadonlySet<AnalyzerDiagnostic>) {
+    const diagnostics = accepted.size
+      ? this.diagnostics.filter((item) => !accepted.has(item))
+      : this.diagnostics;
     diagnostics.sort(
       (a, b) =>
         a.range.start - b.range.start ||

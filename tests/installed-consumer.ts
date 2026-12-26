@@ -7,6 +7,7 @@ import {
   symlink,
   readlink,
   readdir,
+  rename,
   mkdir,
   mkdtemp,
   readFile,
@@ -17,6 +18,12 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import type {
+  DiscoveryResult,
+  DiscoverySession,
+  DocumentationEvidence,
+  RegistryView,
+} from '../packages/cem-analyzer-ts7/dist/index.js';
 
 const workspaceRoot = fileURLToPath(new URL('../', import.meta.url));
 const packageNames = [
@@ -81,7 +88,7 @@ try {
   const productionDependencies = {
     commander: cliRequire,
     'jsonc-parser': coreRequire,
-    '@jridgewell/sourcemap-codec': extensionRequire,
+    '@jridgewell/sourcemap-codec': coreRequire,
     semver: extensionRequire,
     'custom-elements-manifest': discoveryRequire,
     parse5: coreRequire,
@@ -134,6 +141,179 @@ try {
     {cwd: consumerDirectory, encoding: 'utf8'}
   );
 
+  // Exercise the standalone public entry point before any core module is
+  // loaded and with core absent from the disposable installation.
+  const corePath = join(
+    consumerDirectory,
+    'node_modules/@ts7-lit-analyzer/analyzer-core'
+  );
+  const heldCore = join(temporaryDirectory, 'analyzer-core');
+  await rename(corePath, heldCore);
+  function checkDeclarations(...sources: string[]) {
+    const checked = spawnSync(
+      process.execPath,
+      [
+        join(consumerDirectory, 'node_modules/.bin/tsc'),
+        '--noEmit',
+        '--strict',
+        '--module',
+        'NodeNext',
+        '--target',
+        'esnext',
+        ...sources,
+      ],
+      {cwd: consumerDirectory, encoding: 'utf8'}
+    );
+
+    assert.ifError(checked.error);
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  }
+
+  const registryQueries = [
+    'createRegistryView',
+    'findMember',
+    'findProperty',
+    'resolveAttribute',
+    'findEvent',
+    'findSlot',
+    'memberDeclaration',
+    'superclassReference',
+    'capabilityStatus',
+    'optionalMetadataCoverage',
+  ] as const;
+
+  const discoveryProbe = join(consumerDirectory, 'discovery.mts');
+  await writeFile(
+    discoveryProbe,
+    `import * as engine from '@ts7-lit-analyzer/cem-analyzer-ts7';
+export * from '@ts7-lit-analyzer/cem-analyzer-ts7';
+
+export function query(result: engine.DiscoveryResult) {
+  const view: engine.RegistryView = engine.createRegistryView(result);
+  // @ts-expect-error A view cannot change its record membership.
+  const mutable: engine.WebComponentRecord[] = view.components();
+  const card = view.byTagName('x-direct');
+  if (card) {
+    const alias: engine.AttributeResolution | undefined = engine.resolveAttribute(card, 'appearance');
+    const status: engine.CapabilityStatus = engine.capabilityStatus(card, engine.AnalysisCapability.semantics);
+    const coverage: engine.MetadataCoverage = engine.optionalMetadataCoverage(card, engine.AnalysisCapability.events);
+    return {view, alias, status, coverage};
+  }
+}`
+  );
+
+  checkDeclarations(discoveryProbe);
+  const discoveryPackage = await import(pathToFileURL(discoveryProbe).href);
+  assert.equal(discoveryPackage.cemAnalyzerTs7PackageVersion, '0.0.0');
+  assert.ok(!('registrationLayout' in discoveryPackage));
+  assert.ok(!('successorView' in discoveryPackage));
+  assert.ok(!('componentEntry' in discoveryPackage));
+  assert.ok(!('ProjectContext' in discoveryPackage));
+  assert.ok(!('createEmbeddedDiscovery' in discoveryPackage));
+  assert.ok(!('hasExposedErrorType' in discoveryPackage));
+  assert.ok(!('isResolvedSetterType' in discoveryPackage));
+  assert.ok(!('isResolvedWriteType' in discoveryPackage));
+  assert.ok(!('findDeepestNodeAtPosition' in discoveryPackage));
+  const discoverySession = await discoveryPackage.createDiscoverySession({
+    mode: 'standalone',
+    currentDirectory: '/virtual',
+    rootFiles: ['/virtual/index.ts'],
+    files: [
+      {
+        fileName: '/virtual/index.ts',
+        text: `export class PackedElement extends HTMLElement { value: number = 0; }
+customElements.define('packed-element', PackedElement);
+declare function size(text: string): number;
+html\`<packed-element .value=\${size("hello")}></packed-element>\`;`,
+      },
+    ],
+  });
+  try {
+    assert.ok(!('getTemplateBindingSemantics' in discoverySession));
+    const discoveryResult = await discoverySession.collect();
+    assert.equal(
+      discoveryResult.components[0].declaration.members[0].type.text,
+      'number'
+    );
+    assert.equal(
+      discoveryResult.components[0].declaration.tagName,
+      'packed-element'
+    );
+
+    const [template] =
+      await discoverySession.extractTaggedTemplates('index.ts');
+    const {range} = template.expressions[0];
+    const helper = await discoverySession.getTypeAtPosition(
+      'index.ts',
+      range.start
+    );
+    const expression = await discoverySession.getTypeAtRange('index.ts', range);
+    const target = discoveryResult.components[0].members[0].writeType;
+    assert.ok(helper && expression && target);
+    assert.equal(await discoverySession.getTypeText(expression), 'number');
+    assert.equal(await discoverySession.isAssignable(helper, target), false);
+    assert.equal(await discoverySession.isAssignable(expression, target), true);
+  } finally {
+    await discoverySession.dispose();
+  }
+
+  const [compatible, incompatible, registryApp] = process.argv.slice(2);
+  assert.ok(compatible && incompatible && registryApp);
+  await checkInstalledRegistry(discoveryPackage, registryApp);
+  for (const currentDirectory of [compatible, incompatible]) {
+    const session: DiscoverySession =
+      await discoveryPackage.createDiscoverySession({
+        mode: 'consumer',
+        currentDirectory,
+        configFileName: 'tsconfig.json',
+      });
+
+    try {
+      const {components} = await session.collect();
+      const registered = components.some(
+        (record) => record.declaration.tagName === 'x-button'
+      );
+      assert.equal(registered, currentDirectory === compatible);
+    } finally {
+      await session.dispose();
+    }
+  }
+
+  const fileName = '/virtual/register.ts';
+  const registrationSource = [
+    "import './missing.js';",
+    'class Primary extends HTMLElement { value = 1; }',
+    "class Other extends HTMLElement { value = 'x'; }",
+    "customElements.define('x-contested', Primary);",
+    "customElements.define('x-contested', Other);",
+    "customElements.define('x-alternate', Primary);",
+    'const scope = new CustomElementRegistry();',
+    "scope.define('x-scoped', Other);",
+    'html`<x-contested .value=${false}></x-contested>',
+    '<x-alternate .value=${false}></x-alternate>',
+    '<x-scoped .value=${false}></x-scoped>`;',
+  ].join('\n');
+
+  const registrationOptions = {
+    mode: 'standalone' as const,
+    currentDirectory: '/virtual',
+    rootFiles: [fileName],
+    files: [{fileName, text: registrationSource}],
+  };
+
+  const registrations: DiscoverySession =
+    await discoveryPackage.createDiscoverySession(registrationOptions);
+  const conflictResult = await registrations
+    .collect()
+    .finally(() => registrations.dispose());
+
+  checkRegistrations(
+    discoveryPackage.createRegistryView(conflictResult),
+    conflictResult
+  );
+
+  await rename(heldCore, corePath);
+
   const cliManifest = JSON.parse(
     await readFile(
       join(
@@ -173,6 +353,10 @@ try {
     '0.0.0'
   );
   assert.equal(coreManifest.dependencies['custom-elements-manifest'], '2.1.0');
+  assert.equal(
+    coreManifest.dependencies['@jridgewell/sourcemap-codec'],
+    '1.6.0'
+  );
   assert.equal(coreManifest.dependencies.parse5, '8.0.1');
 
   const settingsClient = join(consumerDirectory, 'settings.mts');
@@ -180,6 +364,11 @@ try {
     settingsClient,
     `import type {RuleLevel} from '@ts7-lit-analyzer/analyzer-core';
 import {ruleLevel} from '@ts7-lit-analyzer/analyzer-core/project-settings';
+import * as settings from '@ts7-lit-analyzer/analyzer-core/project-settings';
+
+// @ts-expect-error The list of retired switches is no longer public.
+settings.ruleAliases;
+export {settings};
 
 const id = 'no-unknown-event';
 const scalars = new Map<string, number | boolean>([
@@ -198,23 +387,159 @@ export function previous(input: unknown): RuleLevel {
 export {ruleLevel};`
   );
 
-  const typecheck = spawnSync(
-    process.execPath,
-    [
-      join(consumerDirectory, 'node_modules/.bin/tsc'),
-      '--noEmit',
-      '--strict',
-      '--module',
-      'NodeNext',
-      '--skipLibCheck',
-      settingsClient,
-    ],
-    {cwd: consumerDirectory, encoding: 'utf8'}
+  const coreProbe = join(consumerDirectory, 'core.mts');
+  await writeFile(
+    coreProbe,
+    `import * as core from '@ts7-lit-analyzer/analyzer-core';
+import * as engine from '@ts7-lit-analyzer/cem-analyzer-ts7';
+export * from '@ts7-lit-analyzer/analyzer-core';
+
+export function folds(documents: readonly core.LitTemplateDocument[], text: string): readonly core.SourceRange[] {
+  return core.markupFoldingBounds(documents, text);
+}
+
+type Queries = ${registryQueries.map((name) => JSON.stringify(name)).join(' | ')};
+const compatible: Pick<typeof engine, Queries> = core;
+const original: Pick<typeof core, Queries> = engine;
+
+export function query(result: engine.DiscoveryResult) {
+  const current: core.RegistryView = compatible.createRegistryView(result);
+  const prior: engine.RegistryView = original.createRegistryView(result);
+  const card = prior.byTagName('x-direct');
+  if (card) {
+    const alias: core.AttributeResolution | undefined = engine.resolveAttribute(card, 'appearance');
+    const status: core.CapabilityStatus = engine.capabilityStatus(card, engine.AnalysisCapability.semantics);
+    const coverage: core.MetadataCoverage = engine.optionalMetadataCoverage(card, engine.AnalysisCapability.events);
+    return {current, alias, status, coverage};
+  }
+}`
   );
 
-  assert.ifError(typecheck.error);
-  assert.equal(typecheck.status, 0, typecheck.stdout + typecheck.stderr);
+  const indexClient = join(consumerDirectory, 'markup-index.mts');
+  await writeFile(
+    indexClient,
+    `import {
+  createRegistrySession,
+  createTemplateAnalysisSession,
+  type DiscoveryOperationOptions,
+  type MarkupCodeAction,
+  type MarkupIndexEntry,
+  type MarkupIndexResult,
+} from '@ts7-lit-analyzer/analyzer-core';
+
+export async function collect(currentDirectory: string, fileName: string, text: string) {
+  const registry = await createRegistrySession({
+    mode: 'consumer', currentDirectory, configFileName: 'tsconfig.json', eagerness: 'lazy',
+  });
+  try {
+    const templates = createTemplateAnalysisSession(registry, {strict: true});
+    const reason = new Error('cancelled');
+    const options: DiscoveryOperationOptions = {signal: AbortSignal.abort(reason)};
+    const cancelled = await templates.indexFile(fileName, options).catch(error => error);
+    if (cancelled !== reason) throw new Error('Expected the original abort reason');
+    const index: MarkupIndexResult = await templates.indexFile(fileName);
+    const entries: readonly MarkupIndexEntry[] = index.entries;
+    // @ts-expect-error References belong to the immutable index.
+    const mutable: MarkupIndexEntry[] = entries;
+    await registry.update([{fileName, text}]);
+    // The existing appearance attribute already writes the variant field.
+    const conflicting = await templates.codeActions(fileName, {start: 0, end: text.length});
+    text = text.replace(' appearance="compact"', '');
+    await registry.update([{fileName, text}]);
+    const actions: readonly MarkupCodeAction[] = await templates.codeActions(fileName, {start: 0, end: text.length});
+    // @ts-expect-error An issued edit cannot be mutated.
+    if (false) actions[0].edits[0].newText = '';
+    return {index, actions, conflicting};
+  } finally {
+    await registry.dispose();
+  }
+}`
+  );
+
+  const navigationClient = join(consumerDirectory, 'navigation.mts');
+  await writeFile(
+    navigationClient,
+    `import type {
+  NavigationHost,
+  ResolvedDefinition,
+  ServerProject,
+} from '@ts7-lit-analyzer/analyzer-core/server';
+import type {MarkupDefinition} from '@ts7-lit-analyzer/analyzer-core';
+
+export async function navigate(project: ServerProject, file: string, host: NavigationHost, signal: AbortSignal) {
+  const finish = await project.resolveDefinition(file, 1, host, signal);
+  const result: ResolvedDefinition | undefined = finish?.();
+  return result?.targets[0]?.identifierRange.start.character;
+}
+
+export function replay(project: ServerProject, old: MarkupDefinition, host: NavigationHost, signal: AbortSignal) {
+  // @ts-expect-error A saved definition cannot authorize navigation on another view.
+  return project.resolveDefinition(old, 1, host, signal);
+}`
+  );
+  checkDeclarations(settingsClient, coreProbe, indexClient, navigationClient);
+  const client = await import(pathToFileURL(indexClient).href);
+  const consumer = join(registryApp, 'view.ts');
+  const sourceText = await readFile(consumer, 'utf8');
+  const typo = sourceText.replace('.variant', '.varinat');
+  const {
+    index: savedIndex,
+    actions,
+    conflicting,
+  } = await client.collect(registryApp, consumer, typo);
+  const typoStart = typo.indexOf('.varinat') + 1;
+  assert.ok(typoStart > 0);
+  assert.deepEqual(conflicting, []);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].source, 'no-unknown-property');
+  assert.deepEqual(actions[0].edits, [
+    {range: {start: typoStart, end: typoStart + 7}, newText: 'variant'},
+  ]);
+  const index: import('../packages/analyzer-core/dist/index.js').MarkupIndexResult =
+    JSON.parse(JSON.stringify(savedIndex));
+  assert.deepEqual(index, savedIndex);
+  const references = index.entries.filter(
+    ({tagName}) => tagName === 'x-direct'
+  );
+  assert.deepEqual(
+    references.map(({name}) => name),
+    ['x-direct', 'variant', 'appearance', 'x-direct']
+  );
+  for (const {kind, name, originRange, target} of references) {
+    assert.equal(sourceText.slice(originRange.start, originRange.end), name);
+    const tag = kind === 'tag';
+    const file = join(
+      registryApp,
+      '../node_modules/metadata-kit/dist',
+      tag ? 'cards.d.ts' : 'base.d.ts'
+    );
+    assert.equal(target.fileName, file);
+    const text = await readFile(file, 'utf8');
+    const selection = target.identifierRange!;
+    assert.equal(
+      text.slice(selection.start, selection.end),
+      tag ? 'Direct' : 'variant'
+    );
+    assert.ok(
+      target.range.start <= selection.start && target.range.end >= selection.end
+    );
+  }
+
   const settings = await import(pathToFileURL(settingsClient).href);
+  const installed = settings.settings;
+  assert.equal('ruleAliases' in installed, false);
+  assert.equal(new Set(installed.ruleIds).size, 24);
+  assert.equal(installed.ruleIds.length, 24);
+  assert.throws(
+    () => installed.ruleProfile({skipUnknownTags: false}),
+    /skipUnknownTags.*rules/
+  );
+
+  assert.throws(
+    () => installed.ruleProfile({rules: {unknown: true}}),
+    /Unsupported rule/
+  );
+
   const invalidLevel = /Invalid level for rules\.no-unknown-event/;
   for (const [value, level] of [
     [false, 'off'],
@@ -243,6 +568,7 @@ export {ruleLevel};`
   );
   const embedded = await import(pathToFileURL(probe).href);
   assert.equal(typeof embedded.createEmbeddedDiscovery, 'function');
+  assert.equal(typeof embedded.findDeepestNodeAtPosition, 'function');
   assert.equal(typeof embedded.hasExposedErrorType, 'function');
   assert.equal(typeof embedded.isResolvedSetterType, 'function');
   assert.equal(typeof embedded.isResolvedWriteType, 'function');
@@ -315,56 +641,67 @@ export {ruleLevel};`
     assert.equal(existsSync(join(extension, directory)), false, directory);
   }
 
-  const discoveryPackage = await import(
-    pathToFileURL(
-      join(
-        consumerDirectory,
-        'node_modules/@ts7-lit-analyzer/cem-analyzer-ts7/dist/index.js'
-      )
-    ).href
-  );
-  assert.equal(discoveryPackage.cemAnalyzerTs7PackageVersion, '0.0.0');
-  assert.ok(!('ProjectContext' in discoveryPackage));
-  assert.ok(!('createEmbeddedDiscovery' in discoveryPackage));
-  assert.ok(!('hasExposedErrorType' in discoveryPackage));
-  assert.ok(!('isResolvedSetterType' in discoveryPackage));
-  assert.ok(!('isResolvedWriteType' in discoveryPackage));
-  const discoverySession = await discoveryPackage.createDiscoverySession({
-    mode: 'standalone',
-    currentDirectory: '/virtual',
-    rootFiles: ['/virtual/index.ts'],
-    files: [
-      {
-        fileName: '/virtual/index.ts',
-        text: `export class PackedElement extends HTMLElement { value: number = 0; }
-customElements.define('packed-element', PackedElement);`,
-      },
-    ],
-  });
-  try {
-    assert.ok(!('getTemplateBindingSemantics' in discoverySession));
-    const discoveryResult = await discoverySession.collect();
-    assert.equal(
-      discoveryResult.components[0].declaration.members[0].type.text,
-      'number'
-    );
-    assert.equal(
-      discoveryResult.components[0].declaration.tagName,
-      'packed-element'
-    );
-  } finally {
-    await discoverySession.dispose();
+  const corePackage = await import(pathToFileURL(coreProbe).href);
+  assert.ok(!('registrationLayout' in corePackage));
+  assert.ok(!('successorView' in corePackage));
+  for (const name of registryQueries) {
+    assert.equal(typeof corePackage[name], 'function');
+    assert.equal(corePackage[name], discoveryPackage[name]);
   }
 
-  const corePackage = await import(
-    pathToFileURL(
-      join(
-        consumerDirectory,
-        'node_modules/@ts7-lit-analyzer/analyzer-core/dist/index.js'
-      )
-    ).href
+  checkRegistrations(
+    corePackage.createRegistryView(conflictResult),
+    conflictResult
   );
+
+  const conflictSession =
+    await corePackage.createRegistrySession(registrationOptions);
+  try {
+    const analysis = corePackage.createTemplateAnalysisSession(
+      conflictSession,
+      {
+        htmlTemplateTags: ['html'],
+      }
+    );
+
+    const output = await analysis.analyzeFile(fileName);
+    const valueStart = (tag: string) =>
+      registrationSource.indexOf(
+        '.value',
+        registrationSource.indexOf('<' + tag)
+      ) + 1;
+
+    const [diagnostic] = output.diagnostics;
+    assert.equal(output.diagnostics.length, 1);
+    assert.equal(diagnostic.source, 'no-incompatible-type-binding');
+    assert.equal(diagnostic.range.start, valueStart('x-alternate'));
+    assert.equal(output.issues.length, 2);
+    for (const [index, tag] of ['x-contested', 'x-scoped'].entries()) {
+      const issue = output.issues[index];
+      assert.equal(issue.code, 'unknown-template-component');
+      assert.equal(issue.range.start, valueStart(tag));
+    }
+  } finally {
+    await conflictSession.dispose();
+  }
+
   assert.equal(corePackage.analyzerPackageVersion, '0.0.0');
+  const unfinished = 'html`<x-ca';
+  assert.equal(
+    corePackage.possibleTemplate(unfinished, unfinished.length),
+    true
+  );
+  assert.equal(corePackage.possibleTemplate('"plain"', 3), false);
+  const registration = "customElements.define(/* name */ 'x-tile', Tile);";
+  assert.equal(
+    corePackage.possibleTagRename(registration, registration.indexOf('x-tile')),
+    true
+  );
+  assert.equal(
+    corePackage.possibleTagRename(registration, registration.indexOf('Tile')),
+    false
+  );
+  await checkInstalledRegistry(corePackage, registryApp);
   const {isMarkupCompletionName} = corePackage;
   assert.equal(isMarkupCompletionName('élève_1.ready'), true);
   assert.equal(isMarkupCompletionName('@ready'), false);
@@ -372,6 +709,21 @@ customElements.define('packed-element', PackedElement);`,
   assert.equal(isMarkupCompletionName('.', 'initial'), false);
   assert.equal(isMarkupCompletionName('.item_1', 'continuation'), true);
   assert.equal(isMarkupCompletionName(' ', 'continuation'), false);
+  const {markupCompletionPrefix, isMarkupCompletionContinuation} = corePackage;
+  const line = '😀 <x-card @item.ch';
+  const start = line.indexOf('@') + 1;
+  assert.deepEqual(markupCompletionPrefix(line, start, start + 1), {
+    kind: 'event',
+    start,
+  });
+
+  assert.ok(isMarkupCompletionContinuation('.ch'));
+  assert.equal(isMarkupCompletionContinuation('ch='), false);
+  assert.deepEqual(markupCompletionPrefix('size=""', 6), {
+    kind: 'value',
+    start: 6,
+  });
+  assert.equal(markupCompletionPrefix('.size=""', 7), undefined);
 
   const packedMarkup = [
     'export class PackedElement extends HTMLElement {',
@@ -380,7 +732,8 @@ customElements.define('packed-element', PackedElement);`,
     '  value:number=0;',
     '}',
     "customElements.define('packed-element', PackedElement);",
-    'html`<button class="action" type="submit"></button><packed-element draggable="move"></packed-element>`;',
+    'html`<p>`;',
+    'html`<button class="action" type="submit">\nSave\n</button><packed-element draggable="move">\nMove\n</packed-element>`;',
   ].join('\n');
   const registrySession = await corePackage.createRegistrySession({
     mode: 'standalone',
@@ -401,12 +754,23 @@ customElements.define('packed-element', PackedElement);`,
       registrySession,
       {htmlTemplateTags: ['html']}
     );
-    assert.deepEqual(
-      (await analysis.analyzeFile('/virtual/index.ts')).diagnostics,
-      []
-    );
     const prefix = (name: string) => packedMarkup.indexOf(name) + name.length;
     const file = '/virtual/index.ts';
+    const output = await analysis.analyzeFile(file);
+    assert.deepEqual(output.diagnostics, []);
+    assert.deepEqual(corePackage.folds(output.documents, packedMarkup), [
+      {start: prefix('type="submit">'), end: packedMarkup.indexOf('</button>')},
+      {
+        start: prefix('draggable="move">'),
+        end: packedMarkup.indexOf('</packed-element>'),
+      },
+    ]);
+
+    const offset = prefix('<p>');
+    assert.deepEqual(await analysis.closingTag(file, offset), {
+      range: {start: offset, end: offset},
+      newText: '</p>',
+    });
     assert.match(
       (await analysis.hover(file, prefix('<bu'))).documentation,
       /button element/
@@ -441,9 +805,11 @@ customElements.define('packed-element', PackedElement);`,
       'analyzer-core/dist/index',
       'analyzer-core/dist/session',
       'analyzer-core/dist/server/connection',
+      'analyzer-core/dist/server/declaration-navigation',
       'analyzer-core/dist/server/types',
       'analyzer-core/dist/template/analysis',
       'cem-analyzer-ts7/dist/index',
+      'cem-analyzer-ts7/dist/registry/view',
     ]) {
       assert.doesNotMatch(
         await declarations(path),
@@ -786,12 +1152,12 @@ customElements.define('packed-element', PackedElement);`,
   await writeFile(
     shared,
     JSON.stringify({
-      compilerOptions: {plugins: [{...options, skipCssChecks: 1}]},
+      compilerOptions: {plugins: [{...options, skipCssChecks: false}]},
     })
   );
   const unsupported = runNested(ci);
   assert.equal(unsupported.status, 2);
-  assert.match(unsupported.stderr, /skipCssChecks/);
+  assert.match(unsupported.stderr, /skipCssChecks.*rules/);
   assert.equal(unsupported.stdout, '');
   assert.equal(await readFile(join(nested, 'result.md'), 'utf8'), saved);
   await writeFile(shared, original);
@@ -862,4 +1228,183 @@ function findPackageManifest(entryPoint: string): string {
     }
     directory = parent;
   }
+}
+
+type Discovery = typeof import('../packages/cem-analyzer-ts7/dist/index.js');
+type Core = typeof import('../packages/analyzer-core/dist/index.js');
+
+/** Use only the package loaded by the temporary installation. */
+async function checkInstalledRegistry(api: Discovery | Core, app: string) {
+  const dist = join(app, '../node_modules/metadata-kit/dist');
+  const js = join(dist, 'base.js');
+  const declaration = join(dist, 'base.d.ts');
+  const original = await readFile(js, 'utf8');
+  const rebuilt = original.replace("'appearance'", "'display-mode'");
+  assert.notEqual(rebuilt, original);
+
+  function view(result: DiscoveryResult | RegistryView) {
+    return 'byTagName' in result ? result : api.createRegistryView(result);
+  }
+
+  function verify(current: RegistryView, alias: string, missing: string) {
+    const card = current.byTagName('x-direct');
+    assert.ok(card);
+    assert.equal(current.byDeclarationId(card.declarationEvidence.id), card);
+    const variant = api.findProperty(card, 'variant');
+    assert.ok(variant);
+    assert.equal(api.resolveAttribute(card, alias)?.property, variant);
+    assert.equal(api.resolveAttribute(card, missing), undefined);
+    assert.equal(api.memberDeclaration(card, 'variant')?.fileName, declaration);
+    assert.equal(api.findProperty(card, 'amount')?.type?.text, 'number');
+    assert.equal(api.superclassReference(card)?.name, 'Base');
+    assert.equal(api.superclassReference(card)?.package, 'metadata-kit');
+    assert.equal(api.superclassReference(card)?.module, declaration);
+    assert.equal(api.findEvent(card, 'changed')?.description, 'Value changed.');
+    assert.equal(
+      api.findSlot(card, 'heading')?.description,
+      'Heading content.'
+    );
+
+    for (const name of ['changed', 'heading']) {
+      const evidence: DocumentationEvidence | undefined =
+        card.documentationEvidence?.find((item) => item.name === name);
+
+      assert.equal(evidence?.fileName, declaration);
+      assert.equal(evidence?.inheritanceDepth, 1);
+    }
+
+    return card;
+  }
+
+  const options = {
+    mode: 'consumer' as const,
+    currentDirectory: app,
+    configFileName: 'tsconfig.json',
+    retentionBound: 0,
+  };
+
+  const create =
+    'createDiscoverySession' in api
+      ? api.createDiscoverySession
+      : api.createRegistrySession;
+
+  function openLazy() {
+    const input = {...options, eagerness: 'lazy' as const};
+    return 'createDiscoverySession' in api
+      ? api.createDiscoverySession(input)
+      : api.createRegistrySession(input);
+  }
+
+  for (const eagerness of ['eager', 'lazy'] as const) {
+    const lazy = eagerness === 'lazy' ? await openLazy() : undefined;
+    const session = lazy ?? (await create(options));
+
+    async function collect() {
+      if (lazy) {
+        const scope = view(await lazy.collectScope([join(app, 'view.ts')]));
+        const card = scope.byTagName('x-direct');
+        assert.ok(card);
+        await lazy.enrich([card.declarationEvidence.id]);
+        return view(await lazy.materializeTypes());
+      }
+
+      return view(await session.collect());
+    }
+
+    try {
+      const first = await collect();
+      const prior = verify(first, 'appearance', 'display-mode');
+      const peer = first.byTagName('x-peer');
+      assert.ok(peer);
+
+      await writeFile(js, rebuilt);
+      await session.update([]);
+      const next = await collect();
+      const current = verify(next, 'display-mode', 'appearance');
+      assert.notEqual(current, prior);
+      assert.equal(
+        current.declarationEvidence.id,
+        prior.declarationEvidence.id
+      );
+
+      const refreshedPeer = next.byTagName('x-peer');
+      assert.ok(refreshedPeer);
+      assert.deepEqual(refreshedPeer.declaration, peer.declaration);
+      assert.deepEqual(
+        refreshedPeer.declarationEvidence,
+        peer.declarationEvidence
+      );
+
+      assert.deepEqual(next.project, first.project);
+      assert.notEqual(next.snapshotId, first.snapshotId);
+      assert.ok(next.generation > first.generation);
+      assert.equal(verify(first, 'appearance', 'display-mode'), prior);
+
+      // A supplemental rebuild can invalidate the entire recovery proof.
+      // An edit confined to the consumer preserves both installed records.
+      const fileName = join(app, 'view.ts');
+      const text = await readFile(fileName, 'utf8');
+      const edited = view(
+        await session.update([{fileName, text: text + '\n'}])
+      );
+
+      assert.equal(edited.byTagName('x-peer'), refreshedPeer);
+      assert.equal(edited.byTagName('x-direct'), current);
+      assert.deepEqual(edited.overlayFiles, [fileName]);
+      assert.deepEqual(next.overlayFiles, []);
+
+      const fresh = await create(options);
+      try {
+        const freshView = view(await fresh.collect());
+        const rebuiltCard = verify(freshView, 'display-mode', 'appearance');
+
+        assert.deepEqual(current.bindingEvidence, rebuiltCard.bindingEvidence);
+        assert.deepEqual(
+          current.declarationEvidence,
+          rebuiltCard.declarationEvidence
+        );
+        assert.deepEqual(
+          current.documentationEvidence,
+          rebuiltCard.documentationEvidence
+        );
+        assert.deepEqual(current.analysis, rebuiltCard.analysis);
+      } finally {
+        await fresh.dispose();
+      }
+    } finally {
+      await session.dispose();
+      await writeFile(js, original);
+    }
+  }
+}
+
+function checkRegistrations(view: RegistryView, input: DiscoveryResult) {
+  const [first, second] = input.components;
+  assert.equal(view.components().length, 2);
+  assert.equal(view.components()[0], first);
+  assert.equal(view.components()[1], second);
+  assert.equal(first.declaration.name, 'Primary');
+  assert.equal(second.declaration.name, 'Other');
+  assert.equal(first.declaration.tagName, 'x-contested');
+  assert.equal(second.declaration.tagName, 'x-contested');
+  assert.equal(view.byTagName('x-contested'), first);
+  assert.equal(view.byTagName('x-alternate'), first);
+  assert.equal(view.byTagName('x-scoped'), second);
+  assert.equal(view.byTagName('x-missing'), undefined);
+  assert.equal(view.byDeclarationId('missing'), undefined);
+
+  for (const record of input.components) {
+    assert.equal(view.byDeclarationId(record.declarationEvidence.id), record);
+    assert.equal(record.registrations[0].scope, 'global');
+    assert.equal(record.registrations[0].fileName, '/virtual/register.ts');
+  }
+
+  assert.equal(second.registrations[1].scope, 'custom');
+  assert.equal(
+    second.registrations[1].registryDeclarationId,
+    '/virtual/register.ts#scope'
+  );
+
+  assert.equal(view.issues[0], input.issues[0]);
+  assert.equal(view.issues[0].moduleSpecifier, './missing.js');
 }

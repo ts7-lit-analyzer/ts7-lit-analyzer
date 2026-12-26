@@ -9,6 +9,8 @@ import type {LitProviders} from '../../src/host/providers.js';
 export interface TestCoordinator {
   external: EditorAnalysisCoordinator['external'];
   feature: EditorAnalysisCoordinator['feature'];
+  featureGuard: EditorAnalysisCoordinator['featureGuard'];
+  markupEditGuard: EditorAnalysisCoordinator['markupEditGuard'];
   completion: EditorAnalysisCoordinator['completion'];
   scheduler: EditorAnalysisCoordinator['scheduler'];
   runtimes: EditorAnalysisCoordinator['runtimes'];
@@ -17,6 +19,7 @@ export interface TestCoordinator {
   tracker: EditorAnalysisCoordinator['tracker'];
   host: NonNullable<EditorAnalysisCoordinator['host']> & {
     output: {
+      folding: LitProviders['folding'];
       continuation: {
         pending: LitProviders['continuation']['pending'];
         ready: LitProviders['continuation']['ready'];
@@ -36,6 +39,8 @@ export interface TestHost extends ExtensionApi {
     manifestProbe?: typeof import('../../e2e/cem-startup-preload.js').runtimeWork;
     logger: ExtensionLogger;
     hover: LitProviders['hover'];
+    actions: LitProviders['actions'];
+    renames: LitProviders['renames'];
     colors: LitProviders['colors'];
   };
 }

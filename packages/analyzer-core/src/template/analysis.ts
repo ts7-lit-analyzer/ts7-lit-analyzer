@@ -1,14 +1,30 @@
+import {mapFiles} from '../settle-all.js';
 import {
   readProgramSource,
   mayConfigureMembers,
   countWork,
   checkConsumer,
   bindAnalyzerWork,
+  type SnapshotAccess,
   type ManifestClassDocumentation,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {renameTag, type TagRename} from './tag-rename.js';
+import {automaticClose} from './markup-closing.js';
+import {formatHtml, type HtmlFormattingOptions} from './markup-formatting.js';
 import {bindingOrder} from './binding-order.js';
-import {markupDefinition, type MarkupDefinition} from './markup-definition.js';
+import {markupActions, type MarkupCodeAction} from './markup-actions.js';
 import {
+  markupDefinition,
+  type MarkupDefinition,
+  type MarkupName,
+} from './markup-definition.js';
+import {
+  indexMarkup,
+  markupNames,
+  type MarkupIndexResult,
+} from './markup-index.js';
+import {
+  definitionReceivers,
   markupPosition,
   svgChildContext,
   type MarkupPosition,
@@ -20,6 +36,7 @@ import {
   type MarkupHover,
 } from './markup-features.js';
 import {HtmlVocabulary} from './semantics/html-data.js';
+import {ContextualWrites} from './semantics/contextual-writes.js';
 import type {SemanticInput} from './semantics/context.js';
 import {CurrentResults} from './current-results.js';
 import {contextFor} from '../project-context.js';
@@ -109,6 +126,19 @@ export interface PropertyDefinition {
 }
 
 export interface TemplateAnalysisSession {
+  /** Indent recognized HTML in a current file without starting analysis. */
+  formatHtml(
+    fileName: string,
+    formatting: HtmlFormattingOptions,
+    options?: DiscoveryOperationOptions
+  ): Promise<readonly TemplateEdit[]>;
+
+  /** Project a static close only from a current, already analyzed file. */
+  closingTag(
+    fileName: string,
+    offset: number,
+    options?: DiscoveryOperationOptions
+  ): Promise<TemplateEdit | undefined>;
   complete(
     fileName: string,
     position: number,
@@ -124,6 +154,17 @@ export interface TemplateAnalysisSession {
     position: number,
     options?: DiscoveryOperationOptions
   ): Promise<MarkupDefinition | undefined>;
+  /** Index verified opening tags and binding names in original source order. */
+  indexFile(
+    fileName: string,
+    options?: DiscoveryOperationOptions
+  ): Promise<MarkupIndexResult>;
+  /** Offer file-local fixes for intersecting findings in original UTF-16 offsets. */
+  codeActions(
+    fileName: string,
+    range: SourceRange,
+    options?: DiscoveryOperationOptions
+  ): Promise<readonly MarkupCodeAction[]>;
   documentColors(
     fileName: string,
     options?: DiscoveryOperationOptions
@@ -185,6 +226,15 @@ export type PreparedNames = (
 ) => () => void;
 
 export interface ServerTemplateSession extends TemplateAnalysisSession {
+  /** Omit the replacement to verify only the requested name and its owner.
+   * Execution collects all supported local occurrences on one current lease. */
+  renameTag(
+    fileName: string,
+    offset: number,
+    newName: string | undefined,
+    signal: AbortSignal
+  ): Promise<TagRename | undefined>;
+
   /** Recheck documentation after the host's asynchronous delivery steps. */
   isMarkupDocumentationCurrent(result: object): boolean;
   analyzeFiles(
@@ -212,23 +262,6 @@ interface PreparedFile extends PreparedTemplates {
   fileName: string;
   components: readonly string[];
   expressions: ExpressionTypes | undefined;
-}
-
-const fileGroupSize = 4;
-
-/** Settle the whole group under the same lease before dispatching more work. */
-async function mapFiles<Input, Output>(
-  inputs: readonly Input[],
-  operation: (input: Input) => Promise<Output>
-): Promise<Output[]> {
-  const results: Output[] = [];
-  for (let start = 0; start < inputs.length; start += fileGroupSize) {
-    const group = inputs.slice(start, start + fileGroupSize);
-    const completed = await settleAll(group.map(operation));
-    results.push(...completed);
-  }
-
-  return results;
 }
 
 export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
@@ -273,6 +306,108 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
 
   isMarkupDocumentationCurrent(result: object): boolean {
     return this.documentationGuards.get(result)?.() ?? true;
+  }
+
+  async renameTag(
+    fileName: string,
+    offset: number,
+    newName: string | undefined,
+    signal: AbortSignal
+  ) {
+    signal.throwIfAborted();
+    const view = this.registry.current();
+    const supplied = contextFor(this.registry).supplied;
+    if (!view || !supplied?.scope.includes(fileName)) {
+      return;
+    }
+
+    return this.readFeature(fileName, view, {signal}, (input, access) =>
+      renameTag(
+        {
+          input,
+          access,
+          cache: this.cache,
+          languages: this.selectLanguages?.(),
+          documents: (file) => this.results.get(file)?.documents,
+          local: (file) => this.registry.isProjectSourceFile(file),
+        },
+        fileName,
+        offset,
+        newName
+      )
+    );
+  }
+
+  async formatHtml(
+    fileName: string,
+    formatting: HtmlFormattingOptions,
+    options?: DiscoveryOperationOptions
+  ): Promise<readonly TemplateEdit[]> {
+    const view = this.registry.current();
+    const result = this.results.get(fileName);
+    if (!view || !result?.documents.length || options?.signal?.aborted) {
+      return [];
+    }
+
+    try {
+      const source = await contextFor(this.registry).read(
+        view,
+        async (access) => {
+          const file = await readProgramSource(access.program, fileName);
+          access.assertCurrent();
+          return file?.text;
+        }
+      );
+
+      if (
+        source === undefined ||
+        options?.signal?.aborted ||
+        this.results.get(fileName) !== result
+      ) {
+        return [];
+      }
+
+      return formatHtml(result, source, formatting);
+    } catch (error) {
+      if (options?.signal?.aborted || this.registry.current() !== view) {
+        return [];
+      }
+
+      throw error;
+    }
+  }
+
+  async closingTag(
+    fileName: string,
+    offset: number,
+    options?: DiscoveryOperationOptions
+  ): Promise<TemplateEdit | undefined> {
+    if (options?.signal?.aborted) {
+      return;
+    }
+
+    const result = this.results.get(fileName);
+    const close = result && automaticClose(result, offset);
+    if (!result || !close) {
+      return;
+    }
+
+    const projection = await this.projectEdits(
+      result,
+      close.document,
+      [close.edit],
+      options
+    );
+    if (
+      projection.ok &&
+      !options?.signal?.aborted &&
+      this.results.get(fileName) === result &&
+      projection.edits[0]?.range.start === offset
+    ) {
+      return projection.edits[0];
+    }
+
+    return undefined;
   }
 
   async projectEdits(
@@ -484,11 +619,27 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
           : undefined;
       let results: TemplateAnalysisResult[];
       try {
-        results = await mapFiles(prepared, (file) => {
+        const contextual = new ContextualWrites();
+        const pending = await mapFiles(prepared, (file) => {
           const checks = checksFor(file.fileName, file.expressions);
           file.expressions = undefined;
-          return this.checkFile(file, view, checks, policy, options);
+          return this.checkFile(
+            file,
+            view,
+            checks,
+            policy,
+            contextual,
+            options
+          );
         });
+
+        ensureCurrent(view);
+        const accepted = await contextual.check(
+          access,
+          () => ensureCurrent(view),
+          options
+        );
+        results = pending.map((finish) => finish(accepted));
       } finally {
         if (closeNames) await closeNames();
       }
@@ -661,8 +812,9 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     view: RegistryView,
     checks: BindingContext,
     policy: RulePolicy,
+    contextual: ContextualWrites,
     options?: DiscoveryOperationOptions
-  ): Promise<TemplateAnalysisResult> {
+  ) {
     checks.assertCurrent();
     assertCurrentView(this.registry, view);
     const issues = documents.flatMap((doc) => [...doc.issues]);
@@ -671,9 +823,10 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     }
 
     checkConsumer(fileName);
-    const diagnostics = await runRules(
+    const reporter = await runRules(
       policy,
       {
+        contextual,
         fileName,
         view,
         registry: this.registry,
@@ -694,16 +847,19 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         a.code.localeCompare(b.code)
     );
 
-    return deepFreeze({
-      projectId: view.project.id,
-      snapshotId: view.snapshotId,
-      generation: view.generation,
-      fileName,
-      diagnostics,
-      issues,
-      documents,
-      cssDocuments,
-    });
+    return (
+      accepted: ReadonlySet<AnalyzerDiagnostic>
+    ): TemplateAnalysisResult =>
+      deepFreeze({
+        projectId: view.project.id,
+        snapshotId: view.snapshotId,
+        generation: view.generation,
+        fileName,
+        diagnostics: reporter.finish(accepted),
+        issues,
+        documents,
+        cssDocuments,
+      });
   }
 
   private analysisForFile(
@@ -780,6 +936,45 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     );
   }
 
+  async indexFile(fileName: string, options?: DiscoveryOperationOptions) {
+    countWork('queries');
+    const result = await this.analysisForFile(fileName, options);
+    throwIfCancelled(options);
+    let view = assertAnalysisView(this.registry, result);
+    const names = markupNames(result.documents);
+    if (this.registry.eagerness === 'lazy') {
+      const missing = new Set<string>();
+      for (const name of names) {
+        const id = this.missingReceiver(view, name, 'definition');
+        if (id) {
+          missing.add(id);
+        }
+      }
+
+      if (missing.size) {
+        view = await this.enrichView(view, [...missing], options);
+      }
+    }
+
+    return this.readFeature(fileName, view, options, (input) =>
+      indexMarkup(fileName, names, input)
+    );
+  }
+
+  async codeActions(
+    fileName: string,
+    range: SourceRange,
+    options?: DiscoveryOperationOptions
+  ) {
+    countWork('queries');
+    const result = await this.analysisForFile(fileName, options);
+    throwIfCancelled(options);
+    const view = assertAnalysisView(this.registry, result);
+    return this.readFeature(fileName, view, options, (input) =>
+      markupActions(result, range, input, this.selectPolicy())
+    );
+  }
+
   async documentColors(fileName: string, options?: DiscoveryOperationOptions) {
     const result = await this.analysisForFile(fileName, options);
     throwIfCancelled(options);
@@ -846,11 +1041,11 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
 
   private missingReceiver(
     view: RegistryView,
-    position: MarkupPosition,
+    position: MarkupPosition | MarkupName,
     mode: 'completion' | 'hover' | 'definition',
     documentation?: MarkupDocumentation
   ) {
-    if (position.namespace && position.kind !== 'value') {
+    if (position.namespace === 'svg' && position.kind !== 'value') {
       return;
     }
 
@@ -931,6 +1126,24 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
       position && this.missingReceiver(view, position, mode, documentation);
     if (missing) view = await this.enrichView(view, [missing], options);
 
+    return this.readFeature(fileName, view, options, (input) =>
+      style && styleOffset !== undefined
+        ? this.withDocumentation(
+            styleOffset,
+            input,
+            (at, context) => cssOperation(style, at, context),
+            documentation
+          )
+        : this.withDocumentation(position!, input, operation, documentation)
+    );
+  }
+
+  private async readFeature<T>(
+    fileName: string,
+    view: RegistryView,
+    options: DiscoveryOperationOptions | undefined,
+    operation: (input: SemanticInput, access: SnapshotAccess) => Promise<T>
+  ): Promise<T> {
     const value = await contextFor(this.registry).read(view, async (access) => {
       const checks = new BindingContext(
         access,
@@ -938,27 +1151,17 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         fileName,
         options
       );
-      const input = {
-        checks,
-        view,
-        registry: this.registry,
-        options: currentSnapshotOnly(options),
-        htmlData: this.htmlData,
-      };
-      const answer =
-        style && styleOffset !== undefined
-          ? await this.withDocumentation(
-              styleOffset,
-              input,
-              (at, context) => cssOperation(style, at, context),
-              documentation
-            )
-          : await this.withDocumentation(
-              position!,
-              input,
-              operation,
-              documentation
-            );
+      const answer = await operation(
+        {
+          checks,
+          view,
+          registry: this.registry,
+          options: currentSnapshotOnly(options),
+          htmlData: this.htmlData,
+        },
+        access
+      );
+
       checks.assertCurrent();
       return answer;
     });
@@ -1072,7 +1275,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
   ): Promise<PropertyHover | undefined> {
     const result = await this.analysisForFile(fileName, options);
     throwIfCancelled(options);
-    const binding = propertyBindingAt(result, position);
+    const binding = propertyBindingAt(result, position, 'hover');
     const view = assertAnalysisView(this.registry, result);
     const component = binding
       ? view.byTagName(binding.elementTagName ?? '')
@@ -1108,7 +1311,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
   ): Promise<PropertyDefinition | undefined> {
     const result = await this.analysisForFile(fileName, options);
     throwIfCancelled(options);
-    const binding = propertyBindingAt(result, position);
+    const binding = propertyBindingAt(result, position, 'definition');
     const view = assertAnalysisView(this.registry, result);
     const component = binding
       ? view.byTagName(binding.elementTagName ?? '')
@@ -1180,7 +1383,8 @@ function completionTarget(
 
 function propertyBindingAt(
   result: TemplateAnalysisResult,
-  position: number
+  position: number,
+  mode: 'hover' | 'definition'
 ): LitBindingRecord | undefined {
   for (const document of result.documents) {
     if (document.hasStaticValueUncertainty) continue;
@@ -1194,6 +1398,16 @@ function propertyBindingAt(
         candidate.nameRange.start <= position &&
         position < candidate.nameRange.end
     );
+    if (binding && mode === 'definition') {
+      const owner = document.elements.find(
+        (element) => element.elementId === binding.elementId
+      );
+      const confirmed = definitionReceivers(document);
+      if (!owner || !confirmed(owner)) {
+        return;
+      }
+    }
+
     if (binding) return binding;
   }
   return undefined;

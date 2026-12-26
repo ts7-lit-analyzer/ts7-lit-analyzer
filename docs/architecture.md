@@ -42,7 +42,7 @@ Template documents      Component registry      TypeScript checker
 
 A confirmed attribute name can support completion and navigation even when the analyzer lacks enough information to check a value. Conversely, suppressing a diagnostic leaves the declaration available for navigation. Each caller requests the facts it needs. A completion request need not wait for unrelated checks.
 
-Core shares native, alias and event target evidence across rules and language features. [BD-7](known-deviations.md#bd-7-rules-and-language-features-resolve-some-facts-separately) records that boundary and the native acceptance change still owned by #112.
+Core shares native, alias and event target evidence across rules and language features. The [HTML vocabulary](../packages/analyzer-core/src/template/semantics/html-data.ts) indexes global attributes and each tag's own attributes separately. A native tag must resolve in the project's DOM map before its local names can establish a binding. The vocabulary supplies HTML spelling, documentation and conversion. For example, `datetime` and `dateTime` both name the text attribute on `<time>`. A property binding such as `.dateTime` keeps its exact spelling and needs the checker's write type. [BD-7](known-deviations.md#bd-7-rules-and-language-features-resolve-some-facts-separately) describes the remaining metadata limits.
 
 ## How a binding is checked
 
@@ -69,7 +69,21 @@ Suppose `<x-counter>` has a `count` setter that accepts `number | string` and a 
 
 **Both types in an assignability check must come from the same project and snapshot.** A snapshot identifies a version of the TypeScript program. A registry generation identifies the component information available for that version. Loading more member details can advance the generation without changing the snapshot.
 
+Core can query the active program before an eager session publishes its first registry view. A lazy session first needs a scope. A position selects the deepest containing node, while an exact range can select the complete call around it. Discovery reuses the nodes registered during template extraction and owns opaque references. Core resolves both operands and calls the checker within one snapshot lease. An overlapping update can replace the active program while that comparison finishes on its original checker.
+
 A batch checks its files against one final generation. If a competing refresh replaces that view, the old operation cannot publish its results. The core keeps the snapshot alive until pending reads finish, even if the caller cancels the request. A new snapshot resolves any reusable member references through its own checker.
+
+### Contextual property writes
+
+Lit accepts substitutions as `unknown`, so TypeScript can infer `string[]` for both `['back']` and `['typo']` in a template. For a property typed `('back' | 'search')[]`, the ordinary type comparison rejects both. After such a failure, the [property rule](../packages/analyzer-core/src/template/rules/no-incompatible-type-binding/rule.ts) can ask TypeScript to check the literal in an assignment context. An in-memory copy replaces just the substitution expression with a write such as `((null! as MyHeader).leftIcons = (['back']))`. The original expression keeps its lexical scope and narrowing. The assignment is never emitted or executed.
+
+This is the sole exception to checking every binding on the published program. After all file groups finish their rule passes, [core](../packages/analyzer-core/src/template/semantics/contextual-writes.ts) submits the eligible sites together. The embedded owner derives [one private layer](../packages/cem-analyzer-ts7/src/session/file-layer.ts) from the current final snapshot on its existing client. Both operands must resolve on the layer's checker. Core verifies the class and write declaration at their mapped UTF-16 locations and requires a positive assignability result with no compiler errors affecting the assignment. A rejected or unverifiable write keeps the original diagnostic. No generated locations, diagnostics or semantic references reach the host.
+
+Each owner serializes layer reads. An identical set of changed files and exact contents on the same base can reuse the child. Changing the selection or editing a consumer or its target can require another update. An edit that replaces the base retires the layer even if history retains that base. A superseded reader holds its leases until pending work settles and cannot publish an answer. If releasing the layer fails, the parent still follows the retention policy. Shutdown drains readers and attempts all remaining releases before closing the client. The [checker study](research/2026-12-26-contextual-property-checks.md) describes the cost of updating multiple files together and the SDK limitations.
+
+The [supported cases](../tests/inline-property-literals.test.ts) cover direct array and object literals, parentheses, spreads and inline const assertions under a fixed-result Lit HTML tag. The receiver needs a unique global tag mapping or a verified local class in the same file. The class must be non-generic and declare its own explicitly annotated field or setter. TypeScript supplies the effective field type under either setting of `exactOptionalPropertyTypes` and the parameter type for setters.
+
+Inherited members, configured custom tags, unchecked or suppressed files and overlapping sites retain the ordinary result. The same applies inside a generator without an explicit return type. Giving `yield` a contextual type there could change the inferred input of `next()` at another site. Only compiler directives in comment trivia suppress the recheck. Text inside strings and template segments can contain the same examples safely. A named widened array or stored readonly tuple keeps its actual type. A successful ordinary comparison is final, so the recheck will miss excess-property errors on already assignable objects.
 
 ### Continuous editor observation
 
@@ -78,6 +92,8 @@ An unsaved change to a component's public type can invalidate a binding in anoth
 - **On edit**, the extension withdraws stale results. With `onType` it schedules checks as you type. With `onSave` it waits until you open, close or save an eligible file.
 - **Before analysis**, the core checks that the server's program reflects the expected inputs. An edit confined to one template can reuse existing component information. Changes to imports, registrations or public types can require a wider check. If the extension lost track of changes, the analyzer verifies the project's inputs again before reusing results.
 - **Before publishing**, the extension checks project ownership and document versions again. It discards stale replies. An early completion can be available while diagnostics are still pending.
+
+For [markup folding](../packages/vscode-extension/MARKETPLACE.md#fold-markup), the editor keeps pairs of source offsets with the accepted diagnostics for each open file. Core projects the pairs from parsed tags during publication. A folding request checks that every contributing document is still current and translates the offsets to lines. It never advances a pending analysis, even if an older template has left the feature cache.
 
 To investigate an unexpected refresh, [trace one edit in Output](editor-acceptance.md#read-one-edit-in-output).
 
@@ -95,4 +111,4 @@ Invalid rule settings stop the CLI. VS Code logs `configuration.invalid` and use
 
 ## Planned work
 
-Lit quick fixes, tag renaming, formatting, folding, automatic tag closing and a public indexing API remain planned. See the [accepted specifications](../openspec/specs/) for current requirements and [OpenSpec changes](../openspec/changes/) for proposals and implementation tasks.
+See the [accepted specifications](../openspec/specs/) for current requirements and [OpenSpec changes](../openspec/changes/) for proposals and implementation tasks.

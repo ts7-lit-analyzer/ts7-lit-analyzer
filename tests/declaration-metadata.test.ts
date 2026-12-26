@@ -353,6 +353,11 @@ for (const documented of [false, true]) {
     const start = source.indexOf('@opened') + 1;
     for (const session of [enabled, disabled]) {
       remainingChecks = Infinity;
+      const index = await session.indexFile(file);
+      assert.deepEqual(
+        index.entries.map(({name}) => name),
+        ['x-direct']
+      );
       const names = () => session.complete(file, start + 'opened'.length);
       const hover = () => session.hover(file, start + 1);
       assert.equal(

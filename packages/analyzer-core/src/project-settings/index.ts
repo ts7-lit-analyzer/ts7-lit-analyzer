@@ -9,36 +9,48 @@ import {ProfileError, record, type Settings} from './config.js';
 export {projectSettings, record, type Settings} from './config.js';
 export type {ProjectFiles} from './base-config.js';
 
-// Keep the shared rule list exhaustive.
-const aliases = {
-  'no-invalid-css': 'skipCssChecks',
-  'no-unknown-event': 'checkUnknownEvents',
-  'no-unknown-tag-name': 'skipUnknownTags',
-  'no-unknown-attribute': 'skipUnknownAttributes',
-  'no-unknown-property': 'skipUnknownProperties',
-  'no-unknown-slot': 'skipUnknownSlots',
-  'no-missing-import': 'skipMissingImports',
-  'no-invalid-boolean-binding': 'skipTypeChecking',
-  'no-noncallable-event-binding': 'skipTypeChecking',
-  'no-boolean-in-attribute-binding': 'skipTypeChecking',
-  'no-complex-attribute-binding': 'skipTypeChecking',
-  'no-nullable-attribute-binding': 'skipTypeChecking',
-  'no-incompatible-type-binding': 'skipTypeChecking',
-  'no-incompatible-property-type': 'skipTypeChecking',
-  'no-expressionless-property-binding': undefined,
-  'no-invalid-attribute-name': undefined,
-  'no-invalid-directive-binding': undefined,
-  'no-invalid-tag-name': undefined,
-  'no-legacy-attribute': undefined,
-  'no-missing-element-type-definition': undefined,
-  'no-missing-generic-element-type-definition': undefined,
-  'no-property-visibility-mismatch': undefined,
-  'no-unclosed-tag': undefined,
-  'no-unintended-mixed-binding': undefined,
-} satisfies Record<BuiltinRuleId, string | undefined>;
+// Validate the full registry without loading rule implementations.
+const supportedRules = {
+  'no-invalid-css': true,
+  'no-unknown-event': true,
+  'no-unknown-tag-name': true,
+  'no-unknown-attribute': true,
+  'no-unknown-property': true,
+  'no-unknown-slot': true,
+  'no-missing-import': true,
+  'no-invalid-boolean-binding': true,
+  'no-noncallable-event-binding': true,
+  'no-boolean-in-attribute-binding': true,
+  'no-complex-attribute-binding': true,
+  'no-nullable-attribute-binding': true,
+  'no-incompatible-type-binding': true,
+  'no-incompatible-property-type': true,
+  'no-expressionless-property-binding': true,
+  'no-invalid-attribute-name': true,
+  'no-invalid-directive-binding': true,
+  'no-invalid-tag-name': true,
+  'no-legacy-attribute': true,
+  'no-missing-element-type-definition': true,
+  'no-missing-generic-element-type-definition': true,
+  'no-property-visibility-mismatch': true,
+  'no-unclosed-tag': true,
+  'no-unintended-mixed-binding': true,
+} satisfies Record<BuiltinRuleId, true>;
 
-export const ruleAliases = Object.values(aliases);
-export const ruleIds = Object.keys(aliases) as BuiltinRuleId[];
+export const ruleIds: readonly BuiltinRuleId[] = Object.freeze(
+  Object.keys(supportedRules) as BuiltinRuleId[]
+);
+
+const retiredSettings = [
+  'skipCssChecks',
+  'skipMissingImports',
+  'skipUnknownTags',
+  'skipUnknownAttributes',
+  'skipUnknownProperties',
+  'skipUnknownSlots',
+  'skipTypeChecking',
+  'checkUnknownEvents',
+];
 
 export function ruleLevel(id: string, input: unknown): RuleLevel {
   const raw = Array.isArray(input) && input.length === 1 ? input[0] : input;
@@ -65,23 +77,29 @@ export function ruleLevel(id: string, input: unknown): RuleLevel {
 }
 
 export function ruleProfile(settings: Settings) {
+  for (const key of retiredSettings) {
+    if (Object.hasOwn(settings, key)) {
+      throw new ProfileError(
+        'Retired setting ' + key + '. Use explicit levels in rules instead.'
+      );
+    }
+  }
+
   const strict = booleanOption(settings, 'strict');
   const result: Partial<Record<BuiltinRuleId, RuleLevel>> = {};
-  for (const id of ruleIds) {
-    const key = aliases[id];
-    if (key && booleanOption(settings, key))
-      result[id] = key === 'checkUnknownEvents' ? 'warn' : 'off';
-  }
   if (settings.rules !== undefined) {
     for (const [id, value] of Object.entries(record(settings.rules, 'rules'))) {
-      if (!Object.hasOwn(aliases, id))
+      if (!Object.hasOwn(supportedRules, id)) {
         throw new ProfileError(
           'Unsupported rule in rules',
           'Unsupported rule rules.' + id
         );
+      }
+
       result[id as BuiltinRuleId] = ruleLevel(id, value);
     }
   }
+
   return {strict, rules: result};
 }
 

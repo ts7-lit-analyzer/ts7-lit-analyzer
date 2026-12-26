@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
+import {
+  ruleIds,
+  ruleProfile,
+} from '@ts7-lit-analyzer/analyzer-core/project-settings';
+import {builtins} from '../dist/template/rules/builtins.js';
 
 import {
   analyzerPackageVersion,
@@ -12,6 +17,14 @@ import {
 
 test('exports the analyzer package version', () => {
   assert.equal(analyzerPackageVersion, '0.0.0');
+});
+
+test('project settings accept exactly the built-in rules', () => {
+  assert.deepEqual(ruleIds.toSorted(), builtins.map(({id}) => id).sort());
+  assert.equal(new Set(ruleIds).size, ruleIds.length);
+  assert.ok(Object.isFrozen(ruleIds));
+  const rules = Object.fromEntries(ruleIds.map((id) => [id, 'warn']));
+  assert.deepEqual(ruleProfile({rules}).rules, rules);
 });
 
 test('exports the analyzer TypeScript contracts', () => {

@@ -53,6 +53,60 @@ Type '"bad"' is not assignable to 'number'.
 
 Replace `'bad'` with `2` and leave the file unsaved. The error clears as you type. Hover over `count` to see `number`, then press **F12** to jump to the field.
 
+## Apply a Quick Fix
+
+Add this example to the file above.
+
+```ts
+html`<input disabled=${false} />`;
+```
+
+Place the caret on `disabled`, open **Quick Fix** and choose **Use '?disabled'**. This changes only the binding modifier. A single **Undo** restores the original text.
+
+Quick fixes follow your [rule settings](#rules-at-a-glance). They can correct an unambiguous property, attribute, toggle or event name, a direct child's explicit slot name, or both names of a matching custom element in HTML. Other fixes can remove `?` for a string attribute, switch a complex value to its verified writable property, or move a direct Lit `classMap` or `styleMap` call to `class` or `style` by changing the binding name.
+
+Each fix applies once in the active file. If you edit a dependency, reopen the file or restart the server, request a fresh fix. With `onSave`, save pending changes first. Quick fixes leave expressions and imports untouched.
+
+## Rename a local custom element
+
+In the counter example, place the caret on either `counter-element` tag and press **F2** (**Rename Symbol**). Enter an unused custom element name such as `x-tally`. Review the changes before applying them. You can also start on the quoted name in a direct top-level `customElements.define` call, a recognized Lit class's `@customElement` decorator or a matching global `HTMLElementTagNameMap` key in a source file.
+
+One edit covers the registration, all matching quoted global map keys and paired HTML tags in recognized Lit templates across the configured project, including unopened files. A local declaration file can contribute a key. Start the rename in a TypeScript, JavaScript, TSX or JSX implementation file. F2 in a declaration file uses TypeScript's own rename and can change just the keys.
+
+Use a trusted local workspace with one configured project and writable sources. Save deferred edits in `onSave` mode first. A missing or ambiguous registration, conflicting key, uncertain tag pair, generated target, project reference, unresolved import, unsupported resolution layout, linked folder, excessive project size or changing input can prevent a complete edit. After correcting the problem, request a fresh rename.
+
+Check other references separately. The extension leaves properties, attributes, dynamic names, arbitrary strings such as `document.createElement('counter-element')`, JSX, CSS selectors, installed packages and other projects untouched.
+
+## Close tags while typing
+
+In an analyzed Lit template, type `>` to finish an opening tag such as `<x-card>`. With `onType` analysis and Native Preview tag closing enabled, the editor can insert `</x-card>` for you. This works with directly written HTML, custom element and SVG names. It skips dynamic names, HTML void elements such as `input`, self-closing tags and openings that already have a matching close.
+
+Native Preview controls automatic insertion through `js/ts.autoClosingTags.enabled`. It must support auto-insert middleware. An unsaved change deferred by `onSave` prevents automatic closing. You can also type `</` and invoke **Trigger Suggest** to complete the nearest open name when analysis is current, even with automatic closing disabled.
+
+## Fold markup
+
+Use the folding control beside the line that ends an opening tag with `>`. VS Code can collapse the lines inside a paired HTML, custom or SVG element while keeping the opening and closing lines visible. Nested elements can fold separately. If two elements start on the same line, the extension offers the outer one. VS Code combines these ranges with TypeScript folds and can choose one when their starts coincide.
+
+The body needs at least one full line between the tags. Dynamic or escaped names, implicit closing tags and ambiguous markup cannot supply a fold. The extension waits for current analysis, so with `onSave` you may need to save changes before folds reappear.
+
+## Format HTML indentation
+
+Run **Format Document** or **Format Selection** with **TypeScript Native Preview** as the formatter. In a recognized multiline Lit HTML template, each root tag on a new line starts one level beyond the line containing the opening backtick. Children and attribute continuations add a level. Closing tags and a separate `>` or `/>` align with the opening tag. A final backtick on its own line returns to the surrounding indentation.
+
+The extension uses the requested spaces or tabs. For a selection, include each line's leading whitespace and the start of its tag, attribute or delimiter. Native Preview still formats the surrounding script and can format code inside expressions.
+
+Lit only changes indentation on existing lines. It preserves prose, comments, attribute values and expressions, including nested templates. It skips preformatted text, code, raw text, CSS, SVG and MathML. Custom CSS such as `white-space: pre` can still make indentation visible.
+
+The extension leaves your formatter choice alone. If the markup is incomplete, the analysis is still pending or a native edit conflicts, you may get only the TypeScript edits. With `onSave`, save the file before requesting formatting again.
+
+## Analyze the active file
+
+With [Native Preview connected](#enable-template-checks), open a local TypeScript, JavaScript, TSX or JSX source file. Run **TypeScript 7 Lit Analyzer: Analyze Active File** from the Command Palette.
+
+The status bar briefly shows the number of Lit errors and warnings for this file. Open **Problems** for the individual findings. A message about incomplete file analysis or project discovery means some checks may be missing, even if both counts are zero. See **Output → TypeScript 7 Lit Analyzer** for details.
+
+The command reuses current results or brings a pending `onType` check forward. It does not scan the workspace. With `onSave`, an unsaved change in a dependency can delay the check even if the active file is saved. Save the changed files and run the command again. If analysis is unavailable, check the selected SDK and project in Output.
+
 ## VS Code settings
 
 Open **Settings** and search for `@ext:ts7-lit-analyzer.ts7-lit-extension`. Use **User** settings for all projects or **Workspace** settings for this workspace.
@@ -91,6 +145,12 @@ This example turns on strict Lit checks and makes unknown tags an error.
 
 Save `tsconfig.json` to refresh open files. If you extend another configuration, your `plugins` array replaces the inherited one.
 
+The extension includes a local schema for `tsconfig.json`, `jsconfig.json` and variants such as `tsconfig.app.json`. It suggests rule IDs and levels inside the `ts7-lit-analyzer` entry.
+
+VS Code combines this schema with others, including a remote TypeScript schema. If a schema is unavailable offline, you may still see suggestions without validation messages in the JSON editor. The analyzer independently checks the effective saved settings, including inherited entries and custom configuration names.
+
+[Replace retired switches](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/cli-migration.md#replace-retired-rule-switches) such as `skipUnknownTags` with explicit `rules` entries. Delete false switches and keep existing rule levels. If any switch remains, Output reports `configuration.invalid` and the editor uses defaults for that project until you save the correction.
+
 ## Rules at a glance
 
 | What the extension checks                                                                   | Default | Strict  |
@@ -109,7 +169,7 @@ To catch misspelled event names, add `"no-unknown-event": "warn"` to `rules`. Se
 
 Keep [lit-plugin](https://marketplace.visualstudio.com/items?itemName=runem.lit-plugin) if you need the classic TypeScript service. With Native Preview, this extension checks local components and installed packages. In our [VS Code comparison](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/parity.md#choosing-a-vs-code-extension), both extensions caught the counter error above. On a Material Web button, only the TS7 extension flagged a numeric ID bound to the inherited `.value` property and showed that it expects a string.
 
-The extension can warn about a missing component import in strict mode. You still need to add the import yourself. [Auto-imports, other quick fixes and HTML formatting](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10) are planned.
+The extension can warn about a missing component import in strict mode. You still need to add the import yourself. [Auto-imports](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10) are planned.
 
 ## Missing results?
 

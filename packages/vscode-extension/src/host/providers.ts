@@ -6,6 +6,7 @@ import type {
 } from '@ts7-lit-analyzer/analyzer-core';
 import {
   Color,
+  CodeActionKind,
   ColorInformation,
   ColorPresentation,
   TextEdit,
@@ -25,7 +26,11 @@ import {
   type DocumentColorProvider,
   type TextDocument,
 } from 'vscode';
+import {possibleTagRename} from '@ts7-lit-analyzer/analyzer-core';
+import {TagRenames} from './tag-renames.js';
 import {NameContinuation} from './name-continuation.js';
+import {MarkupFolding} from './markup-folding.js';
+import {MarkupQuickFixes} from './quick-fixes.js';
 import {FeatureStartup} from './feature-startup.js';
 import {EditorWork, type FeatureKind} from './work.js';
 import type {CoordinatorLogger} from './logging.js';
@@ -163,6 +168,11 @@ function renderDiagnostic(
 }
 
 export class LitProviders implements Publication, Disposable {
+  readonly folding: MarkupFolding;
+  readonly actions: MarkupQuickFixes;
+  readonly renames: TagRenames;
+  private renameRegistration: Disposable;
+  private connectedBefore = false;
   readonly hover: HoverProvider;
   readonly colors: DocumentColorProvider;
   private readonly diagnostics = languages.createDiagnosticCollection(source);
@@ -191,7 +201,9 @@ export class LitProviders implements Publication, Disposable {
         document,
         offset,
         token,
-        kind === 'hover' || kind === 'completion' ? kind : undefined
+        kind === 'hover' || kind === 'completion' || kind === 'rename'
+          ? kind
+          : undefined
       );
       if (candidate && !(candidate instanceof Promise))
         return {...candidate, wait: undefined};
@@ -249,6 +261,16 @@ export class LitProviders implements Publication, Disposable {
       initialHover?: (hover: MarkupHover) => T
     ) {
       const version = document.version;
+      if (
+        kind === 'rename' &&
+        (offset === undefined ||
+          token.isCancellationRequested ||
+          /\.d\.[cm]?ts$/i.test(document.fileName) ||
+          !possibleTagRename(document.getText(), offset))
+      ) {
+        return;
+      }
+
       const candidate = admission(document, offset, token, kind);
       const currentRequest =
         candidate instanceof Promise ? await candidate : candidate;
@@ -266,7 +288,8 @@ export class LitProviders implements Publication, Disposable {
       );
       if (
         token.isCancellationRequested ||
-        (offset !== undefined &&
+        (kind !== 'rename' &&
+          offset !== undefined &&
           !owner.mayContainTemplate(document.uri, offset))
       ) {
         trace?.finish(token.isCancellationRequested ? 'cancelled' : 'skipped');
@@ -400,14 +423,60 @@ export class LitProviders implements Publication, Disposable {
         );
       },
     };
+    this.actions = new MarkupQuickFixes(
+      current,
+      this.diagnostics,
+      (document, token, selection, render) =>
+        request(
+          document,
+          token,
+          'codeAction',
+          undefined,
+          async (project, signal) => {
+            const actions = await project.templates.codeActions(
+              document.fileName,
+              selection,
+              {signal}
+            );
+            return () => render(actions);
+          }
+        )
+    );
+
+    this.renames = new TagRenames(
+      (document, token, offset, feature) =>
+        request(document, token, 'rename', offset, feature),
+      (origin, other) =>
+        current()?.renameParticipant(origin.uri, other) === true
+    );
+    this.renameRegistration = languages.registerRenameProvider(
+      selector,
+      this.renames
+    );
     const continuation = new NameContinuation(current);
     this.continuation = continuation;
+    this.folding = new MarkupFolding(current);
     this.registrations = [
+      languages.registerFoldingRangeProvider(selector, this.folding),
+      this.folding,
       this.continuation,
+      languages.registerCodeActionsProvider(selector, this.actions, {
+        providedCodeActionKinds: [CodeActionKind.QuickFix],
+      }),
       languages.registerCompletionItemProvider(
         selector,
         {
           async provideCompletionItems(document, position, token, context) {
+            if (
+              context.triggerCharacter === '/' &&
+              (position.character < 2 ||
+                !document
+                  .lineAt(position)
+                  .text.startsWith('</', position.character - 2))
+            ) {
+              return;
+            }
+
             const offset = document.offsetAt(position);
             const version = document.version;
             const candidate = admission(document, offset, token, 'completion');
@@ -491,6 +560,7 @@ export class LitProviders implements Publication, Disposable {
           },
         },
         '<',
+        '/',
         '.',
         '?',
         '@',
@@ -512,22 +582,15 @@ export class LitProviders implements Publication, Disposable {
             token,
             'definition',
             offset,
-            async (project, signal, work) => {
-              const definition = await project.templates.definition(
-                document.fileName,
-                offset,
-                {signal}
-              );
-              if (!definition) return;
-              return definitionLinks(
+            (project, signal, work) =>
+              definitionLinks(
                 project,
-                definition,
-                range(document, definition.originRange),
+                document,
+                offset,
                 signal,
                 undefined,
                 work
-              );
-            }
+              )
           );
         },
       }),
@@ -536,6 +599,10 @@ export class LitProviders implements Publication, Disposable {
 
   current(documents: readonly TrackedDocument[]) {
     return this.liveDocuments(documents) instanceof Map;
+  }
+
+  foldingChanged() {
+    this.folding.changed();
   }
 
   outdated(documents: readonly TrackedDocument[]) {
@@ -624,14 +691,35 @@ export class LitProviders implements Publication, Disposable {
   }
 
   clear(uris: Iterable<string>): void {
-    for (const uri of uris) this.diagnostics.delete(Uri.parse(uri));
+    for (const uri of uris) {
+      this.actions.clear(uri);
+      this.diagnostics.delete(Uri.parse(uri));
+    }
+  }
+
+  ready(): void {
+    // Native Preview registers its own rename provider again after restart.
+    // The global key must reach Lit before TypeScript can offer a partial edit.
+    if (this.connectedBefore) {
+      this.renameRegistration.dispose();
+      this.renameRegistration = languages.registerRenameProvider(
+        selector,
+        this.renames
+      );
+    }
+
+    this.connectedBefore = true;
+    this.startup.ready();
   }
 
   reset(): void {
+    this.actions.reset();
     this.diagnostics.clear();
   }
 
   dispose(): void {
+    this.actions.reset();
+    this.renameRegistration.dispose();
     this.startup.dispose();
     for (const registration of this.registrations) registration.dispose();
     this.diagnostics.dispose();

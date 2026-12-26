@@ -2,7 +2,12 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {mkdtemp, realpath, readFile, writeFile, rm} from 'node:fs/promises';
-import {fixture, base, separateBase} from '../helpers/declaration-metadata.js';
+import {
+  fixture,
+  base,
+  fieldTemplates,
+  separateBase,
+} from '../helpers/declaration-metadata.js';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {
@@ -20,7 +25,9 @@ const matrix = process.argv.includes('--matrix');
 const built = matrix || process.argv.includes('--built');
 
 async function prepare(root: string, documented: boolean) {
+  const includeFields = matrix && !documented;
   const app = await fixture(root, {
+    includeFields,
     installed: process.argv.includes('--installed'),
     runtime: built,
     manifest: matrix,
@@ -43,7 +50,8 @@ async function prepare(root: string, documented: boolean) {
         path,
         (await readFile(path, 'utf8')).replace(
           '`;',
-          '<x-direct variant-name="wide"></x-direct><x-direct ></x-direct>`;'
+          '<x-direct variant-name="wide"></x-direct><x-direct ></x-direct>`;' +
+            (includeFields && file === 'view.ts' ? '\n' + fieldTemplates : '')
         )
       );
     }
@@ -61,11 +69,12 @@ async function prepare(root: string, documented: boolean) {
   );
   console.log(cli.stdout);
   assert.equal(cli.status, 1, cli.stderr);
+  const count = includeFields ? 6 : 4;
   assert.equal(
     cli.stdout.match(/\(no-incompatible-type-binding\)/g)?.length,
-    4
+    count
   );
-  assert.match(cli.stdout, /Checked 1 file. 4 errors/);
+  assert.ok(cli.stdout.includes('Checked 1 file. ' + count + ' errors'));
   return {app, documented, report: cli.stdout};
 }
 
