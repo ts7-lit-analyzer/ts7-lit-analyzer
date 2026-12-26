@@ -1,5 +1,4 @@
-import {SyntaxKind as Kind} from 'typescript/ast';
-import {createScanner} from 'typescript/ast/scanner';
+import {possibleTemplate} from '@ts7-lit-analyzer/analyzer-core';
 import {
   EventEmitter,
   TabInputText,
@@ -69,43 +68,6 @@ export class FirstPublication {
   }
 }
 
-// Only on the first request before a verified template range exists. The
-// standalone scanner distinguishes text from substitutions, including nested
-// templates. It cannot establish that a tag is Lit or authorize a result.
-function possibleTemplate(document: TextDocument, offset: number) {
-  const text = document.getText();
-  if (text.lastIndexOf('`', offset - 1) < 0) return false;
-  const scanner = createScanner(true, undefined, text);
-  const stack: {braces: number}[] = [];
-  while (scanner.getTokenEnd() < offset) {
-    let token = scanner.scan();
-    if (token === Kind.EndOfFile || scanner.getTokenStart() >= offset)
-      return false;
-    const frame = stack.at(-1);
-    if (frame && token === Kind.OpenBraceToken) frame.braces++;
-    else if (frame && token === Kind.CloseBraceToken) {
-      if (frame.braces) {
-        frame.braces--;
-        continue;
-      }
-      stack.pop();
-      token = scanner.reScanTemplateToken(true);
-    }
-    const head = token === Kind.TemplateHead || token === Kind.TemplateMiddle;
-    if (
-      !head &&
-      token !== Kind.NoSubstitutionTemplateLiteral &&
-      token !== Kind.TemplateTail
-    )
-      continue;
-    const end =
-      scanner.getTokenEnd() - (scanner.isUnterminated() ? 0 : head ? 2 : 1);
-    if (offset <= end) return true;
-    if (head) stack.push({braces: 0});
-  }
-  return false;
-}
-
 /** Observe connection, tracking and first publication. A request cannot
  * open a document, initiate a connection or authorize a provider result.
  * It can promote an eligible pending edit, as on the warm path. */
@@ -165,9 +127,11 @@ export class FeatureStartup {
       document.isClosed ||
       (offset === undefined
         ? !document.getText().includes('`')
-        : offset <= 0 || !possibleTemplate(document, offset))
-    )
+        : offset <= 0 || !possibleTemplate(document.getText(), offset))
+    ) {
       return;
+    }
+
     return this.wait(document, offset, token, kind);
   }
 
