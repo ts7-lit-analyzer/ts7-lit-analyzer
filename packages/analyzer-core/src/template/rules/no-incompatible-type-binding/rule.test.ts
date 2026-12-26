@@ -7,6 +7,15 @@ customElements.define('x-navigation', ShopNavigation);
 const typed: ShopNavigation['icons'] = ['back'];
 `;
 
+const header = `type IconType = 'back' | 'search';
+class MyHeader extends HTMLElement {
+  leftIcons: IconType[] = [];
+}
+customElements.define('my-header', MyHeader);
+const typed: IconType[] = ['back'];
+const wide = ['back'];
+`;
+
 const list = `export class ItemList<T = string> extends HTMLElement {
   items: T[] = [];
   getItems!: () => T[];
@@ -28,6 +37,15 @@ testRule('no-incompatible-type-binding', {
     markup('<input ?disabled=${null}>'),
     markup('<div ?data-loading=${undefined}></div>'),
     navigation + markup('<x-navigation .icons=${typed}></x-navigation>'),
+    navigation + markup('<x-navigation .icons=${["back"]}></x-navigation>'),
+    header + markup('<my-header .leftIcons=${["back"]}></my-header>'),
+    header + markup('<my-header .leftIcons=${["back", "search"]}></my-header>'),
+    header + markup('<my-header .leftIcons=${typed}></my-header>'),
+    header + markup('<my-header .leftIcons=${["back"] as const}></my-header>'),
+    header +
+      markup(
+        '<my-header .leftIcons=${["back"] satisfies IconType[]}></my-header>'
+      ),
     list + markup('<item-list .items=${names}></item-list>'),
     list + markup('<item-list .getItems=${() => names}></item-list>'),
   ],
@@ -66,12 +84,20 @@ testRule('no-incompatible-type-binding', {
         markup('<x-navigation .[|icons|]=${["typo"]}></x-navigation>'),
       message: `Type 'string[]' is not assignable to '("back" | "menu")[]'.`,
     },
-    // #105 should accept the same values as the typed control above.
     {
       code:
-        navigation +
-        markup('<x-navigation .[|icons|]=${["back"]}></x-navigation>'),
-      message: `Type 'string[]' is not assignable to '("back" | "menu")[]'.`,
+        header + markup('<my-header .[|leftIcons|]=${["typo"]}></my-header>'),
+      message: "Type 'string[]' is not assignable to 'IconType[]'.",
+    },
+    {
+      code:
+        header +
+        markup('<my-header .[|leftIcons|]=${["back", "typo"]}></my-header>'),
+      message: "Type 'string[]' is not assignable to 'IconType[]'.",
+    },
+    {
+      code: header + markup('<my-header .[|leftIcons|]=${wide}></my-header>'),
+      message: "Type 'string[]' is not assignable to 'IconType[]'.",
     },
     {
       code: list + markup('<item-list .[|items|]=${ids}></item-list>'),

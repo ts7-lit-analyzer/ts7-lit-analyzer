@@ -1004,6 +1004,86 @@ test('readers retain the old program until stale work exits and cancellation can
   assert.equal(third.retire.mock.calls.length, 1);
 });
 
+test('refresh retires a pending contextual assignment before its server snapshot', async (t) => {
+  const {connection, acquire, reads, sources} = await fixture(t);
+  sources.set(
+    '/app/node_modules/lit-html/package.json',
+    '{"types":"lit-html.d.ts"}'
+  );
+  sources.set(
+    '/app/node_modules/lit-html/lit-html.d.ts',
+    'export declare const html: (strings: TemplateStringsArray, ...values: unknown[]) => unknown;'
+  );
+  const source = [
+    "import {html} from 'lit-html';",
+    "class Header extends HTMLElement {leftIcons!: ('back' | 'search')[];}",
+    "customElements.define('my-header', Header);",
+    'html`<my-header .leftIcons=${["back"]}></my-header>`;',
+  ].join('\n');
+  sources.set(app, source);
+  const owner = (await connection.defaultProject(app))!;
+  const base = await acquire();
+  reads.mockImplementationOnce(async () => base);
+  const project = await connection.openProject(owner, [app]);
+  const parent = vi.spyOn(base, 'dispose');
+  const update = vi.spyOn(base, 'update');
+  const first = await project.templates.analyzeFile(app);
+  assert.deepEqual(first.diagnostics, []);
+  assert.equal(update.mock.calls.length, 1);
+  const layer = await update.mock.results[0].value;
+  const id = (await base.getDefaultProjectForFile(app))!.id;
+  const {checker} = layer.getProject(id)!;
+  const release = vi.spyOn(layer, 'dispose');
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const compare = checker.isTypeAssignableTo.bind(checker);
+  vi.spyOn(checker, 'isTypeAssignableTo').mockImplementationOnce(
+    async (left, right) => {
+      entered.resolve();
+      await resume.promise;
+      return compare(left, right);
+    }
+  );
+
+  const pending = project.templates.analyzeFile(app);
+  await Promise.race([
+    entered.promise,
+    pending.then(() => assert.fail('expected a private checker read')),
+  ]);
+  const changed =
+    source + '\nhtml`<my-header .leftIcons=${["typo"]}></my-header>`;';
+  sources.set(app, changed);
+  const successor = await acquire();
+  reads.mockImplementationOnce(async () => successor);
+  const nextUpdate = vi.spyOn(successor, 'update');
+  try {
+    await connection.refreshProject(project, [app]);
+    assert.equal(await project.sourceText(app), changed);
+    assert.equal(release.mock.calls.length, 0);
+    assert.equal(parent.mock.calls.length, 0);
+  } finally {
+    resume.resolve();
+  }
+
+  await assert.rejects(pending, /superseded|stale|current/);
+  assert.equal(project.templates.current(), first);
+  assert.equal(release.mock.calls.length, 1);
+  assert.equal(parent.mock.calls.length, 1);
+  assert.ok(
+    release.mock.invocationCallOrder[0] < parent.mock.invocationCallOrder[0]
+  );
+  const next = await project.templates.analyzeFile(app);
+  assert.equal(nextUpdate.mock.calls.length, 1);
+  assert.deepEqual(
+    next.diagnostics.map(({source}) => source),
+    ['no-incompatible-type-binding']
+  );
+  assert.equal(
+    next.diagnostics[0].range.start,
+    changed.lastIndexOf('leftIcons')
+  );
+});
+
 test('import coverage commits with each server view and remains independent across owners', async (t) => {
   const {connection, sources} = await fixture(t);
   const extra = '/app/extra.ts';

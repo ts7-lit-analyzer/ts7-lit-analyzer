@@ -38,7 +38,7 @@ function fresh(app: string, file = 'src/main.ts') {
     .filter((line) => /  (error|warning)  /.test(line));
 }
 
-function freshCoverage(app: string, file: string) {
+function freshCoverage(app: string, file: string, status = 1) {
   assert.ok(workspace);
   assert.ok(process.env.REFERENCE_NODE);
   const cli = join(
@@ -51,7 +51,7 @@ function freshCoverage(app: string, file: string) {
     {cwd: join(workspace, 'apps', app), encoding: 'utf8'}
   );
   assert.ifError(result.error);
-  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.status, status, result.stderr);
   return result.stdout
     .split(/\r?\n/)
     .filter((line) => line.includes('  issue  '));
@@ -171,7 +171,7 @@ async function verifyExamples(host: TestHost) {
   const project = 'playground/examples';
   let verifyDataPresence: (() => void) | undefined;
   for (const [file, count] of [
-    ['bindings.ts', 6],
+    ['bindings.ts', 5],
     ['cases.ts', 8],
     ['data-presence.ts', 4],
     ['listeners.ts', 1],
@@ -259,6 +259,7 @@ async function verifyExamples(host: TestHost) {
       );
       assert.equal(target.getText(links[0].targetSelectionRange), 'quantity');
 
+      await verifyIconEdits(host, doc, expected);
       await verifyListDefault(host, doc, expected);
     }
   }
@@ -266,6 +267,50 @@ async function verifyExamples(host: TestHost) {
   await verifyEventEvidence(host);
   assert.ok(verifyDataPresence);
   return verifyDataPresence;
+}
+
+async function verifyIconEdits(
+  host: TestHost,
+  doc: vscode.TextDocument,
+  saved: string[]
+) {
+  const valid = "<my-header .leftIcons=${['back']}";
+  const typo = valid.replace('back', 'typo');
+  const icons = "('back' | 'search')[]";
+  const narrow = "'search'[]";
+  const report = () =>
+    findings(doc)
+      .map((item) => problemLine(doc, item, ''))
+      .sort();
+
+  for (const [before, after, target] of [
+    [valid, typo, '("back" | "search")[]'],
+    [typo, valid, undefined],
+    [icons, narrow, '"search"[]'],
+    [narrow, icons, undefined],
+  ] as const) {
+    const expected = target
+      ? [
+          ...saved,
+          `bindings.ts:51:41–51:50  error  Type 'string[]' is not assignable to '${target}'.  (no-incompatible-type-binding)`,
+        ].sort()
+      : saved;
+    await change(doc, before, after);
+    await until(
+      'current inline icon findings',
+      () => findings(doc).length === expected.length
+    );
+    await host.orchestration.idle();
+    assert.ok(doc.isDirty);
+    assert.deepEqual(report(), expected);
+    assert.ok(await doc.save());
+    await host.orchestration.idle();
+    assert.deepEqual(
+      fresh('playground/examples', 'bindings.ts').sort(),
+      expected
+    );
+    assert.deepEqual(report(), expected);
+  }
 }
 
 async function verifyListDefault(
@@ -546,7 +591,7 @@ async function verifyConditionalEdit(
   const start = catalog.getText().indexOf(inline);
   assert.ok(start >= 0);
   assert.deepEqual(currentIssues(), []);
-  assert.deepEqual(freshCoverage('catalog', 'src/main.ts'), []);
+  assert.deepEqual(freshCoverage('catalog', 'src/main.ts', 0), []);
 
   for (const [before, after] of [
     [inline, uncertain],
@@ -614,14 +659,18 @@ export async function run() {
   const initial = apps.map((app) => fresh(app));
   assert.deepEqual(
     initial.map((items) => items.length),
-    [1, 0, 0]
+    [0, 0, 0]
   );
-  await until(
-    'saved initial shop diagnostics',
-    () => JSON.stringify(report()) === JSON.stringify(initial)
+  const coordinator = host.testing.coordinator();
+  await until('current saved shop analyses', () =>
+    docs.every((doc) => {
+      const key = coordinator.associations.get(doc.uri.toString(true));
+      const runtime = key && coordinator.runtimes.get(key);
+      return runtime && !runtime.stale && runtime.published.has(doc.fileName);
+    })
   );
   await host.orchestration.idle();
-  const coordinator = host.testing.coordinator();
+  assert.deepEqual(report(), initial);
   const runtimes = docs.map((doc) => {
     const key = coordinator.associations.get(doc.uri.toString(true));
     assert.ok(key);
@@ -693,7 +742,7 @@ export async function run() {
     const expected = apps.map((app) => fresh(app));
     assert.deepEqual(
       expected.map((items) => items.length),
-      [2, 1, 0]
+      [1, 1, 0]
     );
     assert.deepEqual(expected[2], initial[2]);
     await until(

@@ -167,7 +167,7 @@ export async function runRules(
 
   await settleAll(work);
   checks.assertCurrent();
-  return reporter.finish();
+  return reporter;
 }
 
 async function visitDeclarations(

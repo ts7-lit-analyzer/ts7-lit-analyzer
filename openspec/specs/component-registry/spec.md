@@ -155,7 +155,7 @@ The registry SHALL retain canonical declaration identity for dependency componen
 
 ### Requirement: Discovery-backed registry session
 
-A registry session SHALL compose embedded discovery with a core-owned TS7 context without requiring a manifest. Core SHALL own API client creation, native snapshot lifetime, scope and overlay coordination and disposal. Discovery, registry queries and template checks SHALL use one final program and checker per published snapshot. The registry MUST NOT implement a parallel type model.
+A registry session SHALL compose embedded discovery with a core-owned TS7 context without requiring a manifest. Core SHALL own API client creation, native snapshot lifetime, scope, overlays and disposal. Discovery, queries and template checks SHALL share one final program and checker per published snapshot. Only contextual property rechecks MAY use one unpublished layer of that program. The registry MUST NOT implement a parallel type model.
 
 #### Scenario: Consumer project session
 
@@ -188,6 +188,18 @@ A registry session SHALL compose embedded discovery with a core-owned TS7 contex
 
 - **WHEN** the CLI or another existing consumer creates a registry without an editor connection
 - **THEN** it retains its independent spawned client, overlay operations and disposal semantics without requiring VS Code
+
+#### Scenario: Private checks on the current base
+
+- **WHEN** a standalone or server-backed owner provides a layer to recheck a property assignment
+- **THEN** the layer derives from the admitted final project including current unsaved changes and uses the existing client
+- **AND** neither the published program, generation, overlays, import coverage, native reference stores nor another project's view is changed by the layer
+
+#### Scenario: Replacement during private work
+
+- **WHEN** an edit, project replacement, cancellation or shutdown overtakes a private check
+- **THEN** the superseded operation cannot publish results, reuse its native objects or defer cleanup beyond the last participating reader
+- **AND** other readers and the successor keep the existing snapshot retention and disposal guarantees
 
 ### Requirement: Server-owned registry connections
 
@@ -388,7 +400,7 @@ The core SHALL support a synchronized successor within one server-backed registr
 
 - **WHEN** a caller refreshes the same live server project with a synchronized program and an updated consumer set
 - **THEN** the registry keeps its logical project identity and exposes a newer generation with the successor snapshot and the verified reused records
-- **AND** a reader can capture either complete context and view pair, and all checks for a pair use its own final program
+- **AND** a reader can capture either complete context and view pair, and all checks for a pair use its own final program except the single private layer for contextual property rechecks derived from that program
 
 #### Scenario: Preparation fails or loses ownership
 
@@ -412,6 +424,12 @@ The core SHALL support a synchronized successor within one server-backed registr
 - **WHEN** two independent sessions share a connection, even for the same native project, and one refreshes or closes
 - **THEN** each session accepts only its own eligible references and the surviving session remains usable
 - **AND** connection shutdown refuses new work, drains or interrupts pending work according to the pipe state and releases owned resources without terminating the server
+
+#### Scenario: An outstanding private check during a server refresh
+
+- **WHEN** a refresh replaces the final program while its contextual assignment check is waiting for the server
+- **THEN** the old reader can settle on its leased layer without publishing, that layer retires before its base is released and a new check derives only from the successor
+- **AND** an independent open cannot consume a layer or mapped evidence owned by another session
 
 ### Requirement: Evidence of server project inputs
 

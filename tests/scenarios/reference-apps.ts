@@ -27,8 +27,6 @@ function analyze(workspace: string, app: string) {
   };
 }
 
-const catalogFinding = `src/main.ts:18:28–18:37  error  Type 'string[]' is not assignable to '("back" | "menu")[]'.  (no-incompatible-type-binding)`;
-
 export async function checkReferenceApps(root: string) {
   const samples: Record<string, number[]> = {};
   function checkApp(workspace: string, app: string, state = 'before') {
@@ -41,8 +39,8 @@ export async function checkReferenceApps(root: string) {
   const offers = checkApp(root, 'offers');
   const playground = checkApp(root, 'playground');
   assert.deepEqual(catalog, {
-    status: 1,
-    output: `${catalogFinding}\n\nChecked 5 files. 1 error.`,
+    status: 0,
+    output: 'Checked 5 files. 0 errors.',
   });
   assert.deepEqual(offers, {status: 0, output: 'Checked 1 file. 0 errors.'});
   assert.deepEqual(playground, {
@@ -59,7 +57,7 @@ export async function checkReferenceApps(root: string) {
   );
   assert.deepEqual(checkApp(root, 'catalog', 'after'), {
     status: 1,
-    output: `${catalogFinding}\nsrc/main.ts:27:16–27:20  error  Type 'Product' is not assignable to 'string | undefined'.  (no-incompatible-type-binding)\n\nChecked 5 files. 2 errors.`,
+    output: `src/main.ts:27:16–27:20  error  Type 'Product' is not assignable to 'string | undefined'.  (no-incompatible-type-binding)\n\nChecked 5 files. 1 error.`,
   });
   assert.deepEqual(checkApp(root, 'offers', 'after'), {
     status: 1,

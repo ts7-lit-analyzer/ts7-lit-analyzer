@@ -214,10 +214,9 @@ test.skip('FIXME #99: constant decorator options preserve the alias, typo warnin
   assert.doesNotMatch(output, /Incomplete coverage/);
 });
 
-test('property writes use setter and registered field types and reproduce #105', () => {
+test('property writes use setter and field types and reject only the invalid icon', () => {
   const output = exampleOutput('bindings.ts');
   const expected = [
-    ['26:21–26:30', 'string[]', '("back" | "menu")[]'],
     ['27:21–27:30', 'string[]', '("back" | "menu")[]'],
     ['33:18–33:26', 'false', 'string | number'],
     ['38:18–38:23', 'number[]', 'string[]'],
@@ -230,8 +229,16 @@ test('property writes use setter and registered field types and reproduce #105',
         `examples/bindings.ts:${range}  error  Type '${source}' is not assignable to '${target}'.  (no-incompatible-type-binding)`
     ),
     '',
-    'Checked 1 file. 6 errors.',
+    'Checked 1 file. 5 errors.',
   ]);
+  assert.equal(
+    exampleOutput('cases.ts', 1, [
+      '--strict',
+      '--fail-fast',
+      'examples/bindings.ts',
+    ]),
+    output.replace('Checked 1 file.', 'Checked 1 of 2 files (stopped early).')
+  );
 });
 
 test('code summarizes Playground coverage until details are requested', () => {
