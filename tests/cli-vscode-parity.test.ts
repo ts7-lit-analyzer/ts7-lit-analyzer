@@ -181,6 +181,7 @@ for (const [name, script, args] of [
     'tests/editor/editor-project.ts',
     [],
   ],
+  ['six saved manifest states', 'tests/editor/manifest-states.ts', []],
   [
     'declaration metadata with the separate base first',
     'tests/editor/metadata.ts',

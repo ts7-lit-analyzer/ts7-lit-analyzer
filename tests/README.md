@@ -154,8 +154,19 @@ For [F5](fixtures/reference/README.md), the workspace suite resolves the checked
 | Installed VSIX                                                                     | Separate syntax-only and connected profiles, then a dedicated reload driver that verifies restored tabs                                                                                             |
 | Provider diagnostics, direct F5, shared card, Search sizes and mapped declarations | Keep their own startup inputs, disposable edits and independent work counts                                                                                                                         |
 | Declaration metadata                                                               | Two fresh single-root sessions and two multi-root sessions in opposite folder orders. After each mutation the other consumer retains its completions, diagnostic count and local definition target. |
+| Saved manifest states                                                              | One multi-root session with six independent installations of the same compiled dependency. The CLI runs before the editor opens the saved consumers.                                                |
 
 The workspace consistency suite runs all four metadata layouts automatically. To reproduce one after setup, run `node --import tsx/esm tests/editor/metadata.ts --matrix` with `--pair` for two folders and `--documented` to open the documented base first. Timing comparisons keep their own fresh processes.
+
+After desktop setup, `pnpm build` and `pnpm fixtures:reference`, run the [saved manifest comparison](editor/manifest-states.ts) alone with the following command.
+
+```sh
+pnpm exec vitest run --config tests/vitest.config.ts --project consistency --no-cache -t 'six saved manifest states'
+```
+
+Each project uses the same strict profile and saved template. With no manifest, a complete mapping, a partial record, a stale alias or malformed JSON, installed JavaScript supplies the `appearance` alias and String conversion. The sixth project keeps the declarations and manifest but omits JavaScript. The verified alias still leads to `Base.variant`, while conversion checks remain incomplete and value suggestions are unavailable. The unmatched `.phantom` property produces a warning and a separate coverage issue in every project.
+
+The [editor driver](editor/manifest-driver.ts) compares all Problems and accepted coverage details to the checked CLI output, then verifies suggestions, hover and definition ranges after publication. This case covers fixed saved inputs. Startup hints, dependency updates and installed VSIX behavior have separate tests.
 
 ## Extension host fixture ownership
 

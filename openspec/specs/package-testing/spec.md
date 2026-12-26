@@ -99,6 +99,26 @@ The repository SHALL own the comparison between the built CLI and the real VS Co
 - **WHEN** the provider or installed VSIX tests run with the extension prerequisites and no analyzer CLI build
 - **THEN** they verify the expected diagnostic directly from Problems
 
+#### Scenario: Exercise six saved dependency states
+
+- **WHEN** a configured consumer loads a local dependency with no manifest, a complete mapping, a valid partial manifest omitting the mapping, a stale alias contradicted by installed JavaScript, malformed JSON or a manifest as the sole source of the mapping
+- **THEN** the built CLI and real editor run on unchanged saved bytes with the same rule profile in each case
+- **AND** the comparison checks all findings by file, UTF-16 range, severity, rule ID and message, the expected CLI status and the expected incomplete coverage separately from Problems
+- **AND** each state has independent expected outcomes so a shared omission or an extra finding fails the comparison
+
+#### Scenario: Confirm the installed alias after discovery
+
+- **WHEN** the installed implementation proves the attribute and String conversion and the checker supplies a finite string union
+- **THEN** the tests verify the invalid literal, valid control, current alias and value suggestions across the first five states
+- **AND** a conflicting stale spelling supplies no verified alias or navigation target after publication
+
+#### Scenario: Check a manifest without runtime proof
+
+- **WHEN** only the manifest links the attribute to a declared property and no installed implementation supplies a conversion
+- **THEN** the tests verify that the attribute is recognized, an unsupported conversion remains incomplete, and an incompatible property write still uses the declaration type
+- **AND** no conversion-dependent values are offered and navigation for the verified binding selects the declared field
+- **AND** a manifest member with no matching declaration supplies no verified property, type or definition after publication
+
 ### Requirement: Runtime-complete VSIX
 
 The packaged desktop extension SHALL bundle its production JavaScript dependencies, including the pinned TS7 client, into one entry with only `vscode` and Node built-ins external. It SHALL preserve required license notices, declare the external native-preview extension dependency and omit the native compiler. Verification SHALL install the built VSIX into an isolated profile outside the repository and exercise the installed entry point without access to workspace package resolution.
