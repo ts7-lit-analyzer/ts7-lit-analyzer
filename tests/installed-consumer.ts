@@ -550,6 +550,12 @@ export function query(result: engine.DiscoveryResult) {
   }
 
   assert.equal(corePackage.analyzerPackageVersion, '0.0.0');
+  const unfinished = 'html`<x-ca';
+  assert.equal(
+    corePackage.possibleTemplate(unfinished, unfinished.length),
+    true
+  );
+  assert.equal(corePackage.possibleTemplate('"plain"', 3), false);
   await checkInstalledRegistry(corePackage, registryApp);
   const {isMarkupCompletionName} = corePackage;
   assert.equal(isMarkupCompletionName('élève_1.ready'), true);

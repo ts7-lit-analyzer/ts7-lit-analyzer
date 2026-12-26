@@ -56,6 +56,12 @@ Keep one registry per TypeScript project. Reuse it across requests and dispose o
 
 A lazy registry loads component details on demand. This can advance the registry generation even within one snapshot. Refresh stale results before reusing them. See the [component registry guide](../../docs/component-registry.md) for lookup and snapshot ownership.
 
+### Before the first analysis
+
+An editor can call `possibleTemplate(text, offset)` from the package root to decide whether a request should wait for startup. The function scans source tokens synchronously at a UTF-16 offset without opening a project. It recognizes unfinished template text, nested literals and text after a substitution.
+
+An untagged literal or an unrelated tag can also return `true`. Only the current program can establish template identity. Once analysis is available, use its verified ranges and feature queries directly.
+
 ### Reading markup documents
 
 `result.documents` contains both HTML templates and [Lit SVG fragments](../../docs/svg.md). A fragment has `document.svgFragment === true`. An inline `<svg>` stays in its enclosing HTML document.

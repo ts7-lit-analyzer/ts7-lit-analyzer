@@ -1,4 +1,4 @@
-import {suite, test} from 'vitest';
+import {suite, test, vi} from 'vitest';
 import assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import {restoreFile} from './restore-file.js';
@@ -168,6 +168,83 @@ async function startupFixture(
 }
 
 suite('Editor document tracking and routing', () => {
+  for (const command of [
+    'vscode.executeCompletionItemProvider',
+    'vscode.executeDefinitionProvider',
+  ]) {
+    test(
+      command + ' joins a pending connection before routing',
+      async ({onTestFinished}) => {
+        const fixture = await startupFixture();
+        onTestFinished(() => fixture.dispose());
+        const {coordinator, counts, doc} = fixture;
+        let active: EditorAnalysisCoordinator | undefined;
+        const providers = new LitProviders(() => active);
+        onTestFinished(() => providers.dispose());
+        providers.startup.connecting();
+        const admissions = vi.spyOn(providers.startup, 'admit');
+        const offset = doc.getText().indexOf('counter');
+        const request = vscode.commands.executeCommand(
+          command,
+          doc.uri,
+          doc.positionAt(offset)
+        );
+        const index = () =>
+          admissions.mock.calls.findIndex(
+            ([document, at]) => document === doc && at === offset
+          );
+        await waitFor(() => index() >= 0, 'provider admission');
+        const waiting = admissions.mock.results[index()].value;
+        assert.ok(waiting instanceof Promise);
+        assert.deepEqual(counts, {routes: 0, projects: 0, publications: 0});
+
+        active = coordinator;
+        coordinator.initialize();
+        providers.startup.ready();
+        fixture.route.resolve();
+        fixture.acquire.resolve();
+        await request;
+        assert.equal((await waiting)?.owner, coordinator);
+        assert.equal(counts.publications, 1);
+      }
+    );
+  }
+
+  test('expires an eligible request when Native Preview never announces an SDK', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {first, counts, coordinator, startup, doc} = fixture;
+    const quoted = doc.getText().indexOf("'name'") + 1;
+    assert.ok(quoted > 0);
+    assert.equal(first(quoted), undefined);
+    const unavailable = first();
+    assert.ok(unavailable instanceof Promise);
+    startup.reset();
+    assert.equal(await unavailable, undefined);
+    assert.equal(first(), undefined);
+
+    startup.connecting();
+    // Observe the actual deadline without replacing the editor's clock.
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const expired = first();
+    const delays = timer.mock.calls.map(([, delay]) => delay);
+    timer.mockRestore();
+    assert.ok(delays.includes(5000));
+    assert.ok(expired instanceof Promise);
+    assert.equal(await expired, undefined);
+    assert.deepEqual(counts, {routes: 0, projects: 0, publications: 0});
+
+    coordinator.initialize();
+    fixture.connect();
+    fixture.route.resolve();
+    fixture.acquire.resolve();
+    assert.equal(await first(), coordinator);
+    assert.equal(counts.publications, 1);
+    assert.equal(await expired, undefined);
+  });
+
   test('first requests wait for the same connection and document route without reviving stale work', async () => {
     const fixture = await startupFixture();
     const {coordinator, doc, counts, startup, first} = fixture;
@@ -202,6 +279,7 @@ suite('Editor document tracking and routing', () => {
         assert.equal(await result, coordinator);
       await coordinator.idle();
       assert.equal(first(), coordinator);
+      assert.equal(first(1), coordinator);
       // The first association and the pre-acquisition ownership check.
       assert.deepEqual(counts, {routes: 2, projects: 1, publications: 1});
       assert.ok(coordinator.snapshot().runtimes[0]?.acceptedRevision);
@@ -267,7 +345,10 @@ suite('Editor document tracking and routing', () => {
       await hover(cancelled);
       await providers.hover.provideHover(doc, doc.positionAt(1), token.token);
       fixture.acquire.resolve();
-      await Promise.all([abandoned, early]);
+      assert.deepEqual(await Promise.all([abandoned, early]), [
+        undefined,
+        undefined,
+      ]);
       assert.equal(counts.publications, 1);
       const visits = observations();
       assert.deepEqual(
@@ -425,6 +506,7 @@ suite('Editor document tracking and routing', () => {
               await editor.edit((edit) => edit.insert(doc.positionAt(0), ' '))
             );
             assert.equal(first(), coordinator);
+            assert.ok(coordinator.initialOwner(doc.uri)?.deferred);
           }
           assert.equal(await answer, undefined);
           assert.equal(counts.publications, 0);

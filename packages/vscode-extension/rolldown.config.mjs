@@ -1,7 +1,9 @@
 import {grammars} from './syntaxes/grammars.mjs';
 import {readdirSync, readFileSync} from 'node:fs';
 import {isBuiltin} from 'node:module';
-import {join} from 'node:path';
+import {join, sep} from 'node:path';
+
+const extensionSource = join(import.meta.dirname, 'src') + sep;
 
 function notices(modules) {
   const sources = new Map([
@@ -95,6 +97,19 @@ export default {
     cleanDir: true,
   },
   plugins: [
+    {
+      name: 'extension-runtime-imports',
+      resolveId(source, importer) {
+        if (
+          importer?.startsWith(extensionSource) &&
+          /^typescript(?:\/|$)/.test(source)
+        ) {
+          this.error(
+            `Use analyzer-core for runtime access to ${source} in ${importer}`
+          );
+        }
+      },
+    },
     {
       name: 'extension-licenses',
       generateBundle(_, bundle) {

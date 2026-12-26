@@ -49,9 +49,9 @@ Three paths use assignability for different purposes.
 
 ## BD-5: Cold-only template admission lives in the VS Code host
 
-**Today.** Before the first verified template range exists, `possibleTemplate` scans tokens to decide whether a request can wait for startup. This check cannot establish that the tag belongs to Lit or authorize a result. The host imports the TypeScript scanner at runtime even though the extension lists TypeScript as a development dependency. The bundle includes the scanner.
+**Resolved in [#127](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/127).** Core's [`possibleTemplate`](../packages/analyzer-core/src/template/possible-template.ts) scans source text at a UTF-16 offset without opening a project. A match permits waiting for a current program. It can include untagged literals and cannot establish Lit identity or authorize navigation.
 
-**Proposed change.** [The scanner](../packages/vscode-extension/src/host/feature-startup.ts) only needs the document text and cursor offset. A synchronous helper in core could take those inputs and replace the host's runtime scanner imports. It could recognize unfinished literals and nested substitutions without a server call. The editor would retain the five-second wait limit, document identity checks, cancellation and save-only behavior.
+[The editor](../packages/vscode-extension/src/host/feature-startup.ts) retains the five-second deadline, cancellation, document checks and save policy. Warm requests bypass the scanner. [The extension build](../packages/vscode-extension/rolldown.config.mjs) rejects direct runtime imports of TypeScript from the host while allowing SDK type imports.
 
 ## BD-6: Framework-neutral registry queries live in core
 

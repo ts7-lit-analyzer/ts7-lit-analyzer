@@ -123,6 +123,7 @@ export {
   type MarkupCompletion,
   type MarkupHover,
 } from './template/markup-features.js';
+export {possibleTemplate} from './template/possible-template.js';
 
 export type {
   CssColor,
