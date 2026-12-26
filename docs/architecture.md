@@ -93,6 +93,8 @@ An unsaved change to a component's public type can invalidate a binding in anoth
 - **Before analysis**, the core checks that the server's program reflects the expected inputs. An edit confined to one template can reuse existing component information. Changes to imports, registrations or public types can require a wider check. If the extension lost track of changes, the analyzer verifies the project's inputs again before reusing results.
 - **Before publishing**, the extension checks project ownership and document versions again. It discards stale replies. An early completion can be available while diagnostics are still pending.
 
+For [markup folding](../packages/vscode-extension/MARKETPLACE.md#fold-markup), the editor keeps pairs of source offsets with the accepted diagnostics for each open file. Core projects the pairs from parsed tags during publication. A folding request checks that every contributing document is still current and translates the offsets to lines. It never advances a pending analysis, even if an older template has left the feature cache.
+
 To investigate an unexpected refresh, [trace one edit in Output](editor-acceptance.md#read-one-edit-in-output).
 
 ### Project rule configuration
@@ -109,4 +111,4 @@ Invalid rule settings stop the CLI. VS Code logs `configuration.invalid` and use
 
 ## Planned work
 
-Lit quick fixes, tag renaming, formatting, folding and automatic tag closing remain planned. See the [accepted specifications](../openspec/specs/) for current requirements and [OpenSpec changes](../openspec/changes/) for proposals and implementation tasks.
+See the [accepted specifications](../openspec/specs/) for current requirements and [OpenSpec changes](../openspec/changes/) for proposals and implementation tasks.

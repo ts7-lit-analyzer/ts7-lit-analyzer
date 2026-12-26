@@ -895,6 +895,30 @@ async function verify() {
       )
     );
     assert.equal(document.getText(), beforeFix);
+    const body = '\nhtml`\n<section>\n  <span>fold</span>\n</section>\n`;';
+    const anchor = document.positionAt(beforeFix.length);
+    assert.ok(await editor.edit((edit) => edit.insert(anchor, body)));
+    await until('markup folded inside TypeScript template', async () => {
+      const ranges = await execute<vscode.FoldingRange[]>(
+        'vscode.executeFoldingRangeProvider',
+        document.uri
+      );
+      return ranges.some(
+        ({start, end}) => start === anchor.line + 2 && end === anchor.line + 3
+      );
+    });
+    assert.ok(
+      await editor.edit((edit) =>
+        edit.delete(
+          new vscode.Range(
+            anchor,
+            document.positionAt(document.getText().length)
+          )
+        )
+      )
+    );
+    assert.equal(document.getText(), beforeFix);
+
     const opening = '\nhtml`<input disabled=${false}><x-probe`;';
     const append = document.positionAt(beforeFix.length);
     assert.ok(await editor.edit((edit) => edit.insert(append, opening)));

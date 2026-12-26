@@ -19,6 +19,7 @@ export interface TestCoordinator {
   tracker: EditorAnalysisCoordinator['tracker'];
   host: NonNullable<EditorAnalysisCoordinator['host']> & {
     output: {
+      folding: LitProviders['folding'];
       continuation: {
         pending: LitProviders['continuation']['pending'];
         ready: LitProviders['continuation']['ready'];

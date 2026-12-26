@@ -34,6 +34,7 @@ if (name === 'vscode-extension') {
             'export class WorkspaceEdit {}',
             'export class CompletionItem {}',
             'export class Diagnostic {}',
+            'export class FoldingRange {}',
             'export class Hover {}',
             'export class MarkdownString {}',
             'export class Position {}',

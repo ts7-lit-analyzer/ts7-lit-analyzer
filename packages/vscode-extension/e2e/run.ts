@@ -24,6 +24,7 @@ import {
 
 const tagRename = process.argv.includes('--rename');
 const closing = process.argv.includes('--closing');
+const folding = process.argv.includes('--folding');
 const markup = process.argv.includes('--markup');
 const matrix = process.argv.includes('--matrix');
 const consumers = matrix || process.argv.includes('--consumers');
@@ -31,6 +32,7 @@ const isolation = process.argv.includes('--isolation');
 const selective = isolation || process.argv.includes('--selective');
 const providers =
   tagRename ||
+  folding ||
   closing ||
   markup ||
   consumers ||
@@ -188,6 +190,60 @@ try {
       "\uFEFFimport {html} from 'lit';\r\nhtml`😀 <x-card></x-card>`;"
     );
     await writeFile(join(src, 'empty.ts'), "export const message = 'x-card';");
+  } else if (folding) {
+    const siblings = Array.from(
+      {length: 16},
+      (_, index) => 'sibling-' + index + '.ts'
+    );
+    for (const file of siblings) {
+      await writeFile(
+        join(workspace, file),
+        "import {html} from 'lit';\nhtml`\n<p>\nexample\n</p>\n`;"
+      );
+    }
+
+    await writeFile(
+      join(workspace, 'response.ts'),
+      [
+        "import {html} from 'lit';",
+        'export function render() {',
+        '  return html`',
+        '    <section>',
+        '      <x-card',
+        '        .data=${1}>',
+        '        <div>',
+        '          ${html`',
+        '            <em>',
+        '              nested',
+        '            </em>',
+        '          `}',
+        '        </div>',
+        '      </x-card>',
+        '    </section>',
+        '  `;',
+        '}',
+        'html`<main>',
+        '  <div><i>',
+        '    body',
+        '  </i>',
+        '  </div>',
+        '  <span>',
+        '  </span>',
+        '</main>',
+        '`;',
+      ].join('\r\n')
+    );
+    await writeFile(
+      join(workspace, 'shared.ts'),
+      'export function ordinary() {\n  return true;\n}'
+    );
+    await writeFile(
+      join(workspace, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {strict: true, module: 'NodeNext', types: []},
+        files: ['shared.ts', 'response.ts', ...siblings],
+      })
+    );
   } else if (closing) {
     await writeFile(
       join(workspace, 'response.ts'),
@@ -385,17 +441,19 @@ try {
         import.meta.dirname,
         tagRename
           ? 'rename.ts'
-          : closing
-            ? 'closing.ts'
-            : markup
-              ? 'markup.ts'
-              : consumers
-                ? '../../../tests/performance/editor/consumers.ts'
-                : selective
-                  ? 'selective.ts'
-                  : providers
-                    ? 'providers.ts'
-                    : 'probe.ts'
+          : folding
+            ? 'folding.ts'
+            : closing
+              ? 'closing.ts'
+              : markup
+                ? 'markup.ts'
+                : consumers
+                  ? '../../../tests/performance/editor/consumers.ts'
+                  : selective
+                    ? 'selective.ts'
+                    : providers
+                      ? 'providers.ts'
+                      : 'probe.ts'
       ),
       extensionTestsEnv: {
         ...(consumers

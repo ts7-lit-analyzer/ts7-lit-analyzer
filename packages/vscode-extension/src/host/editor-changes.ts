@@ -4,11 +4,12 @@ import type {
   PreparedNames,
   ServerProjectInputs,
 } from '@ts7-lit-analyzer/analyzer-core/server';
-import type {
-  MarkupCompletion,
-  RegistryView,
-  SourceRange,
-  TemplateAnalysisResult,
+import {
+  markupFoldingBounds,
+  type MarkupCompletion,
+  type RegistryView,
+  type SourceRange,
+  type TemplateAnalysisResult,
 } from '@ts7-lit-analyzer/analyzer-core';
 import type {TrackedDocument} from './documents.js';
 import type {ProjectRuntime} from './project-runtime.js';
@@ -22,6 +23,7 @@ export interface PublishedEvidence {
   segments: SourceRange[];
   interpolationEnds: readonly number[];
   templates: SourceRange[];
+  folds?: readonly SourceRange[];
 }
 
 export interface NameAnswer {
@@ -174,7 +176,7 @@ export class DocumentEdit {
 /** Retain display evidence only. A template result belongs to one generation. */
 export function publishedEvidence(
   result: TemplateAnalysisResult,
-  sourceLength: number
+  source: string
 ): PublishedEvidence {
   const segments: SourceRange[] = [];
   const interpolationEnds: number[] = [];
@@ -190,9 +192,11 @@ export function publishedEvidence(
     }
   }
 
+  const folds = markupFoldingBounds(result.documents, source);
   return {
     fileName: result.fileName,
-    sourceLength,
+    sourceLength: source.length,
+    ...(folds.length && {folds}),
     issues: result.issues,
     diagnostics: result.diagnostics,
     templates: [

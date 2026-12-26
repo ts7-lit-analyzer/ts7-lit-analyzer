@@ -123,6 +123,7 @@ export type {
   MarkupIndexResult,
 } from './template/markup-index.js';
 export type {MarkupCodeAction} from './template/markup-actions.js';
+export {markupFoldingBounds} from './template/markup-folding.js';
 export type {
   MarkupCompletion,
   MarkupHover,

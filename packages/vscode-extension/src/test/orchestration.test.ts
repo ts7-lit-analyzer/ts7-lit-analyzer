@@ -13,6 +13,7 @@ import {
   type CoordinatorLogger,
 } from '../host/coordinator.js';
 import {LitProviders} from '../host/providers.js';
+import {foldingRanges} from '../host/markup-folding.js';
 import {ActiveFileAnalysis} from '../host/active-file-analysis.js';
 import {FeatureStartup} from '../host/feature-startup.js';
 import {candidate, project, unexpectedStylesheets} from './server-project.js';
@@ -172,6 +173,34 @@ async function startupFixture(
 }
 
 suite('Editor document tracking and routing', () => {
+  test('markup folding removes crossing, duplicate, short and conflicting same-start ranges', async () => {
+    const doc = await vscode.workspace.openTextDocument(
+      fixtureUri('inferred', 'startup.ts')
+    );
+    const at = (line: number) => doc.lineAt(line).range.start;
+    const bounds = [
+      [1, 4],
+      [3, 7],
+      [0, 3],
+      [0, 6],
+      [1, 4],
+      [4, 5],
+      [4, 6],
+      [5, 5],
+    ].map(([start, end]) => ({
+      start: doc.offsetAt(at(start!)),
+      end: doc.offsetAt(at(end!)),
+    }));
+    assert.deepEqual(
+      foldingRanges(doc, bounds).map(({start, end}) => [start, end]),
+      [
+        [0, 5],
+        [1, 3],
+        [4, 5],
+      ]
+    );
+  });
+
   test('active file command shares startup and rejects missing evidence', async ({
     onTestFinished,
   }) => {
