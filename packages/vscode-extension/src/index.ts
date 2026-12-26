@@ -21,6 +21,7 @@ import {
 } from './host/native-connection.js';
 import {NativeProjectRouter} from './host/native-project-router.js';
 import {LitProviders} from './host/providers.js';
+import {applyQuickFix} from './host/quick-fixes.js';
 import {StylesheetProviders} from './host/stylesheet-providers.js';
 import {readSettings} from './host/settings.js';
 
@@ -122,6 +123,9 @@ export async function activate(
 
   const subscriptions = [
     analysis,
+    commands.registerCommand(applyQuickFix, (...args: unknown[]) =>
+      providers.actions.execute(...args)
+    ),
     commands.registerCommand('ts7LitAnalyzer.analyzeActiveFile', () =>
       analysis.run()
     ),
@@ -157,6 +161,7 @@ export async function activate(
     ...(context.extensionMode === ExtensionMode.Test && {
       testing: {
         logger,
+        actions: providers.actions,
         hover: providers.hover,
         colors: providers.colors,
         coordinator: () => coordinator,

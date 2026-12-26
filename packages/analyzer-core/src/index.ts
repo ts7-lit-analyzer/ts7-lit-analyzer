@@ -122,6 +122,7 @@ export type {
   MarkupIndexEntry,
   MarkupIndexResult,
 } from './template/markup-index.js';
+export type {MarkupCodeAction} from './template/markup-actions.js';
 export type {
   MarkupCompletion,
   MarkupHover,

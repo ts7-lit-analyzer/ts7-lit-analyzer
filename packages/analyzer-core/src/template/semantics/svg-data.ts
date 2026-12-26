@@ -1,3 +1,13 @@
+const svgReflections = new Map([
+  ['tabindex', 'tabIndex'],
+  ['xlink:href', 'href'],
+  ['class', 'className'],
+]);
+
+export function svgPropertyName(name: string) {
+  return svgReflections.get(name) ?? name;
+}
+
 /** SVG attributes describe serialized text, including lengths with units and lists.
  * A similarly named DOM member may instead expose a readonly animated object.
  */

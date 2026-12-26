@@ -414,16 +414,17 @@ export function query(result: engine.DiscoveryResult) {
   createRegistrySession,
   createTemplateAnalysisSession,
   type DiscoveryOperationOptions,
+  type MarkupCodeAction,
   type MarkupIndexEntry,
   type MarkupIndexResult,
 } from '@ts7-lit-analyzer/analyzer-core';
 
-export async function collect(currentDirectory: string, fileName: string) {
+export async function collect(currentDirectory: string, fileName: string, text: string) {
   const registry = await createRegistrySession({
     mode: 'consumer', currentDirectory, configFileName: 'tsconfig.json', eagerness: 'lazy',
   });
   try {
-    const templates = createTemplateAnalysisSession(registry);
+    const templates = createTemplateAnalysisSession(registry, {strict: true});
     const reason = new Error('cancelled');
     const options: DiscoveryOperationOptions = {signal: AbortSignal.abort(reason)};
     const cancelled = await templates.indexFile(fileName, options).catch(error => error);
@@ -432,7 +433,15 @@ export async function collect(currentDirectory: string, fileName: string) {
     const entries: readonly MarkupIndexEntry[] = index.entries;
     // @ts-expect-error References belong to the immutable index.
     const mutable: MarkupIndexEntry[] = entries;
-    return index;
+    await registry.update([{fileName, text}]);
+    // The existing appearance attribute already writes the variant field.
+    const conflicting = await templates.codeActions(fileName, {start: 0, end: text.length});
+    text = text.replace(' appearance="compact"', '');
+    await registry.update([{fileName, text}]);
+    const actions: readonly MarkupCodeAction[] = await templates.codeActions(fileName, {start: 0, end: text.length});
+    // @ts-expect-error An issued edit cannot be mutated.
+    if (false) actions[0].edits[0].newText = '';
+    return {index, actions, conflicting};
   } finally {
     await registry.dispose();
   }
@@ -442,11 +451,24 @@ export async function collect(currentDirectory: string, fileName: string) {
   checkDeclarations(settingsClient, coreProbe, indexClient);
   const client = await import(pathToFileURL(indexClient).href);
   const consumer = join(registryApp, 'view.ts');
-  const savedIndex = await client.collect(registryApp, consumer);
+  const sourceText = await readFile(consumer, 'utf8');
+  const typo = sourceText.replace('.variant', '.varinat');
+  const {
+    index: savedIndex,
+    actions,
+    conflicting,
+  } = await client.collect(registryApp, consumer, typo);
+  const typoStart = typo.indexOf('.varinat') + 1;
+  assert.ok(typoStart > 0);
+  assert.deepEqual(conflicting, []);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].source, 'no-unknown-property');
+  assert.deepEqual(actions[0].edits, [
+    {range: {start: typoStart, end: typoStart + 7}, newText: 'variant'},
+  ]);
   const index: import('../packages/analyzer-core/dist/index.js').MarkupIndexResult =
     JSON.parse(JSON.stringify(savedIndex));
   assert.deepEqual(index, savedIndex);
-  const sourceText = await readFile(consumer, 'utf8');
   const references = index.entries.filter(
     ({tagName}) => tagName === 'x-direct'
   );

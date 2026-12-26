@@ -36,6 +36,7 @@ export interface TestHost extends ExtensionApi {
     manifestProbe?: typeof import('../../e2e/cem-startup-preload.js').runtimeWork;
     logger: ExtensionLogger;
     hover: LitProviders['hover'];
+    actions: LitProviders['actions'];
     colors: LitProviders['colors'];
   };
 }

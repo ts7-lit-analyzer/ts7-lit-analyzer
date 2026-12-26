@@ -53,6 +53,20 @@ Type '"bad"' is not assignable to 'number'.
 
 Replace `'bad'` with `2` and leave the file unsaved. The error clears as you type. Hover over `count` to see `number`, then press **F12** to jump to the field.
 
+## Apply a Quick Fix
+
+Add this example to the file above.
+
+```ts
+html`<input disabled=${false} />`;
+```
+
+Place the caret on `disabled`, open **Quick Fix** and choose **Use '?disabled'**. This changes only the binding modifier. A single **Undo** restores the original text.
+
+Quick fixes follow your [rule settings](#rules-at-a-glance). They can correct an unambiguous property, attribute, toggle or event name, a direct child's explicit slot name, or both names of a matching custom element in HTML. Other fixes can remove `?` for a string attribute, switch a complex value to its verified writable property, or move a direct Lit `classMap` or `styleMap` call to `class` or `style` by changing the binding name.
+
+Each fix applies once in the active file. If you edit a dependency, reopen the file or restart the server, request a fresh fix. With `onSave`, save pending changes first. Quick fixes leave expressions and imports untouched.
+
 ## Analyze the active file
 
 With [Native Preview connected](#enable-template-checks), open a local TypeScript, JavaScript, TSX or JSX source file. Run **TypeScript 7 Lit Analyzer: Analyze Active File** from the Command Palette.
@@ -123,7 +137,7 @@ To catch misspelled event names, add `"no-unknown-event": "warn"` to `rules`. Se
 
 Keep [lit-plugin](https://marketplace.visualstudio.com/items?itemName=runem.lit-plugin) if you need the classic TypeScript service. With Native Preview, this extension checks local components and installed packages. In our [VS Code comparison](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/parity.md#choosing-a-vs-code-extension), both extensions caught the counter error above. On a Material Web button, only the TS7 extension flagged a numeric ID bound to the inherited `.value` property and showed that it expects a string.
 
-The extension can warn about a missing component import in strict mode. You still need to add the import yourself. [Auto-imports, other quick fixes and HTML formatting](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10) are planned.
+The extension can warn about a missing component import in strict mode. You still need to add the import yourself. [Auto-imports and HTML formatting](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10) are planned.
 
 ## Missing results?
 

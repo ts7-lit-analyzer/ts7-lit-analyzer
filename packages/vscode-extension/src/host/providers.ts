@@ -6,6 +6,7 @@ import type {
 } from '@ts7-lit-analyzer/analyzer-core';
 import {
   Color,
+  CodeActionKind,
   ColorInformation,
   ColorPresentation,
   TextEdit,
@@ -26,6 +27,7 @@ import {
   type TextDocument,
 } from 'vscode';
 import {NameContinuation} from './name-continuation.js';
+import {MarkupQuickFixes} from './quick-fixes.js';
 import {FeatureStartup} from './feature-startup.js';
 import {EditorWork, type FeatureKind} from './work.js';
 import type {CoordinatorLogger} from './logging.js';
@@ -163,6 +165,7 @@ function renderDiagnostic(
 }
 
 export class LitProviders implements Publication, Disposable {
+  readonly actions: MarkupQuickFixes;
   readonly hover: HoverProvider;
   readonly colors: DocumentColorProvider;
   private readonly diagnostics = languages.createDiagnosticCollection(source);
@@ -400,10 +403,33 @@ export class LitProviders implements Publication, Disposable {
         );
       },
     };
+    this.actions = new MarkupQuickFixes(
+      current,
+      this.diagnostics,
+      (document, token, selection, render) =>
+        request(
+          document,
+          token,
+          'codeAction',
+          undefined,
+          async (project, signal) => {
+            const actions = await project.templates.codeActions(
+              document.fileName,
+              selection,
+              {signal}
+            );
+            return () => render(actions);
+          }
+        )
+    );
+
     const continuation = new NameContinuation(current);
     this.continuation = continuation;
     this.registrations = [
       this.continuation,
+      languages.registerCodeActionsProvider(selector, this.actions, {
+        providedCodeActionKinds: [CodeActionKind.QuickFix],
+      }),
       languages.registerCompletionItemProvider(
         selector,
         {
@@ -624,14 +650,19 @@ export class LitProviders implements Publication, Disposable {
   }
 
   clear(uris: Iterable<string>): void {
-    for (const uri of uris) this.diagnostics.delete(Uri.parse(uri));
+    for (const uri of uris) {
+      this.actions.clear(uri);
+      this.diagnostics.delete(Uri.parse(uri));
+    }
   }
 
   reset(): void {
+    this.actions.reset();
     this.diagnostics.clear();
   }
 
   dispose(): void {
+    this.actions.reset();
     this.startup.dispose();
     for (const registration of this.registrations) registration.dispose();
     this.diagnostics.dispose();

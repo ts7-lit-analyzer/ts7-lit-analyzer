@@ -12,7 +12,7 @@ In templates that use Material Web, the TS7 CLI caught all 696 injected binding 
 
 ### What's missing
 
-The extension has no auto-imports for custom elements or other Lit quick fixes. Tag renaming, auto-close, HTML formatting and folding are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
+The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Auto-imports, tag renaming, auto-close, HTML formatting and folding are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
 
 ### What's outside the first release
 
@@ -140,7 +140,7 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | CSS and SCSS                                  | Upstream parser reference only                       | Checks embedded styles and provides editor features in standalone files.                                                      |
 | Completion, hover and definition              | Partially verified on local and installed components | Supports markup and embedded styles.                                                                                          |
 | Analyze Active File                           | Upstream reference for a terminal command            | Reports current Lit errors, warnings and coverage gaps for one file. Verified in the installed VSIX.[^active-file]            |
-| Diagnostics and quick fixes                   | Partially verified for missing imports               | Both hosts report diagnostics. The extension has no Lit quick fixes.                                                          |
+| Diagnostics and quick fixes                   | Partially verified for missing imports               | [Name, modifier and map fixes][fix-tests] verified in the [editor][fix-editor] and VSIX. Imports remain manual.               |
 | Rename, formatting, folding and auto-close    | Pending, no upstream fixture                         | No Lit-specific providers.                                                                                                    |
 | Unsaved buffers and project references        | Partially verified for unsaved edits to the counter  | Tracks unsaved edits and reads referenced projects. Live rebuilding of the entire reference graph remains unverified.         |
 | Public indexing API                           | Pinned [indexer tests][legacy-index]                 | [`indexFile`][index-guide] exports verified markup references in source order. [TS7 cases][index-tests] cover both modes.     |
@@ -169,6 +169,8 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 [index-guide]: ../packages/analyzer-core/README.md#index-markup-references
 [index-tests]: ../packages/analyzer-core/test/markup-index.test.ts
 [index-client]: ../tests/installed-consumer.ts
+[fix-tests]: ../packages/analyzer-core/test/markup-actions.test.ts
+[fix-editor]: ../packages/vscode-extension/e2e/quick-fixes.ts
 
 ## Rule matrix
 

@@ -84,6 +84,9 @@ export function candidate(
       async indexFile() {
         throw new Error('Unexpected markup index request');
       },
+      async codeActions() {
+        throw new Error('Unexpected markup action request');
+      },
       async hoverProperty() {
         return undefined;
       },

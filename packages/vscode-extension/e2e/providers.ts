@@ -1327,6 +1327,8 @@ async function verifyProviders(events: Sdk[]) {
   assert.ok(extension);
   host = await extension.activate();
   await verifySeparateRegistration(consumer);
+  const {verifyQuickFixes} = await import('./quick-fixes.js');
+  await verifyQuickFixes(host);
   await verifyDiscovery();
   await verifyCoverage();
   await verifyTemplateRecovery();
