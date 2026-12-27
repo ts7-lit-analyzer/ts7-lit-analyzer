@@ -22,6 +22,12 @@ Substantial behavior and architecture changes are planned in [OpenSpec](./opensp
 
 Pull requests are greatly appreciated! To ensure a smooth review process, please follow these steps:
 
+### Branch naming
+
+Name branches with a Conventional Commit-style prefix: `<type>/<issue-number>-<short-description>`, or `<type>/<short-description>` when no issue exists. Use lowercase English `kebab-case` for the description and always make it specific enough to identify the change.
+
+The only allowed prefixes are `feat`, `fix`, `docs`, `refactor`, `chore` and `release`. Use `release` for release preparation and publishing. See the [branch naming guide](./.agents/docs/branch-naming.md) for the complete rules and examples.
+
 1. Make sure there's an open issue that the PR addresses. Use `Part of #(issue number)` when the PR completes only part of an issue, and `Fixes #(issue number)` only when merging it should close the entire issue.
 2. Please discuss the general shape of the change ahead of time. This can save much time for reviewers and submitters alike. Many times there may be existing ideas on how to handle an issue that are not fully written out, and asking about it will bring out more details.
 3. All PRs that change behavior or fix bugs should have new or updated tests.

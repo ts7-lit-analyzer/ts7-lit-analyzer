@@ -46,4 +46,5 @@ Read only the documents relevant to the task:
 - [Tooling commands](./.agents/docs/tooling.md) — before running build, typecheck, lint, formatting, or test commands; also before changing tool configuration or versions
 - [Local performance checks](./.agents/docs/performance.md) — before editing or reviewing runtime code or benchmarks. Use [paired comparisons](./.agents/docs/performance.md#compare-two-revisions) for core and discovery changes
 - [Pull request requirements](./.agents/docs/pull-requests.md) — before preparing or reviewing a pull request
+- [Branch naming](./.agents/docs/branch-naming.md) — before creating or renaming a branch
 - [Commit requirements](./.agents/docs/commit.md) — before creating, amending, or reviewing a commit

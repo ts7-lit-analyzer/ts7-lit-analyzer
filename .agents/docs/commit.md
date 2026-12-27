@@ -8,6 +8,7 @@
 ## Worktrees
 
 - Keep all linked worktrees inside the primary checkout's `.worktrees/` directory. External directories and symlinks are prohibited.
+- Follow the [branch naming rules](./branch-naming.md) when creating a branch.
 - Use a dedicated branch and worktree for each isolated task.
 - Preserve unrelated changes and uncommitted work.
 - Remove a worktree only after its changes have been safely transferred or the user has explicitly authorized discarding them.
