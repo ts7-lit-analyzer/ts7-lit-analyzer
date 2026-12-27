@@ -1,7 +1,6 @@
 {
   "name": "@ts7-lit-analyzer/analyzer-core",
-  "version": "0.0.0",
-  "private": true,
+  "version": "1.0.0-alpha.0",
   "type": "module",
   "sideEffects": false,
   "scripts": {
@@ -40,5 +39,13 @@
   },
   "devDependencies": {
     "vitest": "5.1.2"
+  },
+  "description": "Analyze Lit templates and provide type-aware diagnostics and editor features with TypeScript 7.",
+  "license": "BSD-3-Clause",
+  "homepage": "https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/tree/main/packages/analyzer-core",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ts7-lit-analyzer/ts7-lit-analyzer.git",
+    "directory": "packages/analyzer-core"
   }
 }

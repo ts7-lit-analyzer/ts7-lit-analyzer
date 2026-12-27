@@ -11,7 +11,8 @@ import {
 } from 'node:fs/promises';
 import {isBuiltin} from 'node:module';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
+import {createHash} from 'node:crypto';
 import {afterAll, beforeAll, describe, test} from 'vitest';
 import {parseSync, Visitor} from 'rolldown/utils';
 import {ruleIds} from '@ts7-lit-analyzer/analyzer-core/project-settings';
@@ -288,14 +289,36 @@ describe('VSIX verification rejects incomplete artifacts and installs the origin
 
   beforeAll(async () => {
     temp = await mkdtemp(join(tmpdir(), 'lit-package-test-'));
-    archive = join(temp, 'release.vsix');
+    const release = process.env.LIT_RELEASE_DIR;
+    const manifest = JSON.parse(
+      await readFile(join(extensionRoot, 'package.json'), 'utf8')
+    );
+    archive = release
+      ? join(release, manifest.name + '-' + manifest.version + '.vsix')
+      : join(temp, 'release.vsix');
     await assertContained(join(extensionRoot, 'dist'));
-    execFileSync('pnpm', ['run', 'package:vsix', '--out', archive], {
-      cwd: extensionRoot,
-      stdio: 'inherit',
-    });
+    if (release) {
+      const hashes = JSON.parse(
+        await readFile(join(release, 'hashes.json'), 'utf8')
+      );
+      assert.equal(
+        createHash('sha256')
+          .update(await readFile(archive))
+          .digest('hex'),
+        hashes[basename(archive)]
+      );
+    } else {
+      execFileSync('pnpm', ['run', 'package:vsix', '--out', archive], {
+        cwd: extensionRoot,
+        stdio: 'inherit',
+      });
+    }
     execFileSync('unzip', ['-q', archive, '-d', temp]);
     root = join(temp, 'extension');
+    assert.equal(
+      JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version,
+      manifest.version
+    );
     await verifyRuntime(root);
     assert.match(
       await readFile(join(temp, 'extension.vsixmanifest'), 'utf8'),

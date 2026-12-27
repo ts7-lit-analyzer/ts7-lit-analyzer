@@ -43,7 +43,12 @@
       }
     },
     {
-      "files": ["tests/**/*.mjs", "tests/**/*.ts", "packages/**/*.ts"],
+      "files": [
+        "scripts/**/*.ts",
+        "tests/**/*.mjs",
+        "tests/**/*.ts",
+        "packages/**/*.ts"
+      ],
       "env": {
         "node": true
       }

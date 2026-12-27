@@ -24,7 +24,7 @@ Prettier preserves a blank line between logical steps. Oxlint leaves that spacin
 | Constructors     | Enforce `consistent-generic-constructors`.                                                                               |
 | Other errors     | Enable `no-array-constructor`, `ban-ts-comment`, `no-namespace`, `no-unnecessary-type-constraint` and `no-var-requires`. |
 | Disabled rules   | `no-prototype-builtins`, `ban-types`, `explicit-module-boundary-types`, `no-empty-function` and `no-non-null-assertion`. |
-| Globals          | Enable browser and ES2020 globals. Add Node globals for `tests/**/*.mjs`, `tests/**/*.ts` and `packages/**/*.ts`.        |
+| Globals          | Browser and ES2020 globals everywhere. Node globals in `{scripts,tests,packages}/**/*.ts` and `tests/**/*.mjs`.          |
 
 ## Known differences and gaps
 

@@ -37,7 +37,7 @@ Read only the documents relevant to the task:
 - Before working on a package, read its `AGENTS.md`.
 - [Architecture overview](./docs/architecture.md) and [known deviations](./docs/known-deviations.md) — when you need the rationale for an existing design, the history of a boundary exception or context for revisiting milestones or compatibility assumptions
 - [Source development](./.agents/docs/develop.md) — before editing source, tests or scripts, including JavaScript probes
-- [Adding a Lit rule](./packages/analyzer-core/README.md#adding-a-rule) — before changing rule decisions, precedence, shared semantics or rule tests
+- [Adding a Lit rule](./docs/adding-a-rule.md#adding-a-rule) — before changing rule decisions, precedence, shared semantics or rule tests
 - [Research and legacy parity](./.agents/docs/research.md) — before comparing with legacy behavior, collecting evidence or writing probes
 - [OpenSpec changes](./openspec/changes/) and [verified specifications](./openspec/specs/) — before implementing a feature or modifying existing code, including fixes and refactors. Also read the linked GitHub issue.
 - [Worktrees](./.agents/docs/commit.md#worktrees) — before creating, transferring or removing a checkout

@@ -1,4 +1,4 @@
-export const cemAnalyzerTs7PackageVersion = '0.0.0';
+export const cemAnalyzerTs7PackageVersion = '1.0.0-alpha.0';
 
 export {createDiscoverySession} from './session/index.js';
 export {AnalysisCapability} from './contracts.js';

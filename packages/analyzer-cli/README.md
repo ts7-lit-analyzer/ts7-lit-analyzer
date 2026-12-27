@@ -4,9 +4,10 @@
 
 ## Check your project
 
-[Link the CLI](../../README.md#link-the-cli), then run this command from your Lit project root.
+From a Lit project with a tsconfig.json, install the alpha and check the project. A clean project reports zero problems and exits with status 0.
 
 ```sh
+pnpm add -D @ts7-lit-analyzer/analyzer-cli@alpha
 pnpm exec ts7-lit-analyzer
 ```
 
@@ -20,13 +21,13 @@ The CLI looks for `tsconfig.json` in the current directory and its parents. By d
 
 `--project` selects a configuration. File paths and quoted globs still start in the working directory. Imports can supply types without adding their templates to the report.
 
-For [inline SVG and Lit `svg` fragments](../../docs/svg.md), the default profile catches incompatible property writes and invalid listeners. Add `--strict` to catch misspellings such as `circel` and `viewbox`.
+For [inline SVG and Lit `svg` fragments](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/svg.md), the default profile catches incompatible property writes and invalid listeners. Add `--strict` to catch misspellings such as `circel` and `viewbox`.
 
-For a property typed `('back' | 'search')[]`, [contextual checking](../../docs/architecture.md#contextual-property-writes) can accept an inline `.leftIcons=${['back']}` and still reject `.leftIcons=${['typo']}`. A stored `string[]` remains too broad. Give the variable an explicit icon array type to check its entries at declaration time.
+For a property typed `('back' | 'search')[]`, [contextual checking](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/architecture.md#contextual-property-writes) can accept an inline `.leftIcons=${['back']}` and still reject `.leftIcons=${['typo']}`. A stored `string[]` remains too broad. Give the variable an explicit icon array type to check its entries at declaration time.
 
 ## Configure rules
 
-This `tsconfig.json` enables the [strict profile](../../docs/parity.md#rule-matrix) and treats unknown tags as errors. If you already have a `plugins` array, append the analyzer entry.
+This `tsconfig.json` enables the [strict profile](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/parity.md#rule-matrix) and treats unknown tags as errors. If you already have a `plugins` array, append the analyzer entry.
 
 ```json
 {
@@ -42,9 +43,9 @@ This `tsconfig.json` enables the [strict profile](../../docs/parity.md#rule-matr
 }
 ```
 
-The [VS Code extension](../vscode-extension/MARKETPLACE.md#configure-project-rules) shares the profile, rule levels and template tags. TypeScript's own `strict` setting is independent.
+The [VS Code extension](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/packages/vscode-extension/MARKETPLACE.md#configure-project-rules) shares the profile, rule levels and template tags. TypeScript's own `strict` setting is independent.
 
-If you still use a Boolean switch such as `skipTypeChecking`, [replace it with explicit rule levels](../../docs/cli-migration.md#replace-retired-rule-switches). The CLI exits with status 2 while a retired switch is present, even if it is false.
+If you still use a Boolean switch such as `skipTypeChecking`, [replace it with explicit rule levels](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/cli-migration.md#replace-retired-rule-switches). The CLI exits with status 2 while a retired switch is present, even if it is false.
 
 For one run, override a rule with `off`, `warn` or `error`.
 
@@ -54,7 +55,7 @@ pnpm exec ts7-lit-analyzer --rules.no-unknown-tag-name warn
 
 ### Generic components
 
-Both profiles report `no-missing-generic-element-type-definition` as an error at the registration. [Add the tag to the global `HTMLElementTagNameMap`](../../docs/parity.md#generic-element-registration) so TypeScript can check property bindings. The [migration guide](../../docs/cli-migration.md#register-generic-elements) shows how to lower the severity temporarily and list incomplete checks.
+Both profiles report `no-missing-generic-element-type-definition` as an error at the registration. [Add the tag to the global `HTMLElementTagNameMap`](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/parity.md#generic-element-registration) so TypeScript can check property bindings. The [migration guide](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/cli-migration.md#register-generic-elements) shows how to lower the severity temporarily and list incomplete checks.
 
 ## Run in CI
 
@@ -100,4 +101,4 @@ Use `--debug` to see the selected project and profile on stderr. Run `pnpm exec 
 
 ## Migrate a project
 
-The [migration guide for lit-analyzer](../../docs/cli-migration.md) maps legacy settings and flags, explains custom HTML data and shows which CI results can change.
+The [migration guide for lit-analyzer](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/cli-migration.md) maps legacy settings and flags, explains custom HTML data and shows which CI results can change.

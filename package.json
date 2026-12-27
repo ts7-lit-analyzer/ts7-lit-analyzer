@@ -9,7 +9,13 @@
   "engines": {
     "node": ">=26 <27"
   },
+  "imports": {
+    "#release-policy": "./scripts/release/policy.ts",
+    "#release-evidence": "./scripts/release/evidence.ts"
+  },
   "scripts": {
+    "release:version": "node scripts/release/version.ts",
+    "release:pack": "tsx scripts/release/pack.ts",
     "build": "pnpm -r --if-present run build",
     "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.test.json --noEmit",
     "lint": "oxlint",

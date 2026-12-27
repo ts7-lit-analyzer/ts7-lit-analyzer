@@ -14,3 +14,10 @@ allowBuilds:
   esbuild: false
   '@vscode/vsce-sign': true
 saveExact: true
+
+versioning:
+  fixed:
+    - - '@ts7-lit-analyzer/cem-analyzer'
+      - '@ts7-lit-analyzer/analyzer-core'
+      - '@ts7-lit-analyzer/analyzer-cli'
+      - ts7-lit-extension

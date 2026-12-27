@@ -1,7 +1,6 @@
 {
   "name": "@ts7-lit-analyzer/cem-analyzer",
-  "version": "0.0.0",
-  "private": true,
+  "version": "1.0.0-alpha.0",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -31,5 +30,13 @@
     "@types/node": "26.6.5",
     "ts-dedent": "2.3.0",
     "vitest": "5.1.2"
+  },
+  "description": "Discover Web Components and query their public APIs with TypeScript 7.",
+  "license": "BSD-3-Clause",
+  "homepage": "https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/tree/main/packages/cem-analyzer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ts7-lit-analyzer/ts7-lit-analyzer.git",
+    "directory": "packages/cem-analyzer"
   }
 }

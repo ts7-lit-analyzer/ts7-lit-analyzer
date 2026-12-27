@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
 
@@ -88,7 +89,12 @@ test('exports CEM-composed records with separate semantic evidence', () => {
     overlayFiles: [],
   };
 
-  assert.equal(cemAnalyzerTs7PackageVersion, '0.0.0');
+  assert.equal(
+    cemAnalyzerTs7PackageVersion,
+    JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    ).version
+  );
   assert.equal(result.components[0].declaration, declaration);
   assert.equal(result.components[0].declaration.members?.[0].name, 'count');
   assert.notEqual(
