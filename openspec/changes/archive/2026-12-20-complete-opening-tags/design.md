@@ -14,4 +14,4 @@ Prefer the editor's filtering of successful current results. When typing overtak
 
 ## Verification
 
-Exercise a delayed request, typed prefixes, accepted native and custom tags and unaffected binding completions. Compare against 5bf58a2 using template, parser and editor typing measurements.
+Exercise a delayed request, typed prefixes, accepted native and custom tags and unaffected binding completions. Compare against 9df79d4 using template, parser and editor typing measurements.

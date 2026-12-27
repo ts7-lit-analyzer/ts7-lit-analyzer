@@ -2,7 +2,7 @@
 
 ## 1. Reproduce the registration gap
 
-- [x] 1.1 Reproduce #107 before runtime edits with failing rule and reference expectations. Compare the issue fixture with direct TS7 assignments.
+- [x] 1.1 Reproduce #54 before runtime edits with failing rule and reference expectations. Compare the issue fixture with direct TS7 assignments.
 - [x] 1.2 Cover source and declaration files, both discovery modes, fixed subclasses, inherited fields, asymmetric accessors and unavailable writes.
 
 ## 2. Use the checker instance

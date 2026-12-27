@@ -690,7 +690,7 @@ Core SHALL check the whole write first. After an ordinary mismatch, it SHALL rec
 
 #### Scenario: Fresh and stored arrays
 
-- **WHEN** the mutable array property permits `'back' | 'search'` and receives the eight writes in [#105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105)
+- **WHEN** the mutable array property permits `'back' | 'search'` and receives the eight writes in [#52](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/52)
 - **THEN** the singleton, matching pair, explicitly typed array, inline const assertion and satisfying expression pass
 - **AND** the typo, mixed pair and stored widened array fail, each with a single `no-incompatible-type-binding` on the original property name without the dot
 

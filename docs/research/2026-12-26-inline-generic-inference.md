@@ -1,10 +1,10 @@
 # Why an inline generic call can return unknown in a Lit child
 
-[Issue #111](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/111) asks why moving a two-argument `when` call into a local removes `binding-type-unavailable`. **The native checker already returns `unknown` for the inline call.** The selected overload and the supplied callback's inferred result stay the same. The change is in the result type of the omitted false callback. A plain variable annotated `unknown` reproduces it outside Lit.
+[Issue #58](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/58) asks why moving a two-argument `when` call into a local removes `binding-type-unavailable`. **The native checker already returns `unknown` for the inline call.** The selected overload and the supplied callback's inferred result stay the same. The change is in the result type of the omitted false callback. A plain variable annotated `unknown` reproduces it outside Lit.
 
 ## Reproduce the checker observation
 
-Run from the repository root. The recorded run used revision `ec0b465`, Node 26.12.1, pnpm 12.14.0, TypeScript 7.1.0-beta, Lit 3.3.2 and lit-html 3.3.3.
+Run from the repository root. The recorded run used revision `dd9cb35`, Node 26.12.1, pnpm 12.14.0, TypeScript 7.1.0-beta, Lit 3.3.2 and lit-html 3.3.3.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -103,7 +103,7 @@ node "$root/packages/analyzer-cli/dist/bin.js" --format list --fail-on-incomplet
 node "$root/packages/analyzer-cli/dist/bin.js" --format list --strict --fail-on-incomplete src/conditional.ts
 ```
 
-With TypeScript 5.2.2, `lit-analyzer` 2.0.3 in strict mode reported zero problems and exited 0. This establishes no coverage guarantee. At `ec0b465` the TS7 CLI reported one `binding-type-unavailable` at 6:13–6:47 and exited 0. Both invocations with `--fail-on-incomplete` exited 1. This gap affects the same call as the checker's inline `unknown`. General inference for custom helpers remains open.
+With TypeScript 5.2.2, `lit-analyzer` 2.0.3 in strict mode reported zero problems and exited 0. This establishes no coverage guarantee. At `dd9cb35` the TS7 CLI reported one `binding-type-unavailable` at 6:13–6:47 and exited 0. Both invocations with `--fail-on-incomplete` exited 1. This gap affects the same call as the checker's inline `unknown`. General inference for custom helpers remains open.
 
 ## Analyzer checks
 
@@ -116,7 +116,7 @@ In [Catalog](../../tests/fixtures/reference/apps/catalog/src/main.ts#L20), the f
 +      ${when(selected, () => html`<p>Selected: ${selected?.name}</p>`, () => undefined as unknown)}
 ```
 
-The unrelated `.leftIcons=${['back']}` on line 18 still produced a type mismatch at `9dfc3b6`. The later [contextual write check](../architecture.md#contextual-property-writes) in [#105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105) accepts that array.
+The unrelated `.leftIcons=${['back']}` on line 18 still produced a type mismatch at `d78f3cd`. The later [contextual write check](../architecture.md#contextual-property-writes) in [#52](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/52) accepts that array.
 
 ```sh
 pnpm exec vitest run --config tests/vitest.config.ts tests/conditional-children.test.ts

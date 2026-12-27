@@ -1,6 +1,6 @@
 ## 1. Runner and coverage
 
-- [x] 1.1 Record the comparison in #38 and reproduce the original Node suites for a coverage check.
+- [x] 1.1 Record the comparison in #23 and reproduce the original Node suites for a coverage check.
 - [x] 1.2 Pin Vitest, migrate project suites and consolidate TypeScript helpers. Verify focused cases and typechecking.
 - [x] 1.3 Separate historical comparisons and verify manual and current CLI cases independently.
 

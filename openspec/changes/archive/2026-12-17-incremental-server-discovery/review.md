@@ -1,14 +1,14 @@
 # Review: incremental-server-discovery
 
 - Date: 2026-12-16
-- Base: `6b14932`
-- Issue: [#70](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/70)
+- Base: `3e6d9d0`
+- Issue: [#33](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/33)
 - Specification review: **Pass — no open findings**
 - Implementation review: **Pass — no open findings**
 
 ## Specification review
 
-Reviewed the proposal, design, tasks and all three deltas against issue #70, the accepted `ts7-component-discovery`, `component-registry` and `editor-host-orchestration` requirements, the archived scheduling change, and the legacy parity baseline.
+Reviewed the proposal, design, tasks and all three deltas against issue #33, the accepted `ts7-component-discovery`, `component-registry` and `editor-host-orchestration` requirements, the archived scheduling change, and the legacy parity baseline.
 
 The requirements preserve the existing user-visible and legacy-facing contracts. This is an incremental-reuse and lifecycle change; no intentional legacy behavior deviation is proposed or required. The deltas make Native Preview authoritative for source and membership, retain final contributor validation and publication guards, require safe fallback when reuse evidence is insufficient, and keep semantic references scoped to eligible successors. The ordinary scope-extension and template-edit scenarios have explicit structural-reuse and work-counter acceptance criteria.
 
@@ -48,9 +48,9 @@ The focused test at `packages/analyzer-core/test/server.test.ts:299-351` covers 
 
 ## Known follow-ups
 
-### Medium, tracked in #76: The first scope extension rereads standard-library sources and makes opening B slower
+### Medium, tracked in #37: The first scope extension rereads standard-library sources and makes opening B slower
 
-This is a known issue explicitly deferred to [#76](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/76), including its `lib.*.d.ts` AST-transfer cause and acceptance criteria. It is retained here as review evidence, not as a merge blocker for #70.
+This is a known issue explicitly deferred to [#37](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/37), including its `lib.*.d.ts` AST-transfer cause and acceptance criteria. It is retained here as review evidence, not as a merge blocker for #33.
 
 References:
 
@@ -82,7 +82,7 @@ The instrumented `openB` counters were deterministic and show both the intended 
 
 The regression crosses the documented 15%-and-5-ms investigation threshold in both orders. `editA` improved from 189.587/191.377 ms to 166.612/166.704 ms, with three reused records, 21 reused edges and no index pass or recollection, but that does not remove the opening-B regression. Shared Extension Host memory also remained higher after close in these instrumented runs; the harness cannot attribute that difference to retained project state, so I do not claim a leak from it.
 
-**Follow-up direction for #76:** avoid materializing the predecessor's standard-library ASTs on the first refresh while retaining the complete checker library environment. Use supported canonical evidence where possible and a safe rebuild for uncertainty; a matching path, project ID or `isDefaultLibrary` flag alone is insufficient. Repeat the paired editor measurement and keep predecessor and successor source transfers visible so lower request and recollection counts cannot hide the transfer cost. Issue #76 already records the distinct-file, duplicate-transfer, library-setting and semantic regression coverage required for that work.
+**Follow-up direction for #37:** avoid materializing the predecessor's standard-library ASTs on the first refresh while retaining the complete checker library environment. Use supported canonical evidence where possible and a safe rebuild for uncertainty; a matching path, project ID or `isDefaultLibrary` flag alone is insufficient. Repeat the paired editor measurement and keep predecessor and successor source transfers visible so lower request and recollection counts cannot hide the transfer cost. Issue #37 already records the distinct-file, duplicate-transfer, library-setting and semantic regression coverage required for that work.
 
 ## Validation
 
@@ -91,8 +91,8 @@ Passed on the reviewed implementation:
 - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `git diff --check`, and `pnpm exec openspec validate --all --strict` — 10 items passed.
 - Focused `node --test packages/cem-analyzer-ts7/test/supplied.test.ts packages/analyzer-core/test/server.test.ts tests/performance/editor-discovery.test.mjs` — 23 tests passed.
 - Full `pnpm test` with the verified pinned Native Preview archive — 200 engine tests, 8 shared discovery tests, 12 registry tests, baseline and CLI/VS Code parity, packaging and the installed VSIX, and real Extension Development Host scenarios passed. The real resident-discovery scenario preserved record identity, current Problems and hover across A → A+B → edit A → close B → reopen B. The legacy baseline retained its three established skips.
-- `pnpm perf:compare --base 6b14932c3f7fa5f0b1976c8581c6c0a953e171d7 checker eager lazy template edit large large-edit large-member` — six alternating pairs per scenario; no sustained median, RPC, byte or source-fetch regression in these spawned scenarios. An initial eager cached-collection p95 investigation signal did not reproduce on a dedicated six-pair rerun and remained at microsecond scale with zero RPC.
-- Two serial `editor-discovery` comparisons against a clean base worktree using the identical new driver confirmed the structural reuse and the separately tracked #76 transfer regression described above. The temporary base worktree and all temporary probe files were removed; no timing output was added to version control.
+- `pnpm perf:compare --base 3e6d9d04ded11b818707d6835eca8a08ee8adf0a checker eager lazy template edit large large-edit large-member` — six alternating pairs per scenario; no sustained median, RPC, byte or source-fetch regression in these spawned scenarios. An initial eager cached-collection p95 investigation signal did not reproduce on a dedicated six-pair rerun and remained at microsecond scale with zero RPC.
+- Two serial `editor-discovery` comparisons against a clean base worktree using the identical new driver confirmed the structural reuse and the separately tracked #37 transfer regression described above. The temporary base worktree and all temporary probe files were removed; no timing output was added to version control.
 
 ## Re-review after the synchronization fix
 
@@ -107,8 +107,8 @@ Independent verification passed:
 - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `git diff --check`, and `pnpm exec openspec validate --all --strict` — 10 items passed.
 - Focused server, supplied-discovery and counter suites — 29 tests passed.
 - Full `pnpm test` with the verified pinned Native Preview archive, including discovery, registry, baseline, packaging, installed VSIX, real Extension Development Host and CLI/Problems parity. The three established legacy skips remained skipped.
-- A repeated real-host `editor-discovery` run retained the previous structural counters: two reused enriched records and 21 reused edges on `openB`, three reused records and 21 reused edges on `editA`, no new index pass or recollection, and one source fetch on `editA`. Median times were 167.405 ms for `openA`, 172.567 ms for `openB` and 169.447 ms for `editA`. The known standard-library transfer totals remain in #76 and did not change materially.
+- A repeated real-host `editor-discovery` run retained the previous structural counters: two reused enriched records and 21 reused edges on `openB`, three reused records and 21 reused edges on `editA`, no new index pass or recollection, and one source fetch on `editA`. Median times were 167.405 ms for `openA`, 172.567 ms for `openB` and 169.447 ms for `editA`. The known standard-library transfer totals remain in #37 and did not change materially.
 
 ## Verdict
 
-**Pass. No open review findings remain.** The high-severity synchronization finding has a fix and regression coverage, specification review passes, and the measured standard-library performance issue remains explicitly tracked in #76 rather than blocking this change. The reviewer changed only this report and the independent-verification note in `tasks.md`.
+**Pass. No open review findings remain.** The high-severity synchronization finding has a fix and regression coverage, specification review passes, and the measured standard-library performance issue remains explicitly tracked in #37 rather than blocking this change. The reviewer changed only this report and the independent-verification note in `tasks.md`.

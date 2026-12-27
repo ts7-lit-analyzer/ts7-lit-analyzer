@@ -1,6 +1,6 @@
 ## Why
 
-[Issue #99](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/99) shows that extracting literal Lit property options into a local constant loses the alias and makes nearby typos uncheckable. The same gap removes an inherited completion from a compiled dependency.
+[Issue #48](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/48) shows that extracting literal Lit property options into a local constant loses the alias and makes nearby typos uncheckable. The same gap removes an inherited completion from a compiled dependency.
 
 ## What Changes
 

@@ -6,7 +6,7 @@ Both extensions checked a local counter and caught a type error on the Material 
 
 On December 22, 2026 we ran four isolated VS Code 1.140.0 Extension Development Hosts on macOS arm64. Each opened the same two TypeScript files with Lit 3.3.2 and Material Web 2.5.0. The [project generator](2026-12-22-lit-editor-probes/run.mjs) sets TypeScript `strict: true` and leaves both Lit profiles at their defaults. Both enable `no-incompatible-type-binding` as an error. Word suggestions were off.
 
-- **TS7** — [aa34e57](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/aa34e57a7816d5d106a8fa9af207faa4dffb506c) and Native Preview 1.0.2. The server reported SDK 7.1.0-beta. The probe checked the active package path.
+- **TS7** — 9caa01e and Native Preview 1.0.2. The server reported SDK 7.1.0-beta. The probe checked the active package path.
 - **Legacy** — `runem.lit-plugin` 1.4.3 with the built-in TypeScript service. The tsserver log reported 6.0.3. We set `js/ts.experimental.useTsgo` to `false`. The [SDK check](2026-12-21-performance-probes/active-sdk.mjs) asserts that neither Native Preview nor the TS7 Lit extension is installed in this profile.
 - **Controls** — Each service without a Lit extension. All four hosts reported TS2322 on `button.value = itemId` and resolved the property to `FormSubmitter.value: string`. Neither control reported Lit errors or returned the matching completions, hovers or definitions below.
 

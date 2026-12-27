@@ -1,14 +1,14 @@
 # Review: batch-template-analysis
 
 - Date: 2026-12-16
-- Base: `6ea6f35ee52ab1d86a7ded07e95b41011f0b7d58`
-- Issue: [#49](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/49)
+- Base: `da2749d3b9d4c1140d50a06e4d509915ac3380f1`
+- Issue: [#26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26)
 - Specification review: **Pass — no open findings**
 - Implementation review: **Pass — no open findings**
 
 ## Specification review
 
-Reviewed the proposal, design, tasks and both deltas against issue #49, the accepted `lit-template-analysis` and `cli-diagnostics` requirements, the legacy parity baseline and the integrated #70 server lifecycle.
+Reviewed the proposal, design, tasks and both deltas against issue #26, the accepted `lit-template-analysis` and `cli-diagnostics` requirements, the legacy parity baseline and the integrated #33 server lifecycle.
 
 The requirements preserve single-file diagnostics, issues, attribution, ranges, report ordering and exit statuses. They add batch admission, bounded preparation and checking, one final generation, cancellation, supersession and atomic publication without changing rule decisions or host selection policy. The editor remains a direct core-API verification target; production editor adoption correctly remains with #8. No intentional legacy behavior deviation is proposed or required.
 
@@ -50,7 +50,7 @@ Passed on the reviewed implementation:
 Ran the paired comparison against the recorded base with six alternating pairs per scenario:
 
 ```text
-pnpm perf:compare --base 6ea6f35ee52ab1d86a7ded07e95b41011f0b7d58 template edit large
+pnpm perf:compare --base da2749d3b9d4c1140d50a06e4d509915ac3380f1 template edit large
 ```
 
 No sustained median, p95, RPC, byte or source-fetch regression crossed the investigation thresholds. Notable results:
@@ -85,4 +85,4 @@ Production scheduling and provider-triggered editor adoption remain outside this
 
 ## Verdict
 
-**Pass. No open review findings.** The specifications and implementation satisfy the reviewed #49 contracts, legacy-facing behavior is preserved, and the measured batching improvements do not introduce a sustained single-file or core-scenario regression. The reviewer changed only this report.
+**Pass. No open review findings.** The specifications and implementation satisfy the reviewed #26 contracts, legacy-facing behavior is preserved, and the measured batching improvements do not introduce a sustained single-file or core-scenario regression. The reviewer changed only this report.

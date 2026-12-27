@@ -14,4 +14,4 @@ Keep verified JS names and explicit negatives authoritative per field. A proven 
 
 ## Risks and verification
 
-Multiple installations can leak facts if keyed by name. Compare derived-only, explicit and competing imports, cached and fresh results, opposite request orders and both collection modes. Exercise CLI and Extension Host and measure against fa407c4.
+Multiple installations can leak facts if keyed by name. Compare derived-only, explicit and competing imports, cached and fresh results, opposite request orders and both collection modes. Exercise CLI and Extension Host and measure against ae5da61.

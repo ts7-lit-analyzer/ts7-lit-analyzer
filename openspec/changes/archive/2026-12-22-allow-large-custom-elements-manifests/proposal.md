@@ -1,6 +1,6 @@
 ## Why
 
-The shared supplemental artifact limit excludes the published Material Web manifest from [issue #83](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/83). Accepting that manifest lets the study measure a real CEM read and provides coverage for ordinary packages with extensive documentation.
+The shared supplemental artifact limit excludes the published Material Web manifest from [issue #39](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/39). Accepting that manifest lets the study measure a real CEM read and provides coverage for ordinary packages with extensive documentation.
 
 ## What Changes
 

@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #95](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/95) calls for actionable feedback on every pull request. The repository already has local tests and paired benchmarks, but contributors cannot see a common result on GitHub or tell whether a measured slowdown needs a maintainer decision.
+[Issue #46](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/46) calls for actionable feedback on every pull request. The repository already has local tests and paired benchmarks, but contributors cannot see a common result on GitHub or tell whether a measured slowdown needs a maintainer decision.
 
 ## What Changes
 
@@ -14,7 +14,7 @@
 - Assess measurements as soon as they finish. Wait for all other checks before requesting review. Track action pins weekly with Dependabot, reuse installed desktop prerequisites and fetch only the revisions needed for performance runs.
 - Measure noise by comparing identical revisions on the standard Ubuntu runner before requiring a final performance decision. Only a confirmed performance trade-off can receive a documented exception for the measured revisions.
 
-This change covers the checks in #95 only. Release preparation, tags, publication and distribution are deferred. The issue stays open for that work. A periodic Windows compatibility check for the CLI and VS Code is a separate follow-up.
+This change covers the checks in #46 only. Release preparation, tags, publication and distribution are deferred. The issue stays open for that work. A periodic Windows compatibility check for the CLI and VS Code is a separate follow-up.
 
 ## Capabilities
 

@@ -5,7 +5,7 @@
 // Measures: deferred creation, cold scoped collection, per-component
 // enrichment, cold/warm member type queries, complex-type materialization,
 // scoped updates, scope extension, and JS-heap/native RSS memory.
-// Indicative single runs, not performance budgets; feeds issue #26.
+// Indicative single runs, not performance budgets; feeds issue #17.
 import {execSync} from 'node:child_process';
 import {join} from 'node:path';
 import {performance} from 'node:perf_hooks';

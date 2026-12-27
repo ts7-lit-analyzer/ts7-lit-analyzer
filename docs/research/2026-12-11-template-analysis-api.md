@@ -5,7 +5,7 @@
 
 ## Scope
 
-This note records TS7-specific observations for template analysis. Observable analyzer requirements and scenario coverage belong to the [OpenSpec verification record](../../openspec/changes/archive/2026-12-13-add-lit-template-property-analysis/verification.md). Component delivery through CLI and VS Code remains follow-up #24/#25.
+This note records TS7-specific observations for template analysis. Observable analyzer requirements and scenario coverage belong to the [OpenSpec verification record](../../openspec/changes/archive/2026-12-13-add-lit-template-property-analysis/verification.md). Component delivery through CLI and VS Code remains follow-up #15/#16.
 
 ## Tagged templates and declaration identity
 
@@ -25,7 +25,7 @@ TS7 `getTypeAtPosition` uses token-level navigation rather than complete-express
 
 ## Strategy boundary
 
-Binding policies live in `LitFrameworkStrategy.templateSemantics`, reached through `getTemplateBindingSemantics(framework)`. The generic collector only resolves types, while the public session contract remains framework-dispatched and snapshot-safe. Separating the remaining generic snapshot-checker responsibility from component collection is #39.
+Binding policies live in `LitFrameworkStrategy.templateSemantics`, reached through `getTemplateBindingSemantics(framework)`. The generic collector only resolves types, while the public session contract remains framework-dispatched and snapshot-safe. Separating the remaining generic snapshot-checker responsibility from component collection is #24.
 
 ## Behavioral boundary
 

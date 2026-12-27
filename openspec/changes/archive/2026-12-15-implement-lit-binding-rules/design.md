@@ -2,7 +2,7 @@
 
 ## Context
 
-[Issue #5](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/5) builds on the documents from #3 and the effective configuration records from #4. At `a98eccc`, #4 is merged but its discovery and registry deltas still live under `complete-lit-registry-metadata`. Consume those contracts as delivered. Archiving #4 independently must leave this change applicable.
+[Issue #5](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/5) builds on the documents from #3 and the effective configuration records from #4. At `42556bf`, #4 is merged but its discovery and registry deltas still live under `complete-lit-registry-metadata`. Consume those contracts as delivered. Archiving #4 independently must leave this change applicable.
 
 In `packages/analyzer-core/src/template/analysis.ts` the session currently selects three expression-only checks, reports other parts through `addUnsupportedBindingIssues` and looks up a same-named property when boolean attribute resolution fails. `lit-binding.ts` classifies whole unions containing directives and sentinels as unsupported. `AnalyzerDiagnostic` has only `error`. The CLI counts every finding as an error and VS Code hardcodes Error.
 
@@ -96,7 +96,7 @@ For a concrete user directive, a precise `render` result is usable only with pro
 
 Start at the admitted consumer and follow resolved runtime static imports and re-exports to the actual registration module, with a visited set. Use the current program's module resolution and source identities, including project references and package exports. Explicit type-only edges do not count. A side-effect import is sufficient evidence of a path. Unresolved edges, uncertain emit, declaration-only pairing, ambiguous registrations and relevant dynamic imports prevent a definitive absence claim. Do not guess a registration from the class file or a type map.
 
-A sibling bootstrap can leave the consumer without such a path. Report the missing static path only for a proven registration and sufficiently complete graph. Never hide a known component or change other diagnostics because of this rule. Keep traversal separate from #54. Reverse search and input pruning would change the question being answered.
+A sibling bootstrap can leave the consumer without such a path. Report the missing static path only for a proven registration and sufficiently complete graph. Never hide a known component or change other diagnostics because of this rule. Keep traversal separate from #27. Reverse search and input pruning would change the question being answered.
 
 ### Publish on the existing snapshot
 

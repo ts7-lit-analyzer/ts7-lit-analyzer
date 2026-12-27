@@ -28,7 +28,7 @@ Pre-filter effect (2026-11-17, same probe, single runs): cold fixture `collect()
 
 ### Lazy measurements
 
-`probes/lazy-performance.mjs` reproduces these indicative single-run measurements from 2026-11-17 on the shared Material Web fixture (consumer mode), after the review rework that added the project-wide index graph. They feed issue #26 and are not performance budgets.
+`probes/lazy-performance.mjs` reproduces these indicative single-run measurements from 2026-11-17 on the shared Material Web fixture (consumer mode), after the review rework that added the project-wide index graph. They feed issue #17 and are not performance budgets.
 
 | Measurement                                                   |                       Result |
 | ------------------------------------------------------------- | ---------------------------: |
@@ -153,10 +153,10 @@ Module layout groups files by domain under `src/`, each directory with an explic
 
 ## Migration Plan
 
-Additive only. Existing eager callers and the public contracts are unchanged; lazy behavior is opt-in via the new option. No data migration. Rollback is disabling the option (default eager). Land after `add-ts7-component-discovery` (#27) is archived so the base capability spec exists; this change's delta adds requirements on top.
+Additive only. Existing eager callers and the public contracts are unchanged; lazy behavior is opt-in via the new option. No data migration. Rollback is disabling the option (default eager). Land after `add-ts7-component-discovery` (#18) is archived so the base capability spec exists; this change's delta adds requirements on top.
 
 ## Open Questions
 
 - Exact option shape (`eagerness` flag vs a `scope` object) and method names for scoped collect/enrich/extend — settle during implementation against the existing `DiscoverySession` interface without changing the spec'd behavior.
 - Whether the index pass needs its own lightweight resolver reuse or can share the module graph's cached edges — measure during implementation; both are host-side and do not affect the spec.
-- Cold complex-type materialization cost and any batching budget — answer in the measurement task; feeds #26, does not change the approach.
+- Cold complex-type materialization cost and any batching budget — answer in the measurement task; feeds #17, does not change the approach.

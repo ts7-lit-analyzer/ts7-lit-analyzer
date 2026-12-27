@@ -15,4 +15,4 @@ Optimize ordinary tag and event typing inside a method returning a tagged templa
 
 ## Risks and verification
 
-Compare with fresh discovery including moved declarations, imported components and edits to interpolations, global tags and external artifacts. Measure before and after serially from 9ee2690. Measure timings without observation hooks and inspect structural counters separately.
+Compare with fresh discovery including moved declarations, imported components and edits to interpolations, global tags and external artifacts. Measure before and after serially from bc70559. Measure timings without observation hooks and inspect structural counters separately.

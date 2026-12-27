@@ -24,4 +24,4 @@
 
 ## Impact
 
-The CLI owns parsing, file access and operational policy. The core accepts normalized HTML data alongside its existing session options. The change leaves discovery, editor settings, CSS diagnostics (#9), plugin execution, dependency metadata recovery (#87) and multi-project orchestration outside its scope. No VS Code installation or legacy runtime is required by the command.
+The CLI owns parsing, file access and operational policy. The core accepts normalized HTML data alongside its existing session options. The change leaves discovery, editor settings, CSS diagnostics (#9), plugin execution, dependency metadata recovery (#40) and multi-project orchestration outside its scope. No VS Code installation or legacy runtime is required by the command.

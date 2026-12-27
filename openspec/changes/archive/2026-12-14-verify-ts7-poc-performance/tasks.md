@@ -11,4 +11,4 @@
 
 ## 3. Integration
 
-- [x] 3.1 Run build, typecheck, lint, formatting, full tests and strict OpenSpec validation. Record the eight outcomes, limitations, measurements and preliminary budgets in #26.
+- [x] 3.1 Run build, typecheck, lint, formatting, full tests and strict OpenSpec validation. Record the eight outcomes, limitations, measurements and preliminary budgets in #17.

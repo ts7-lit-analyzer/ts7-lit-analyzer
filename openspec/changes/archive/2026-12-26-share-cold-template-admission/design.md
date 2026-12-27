@@ -5,7 +5,7 @@ A provider may arrive during connection setup or before a restored file's first 
 ## Goals / Non-Goals
 
 - Share the lexical decision without moving scheduling, cancellation or validation out of the editor.
-- Preserve the existing scanner's role and canonical template identity checks. Leave positionless admission, tag resolution, trigger prefixes (#132), diagnostics and discovery untouched.
+- Preserve the existing scanner's role and canonical template identity checks. Leave positionless admission, tag resolution, trigger prefixes (#75), diagnostics and discovery untouched.
 
 ## Decisions
 

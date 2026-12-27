@@ -16,4 +16,4 @@ When the build carries pinned declarations, check TS7 program membership before 
 
 ## Risks and verification
 
-Compare optimized and unscreened registration and semantic results with imported and unopened sources. Test stale work, overlay addition and removal and project references. Measure 1cd9225 and the candidate serially on the small and heavy CLI controls, memory, Material dashboard, edits, and real editor A, A+B and edit A. Separate timings from counters, note shared host and sampled memory limits.
+Compare optimized and unscreened registration and semantic results with imported and unopened sources. Test stale work, overlay addition and removal and project references. Measure 1557a29 and the candidate serially on the small and heavy CLI controls, memory, Material dashboard, edits, and real editor A, A+B and edit A. Separate timings from counters, note shared host and sampled memory limits.

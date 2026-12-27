@@ -1,6 +1,6 @@
 ## 1. Capture the gap
 
-- [x] 1.1 Reproduce #99 and the inline control with pinned legacy and current CLIs. Enable the existing eager, lazy, strict CLI and editor cases and retain unresolved overrides.
+- [x] 1.1 Reproduce #48 and the inline control with pinned legacy and current CLIs. Enable the existing eager, lazy, strict CLI and editor cases and retain unresolved overrides.
 - [x] 1.2 Add failing discovery controls for same-file identity, sharing, disabled and inherited options, mutation, escaping, shadowing, order and dynamic values. Check literal and decorator evidence separately.
 
 ## 2. Resolve and verify local options

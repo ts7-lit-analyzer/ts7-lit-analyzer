@@ -8,7 +8,7 @@ The [study](../../../docs/research/2026-12-17-declaration-metadata-recovery.md) 
 
 Recover independently usable registration, documentation and binding facts on demand. Keep one canonical consumer snapshot for all type checks and the current diagnostics policy for both hosts. Preserve supported project discovery, including registrations outside the current file.
 
-Exclude runtime execution, arbitrary bundle analysis, dependency template analysis, manifest generation and opening resident dependency projects for recovery. A library opened for editing can still own its own project. Declaration-map navigation is a separate #62 deliverable. This change protects canonical targets and does not change the editor's target selection contract.
+Exclude runtime execution, arbitrary bundle analysis, dependency template analysis, manifest generation and opening resident dependency projects for recovery. A library opened for editing can still own its own project. Declaration-map navigation is a separate #30 deliverable. This change protects canonical targets and does not change the editor's target selection contract.
 
 ## Decisions
 
@@ -22,7 +22,7 @@ Treat a verified symlink target as its own package root. Validate canonical path
 
 1. Preserve canonical declaration facts, verified in-program configuration and explicit documentation. A mapped source supplies no runtime evidence. Keep class shape, inheritance, types and navigation exclusively on the declaration side.
 2. Read the optional local CEM through the adapter in #6. Support package-advertised and explicitly supplied local manifests. Validate the supported schema and resolve module, export, declaration, owner and field. A standalone documented attribute may stand on its own. Never manufacture a field from it. Keep CEM type strings separate from semantic references.
-3. Resolve effective configuration by declaring member and receiver before publishing any field-linked alias, including a preserved `@attr` or `@attribute`. Validate mutable claims on first demand against relevant installed JS (#62) unless matching current evidence is cached. Use the same decision regardless of lookup order.
+3. Resolve effective configuration by declaring member and receiver before publishing any field-linked alias, including a preserved `@attr` or `@attribute`. Validate mutable claims on first demand against relevant installed JS (#30) unless matching current evidence is cached. Use the same decision regardless of lookup order.
 4. Apply inheritance, overrides and explicit negative evidence before exposing names. A nearer indeterminate write blocks only facts it could replace. Withhold conflicting bindings when precedence cannot establish a unique winner.
 
 ### Separate documentation from effective bindings
@@ -74,4 +74,4 @@ The [feature matrix](../../../docs/research/2026-12-17-declaration-metadata-reco
 
 ## Migration Plan
 
-Review the policy under #81. Implement the optional manifest reader under #6 and the complementary JS path and integration under #62. Keep the existing declaration path functional after each slice. Keep the change active until integrated behavior passes both hosts. Roll back by bypassing supplemental providers, discarding derived caches and rebuilding the authoritative view. No package rewrite or persistent data migration is required.
+Review the policy under #38. Implement the optional manifest reader under #6 and the complementary JS path and integration under #30. Keep the existing declaration path functional after each slice. Keep the change active until integrated behavior passes both hosts. Roll back by bypassing supplemental providers, discarding derived caches and rebuilding the authoritative view. No package rewrite or persistent data migration is required.

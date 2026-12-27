@@ -2,7 +2,7 @@
 
 ## Context
 
-The [proposal](./proposal.md) covers #39. Today `SnapshotFactory` passes the final program to `createSemanticCollector`. The collector creates a handle store and a member resolver, indexes expressions, handles record reuse and answers checker queries. Even a plain expression lookup depends on a collector that understands CEM.
+The [proposal](./proposal.md) covers #24. Today `SnapshotFactory` passes the final program to `createSemanticCollector`. The collector creates a handle store and a member resolver, indexes expressions, handles record reuse and answers checker queries. Even a plain expression lookup depends on a collector that understands CEM.
 
 The [discovery delta](./specs/ts7-component-discovery/spec.md) adds constraints to the accepted [discovery](../../specs/ts7-component-discovery/spec.md), [registry](../../specs/component-registry/spec.md) and [template analysis](../../specs/lit-template-analysis/spec.md) contracts. Preserve the cancellation boundary for committed mutations. A registered successor resolves an eligible logical reference to a fresh handle before any checker call. Direct use of foreign handles remains forbidden.
 
@@ -10,7 +10,7 @@ The [discovery delta](./specs/ts7-component-discovery/spec.md) adds constraints 
 
 - Give all semantic queries within one final snapshot the same identity and lifetime, independent of collection order.
 - Separate reference lifetime, expression indexing and successor validation from the traversal of component classes. Keep these responsibilities internal to the engine.
-- Retain the current public surface and observable results. Keep package creation, shared session injection across packages, binding API migration, metadata additions and batching outside #39.
+- Retain the current public surface and observable results. Keep package creation, shared session injection across packages, binding API migration, metadata additions and batching outside #24.
 
 ## Decisions
 
@@ -36,7 +36,7 @@ After graph expansion and any index graph rebuild, `SnapshotFactory` constructs 
 | Session and extraction              | Route queries, check cancellation and register expression nodes                        | Position, range and reference operations on the captured snapshot       |
 | Binding adapter during migration    | Interpret Lit values using the current checker                                         | Generic resolution on the same captured snapshot                        |
 
-Use narrow internal dependencies. Passing the former collector interface through a new facade would leave collection and queries coupled. In #39 the native program, checker, nodes and resolved types stay inside the engine.
+Use narrow internal dependencies. Passing the former collector interface through a new facade would leave collection and queries coupled. In #24 the native program, checker, nodes and resolved types stay inside the engine.
 
 ### Limit the abstraction to snapshot-specific behavior
 
@@ -46,7 +46,7 @@ Keep the service, handle store, source position and range helpers and their neut
 
 Today `handles.ts` imports `ProjectIdentity` and `SemanticReference` from the mixed `contracts.ts` module. Define these neutral types and `SourceRange` once in a dependency-free module and re-export them through the existing contracts where required. Keep their public shapes stable. Importing the mixed barrel from the generic code would preserve a reverse dependency even with type-only imports.
 
-`MemberTypeResolver` stays with discovery because it understands declaration evidence, member names and serialization. Discovery also owns class traversal, module inclusion, framework evidence, registration, invalidation and record reuse. Keep the current binding adapter outside the generic group. No public fact-query endpoint is needed for #39.
+`MemberTypeResolver` stays with discovery because it understands declaration evidence, member names and serialization. Discovery also owns class traversal, module inclusion, framework evidence, registration, invalidation and record reuse. Keep the current binding adapter outside the generic group. No public fact-query endpoint is needed for #24.
 
 ### Separate ownership from reuse decisions
 
@@ -60,11 +60,11 @@ Single-flight applies per reused component in the successor snapshot, across all
 
 ### Keep discovery scheduling local
 
-Collection determines which member and parameter requests are independent. Retain the sequential loops during #39. Keep the checker service free of a general queue, implicit flushes or new awaits before dispatch. Those changes could fragment synchronous request groups or serialize unrelated queries. The session's mutation queues continue to protect publication.
+Collection determines which member and parameter requests are independent. Retain the sequential loops during #24. Keep the checker service free of a general queue, implicit flushes or new awaits before dispatch. Those changes could fragment synchronous request groups or serialize unrelated queries. The session's mutation queues continue to protect publication.
 
 ### Shared TS7 context in the next PR
 
-The target dependency graph keeps the four workspace packages. Arrows denote direct dependencies. #39 leaves the current dependency rules in force.
+The target dependency graph keeps the four workspace packages. Arrows denote direct dependencies. #24 leaves the current dependency rules in force.
 
 ```text
 CLI and VS Code → analyzer-core → cem-analyzer-ts7
@@ -92,12 +92,12 @@ Keep native objects out of CEM records, registry DTOs, diagnostics and CLI or ed
 - **Hidden CEM dependency** → verify the generic import graph including type-only dependencies and run queries against a plain TS7 program without constructing a collector.
 - **Stale references or a second store** → exercise eager reuse, lazy enrichment, assignability and template expressions against the same snapshot and after replacement. Reject foreign projects and wrong handle kinds.
 - **Cycles and retained snapshots** → pass callbacks for eligible successors, capture only current dependencies, and test disposal under the configured retention bound. Keep ownership out of temporary programs.
-- **Silent performance changes** → compare before and after #39 with identical local workloads, including RPC counts, transferred bytes and cached queries. Investigate sustained changes before establishing the separate #34 comparison.
+- **Silent performance changes** → compare before and after #24 with identical local workloads, including RPC counts, transferred bytes and cached queries. Investigate sustained changes before establishing the separate #22 comparison.
 - **False equivalence from unchanged diagnostics** → compare ordered records, issues, parameter flags, getter and setter types, completeness, registration evidence and feature ranges.
 
 ## Migration Plan
 
-1. **Collector split (#39, this PR).** Characterize sequential behavior, isolate generic contracts, wire the service and migrate callers. Preserve package exports, session ownership and the existing binding adapter. Verify this change independently. It can be reverted without migrating stored data.
+1. **Collector split (#24, this PR).** Characterize sequential behavior, isolate generic contracts, wire the service and migrate callers. Preserve package exports, session ownership and the existing binding adapter. Verify this change independently. It can be reverted without migrating stored data.
 2. **Support embedded discovery.** Specify the direct TS7 dependency of `analyzer-core`, standalone and embedded ownership, synchronized updates and checked access to member types in a separate change. Verify both modes with the existing binding adapter still in place.
 3. **Move Lit binding and expression analysis to the core.** Revise `move-lit-binding-policy-to-core` for direct TS7 access before applying it. Replace the proposed generic fact forwarding through discovery and the registry. Preserve diagnostics, issues, ranges and property features while migrating the adapter.
-4. **Resume #34.** Keep the batching worktree separate until all three PRs are verified. Take a fresh baseline on the resulting sequential implementation.
+4. **Resume #22.** Keep the batching worktree separate until all three PRs are verified. Take a fresh baseline on the resulting sequential implementation.

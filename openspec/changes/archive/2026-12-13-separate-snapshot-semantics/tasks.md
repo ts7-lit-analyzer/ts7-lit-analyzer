@@ -27,7 +27,7 @@
 
 - [x] 4.1 Run `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` and `pnpm exec openspec validate --all --strict`. Check the packaged API and the discovery, registry and template scenarios against the pre-refactor behavior.
 - [x] 4.2 Repeat the same local performance suite serially. Compare eager collection, lazy scope, enrichment, large-project edits and template operations including request counts and bytes. Explain sustained regressions and confirm cached operations retain their existing RPC guarantees.
-- [x] 4.3 Map the [discovery delta](./specs/ts7-component-discovery/spec.md) to passing tests. Confirm no new package, workspace dependency, public query API, binding migration or batching change entered #39.
+- [x] 4.3 Map the [discovery delta](./specs/ts7-component-discovery/spec.md) to passing tests. Confirm no new package, workspace dependency, public query API, binding migration or batching change entered #24.
 
 ## 5. Address the [review](./review.md)
 
@@ -52,6 +52,6 @@ The [discovery delta](./specs/ts7-component-discovery/spec.md) is covered by the
 
 ## Workflow follow-up
 
-- Review and archive #39 after verification. Prepare a separate OpenSpec change for standalone and embedded discovery. Cover the direct TS7 dependency of `analyzer-core`, ownership and disposal, graph expansion, overlays and safe member type resolution. Reconcile discovery and registry contracts and package guidance before implementation.
+- Review and archive #24 after verification. Prepare a separate OpenSpec change for standalone and embedded discovery. Cover the direct TS7 dependency of `analyzer-core`, ownership and disposal, graph expansion, overlays and safe member type resolution. Reconcile discovery and registry contracts and package guidance before implementation.
 - After embedded discovery is verified, revise `move-lit-binding-policy-to-core` for direct TS7 expression and binding checks on the shared snapshot. Keep native objects out of host-facing contracts. Verify the migration in its own PR.
-- Resume #34 only after all three PRs pass their checks. Measure the resulting sequential implementation before applying batching.
+- Resume #22 only after all three PRs pass their checks. Measure the resulting sequential implementation before applying batching.

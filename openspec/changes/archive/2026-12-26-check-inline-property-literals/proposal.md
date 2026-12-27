@@ -1,6 +1,6 @@
 ## Why
 
-[Issue #105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105) shows how a Lit substitution can widen a valid inline icon list to `string[]`. The current rule flags six of eight writes where TypeScript rejects three. The [checker study](../../../../docs/research/2026-12-26-contextual-property-checks.md) reproduced the assignment context for all nineteen examples in one in-memory update.
+[Issue #52](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/52) shows how a Lit substitution can widen a valid inline icon list to `string[]`. The current rule flags six of eight writes where TypeScript rejects three. The [checker study](../../../../docs/research/2026-12-26-contextual-property-checks.md) reproduced the assignment context for all nineteen examples in one in-memory update.
 
 ## What Changes
 

@@ -123,7 +123,7 @@ Date: 2026-12-14
 
 ## Scope and verdict
 
-Reviewed tasks 4.1–4.7 against the working tree based on `6f21ce5`: production native-preview routing, canonical source reconciliation, result publication, diagnostics, property completion/hover/definition, and the new provider fixture. Runtime-complete VSIX packaging and the final performance comparison belong to PR 3 and were not treated as omissions here.
+Reviewed tasks 4.1–4.7 against the working tree based on `ef7c077`: production native-preview routing, canonical source reconciliation, result publication, diagnostics, property completion/hover/definition, and the new provider fixture. Runtime-complete VSIX packaging and the final performance comparison belong to PR 3 and were not treated as omissions here.
 
 **Request changes:** three P2 issues remain. The main feature path and the ordinary validation suite are in place, but transport-failure recovery and stale-view retention do not meet the accepted orchestration contract, and the named real-server suite does not establish all the synchronization and cancellation evidence claimed by the checked tasks.
 
@@ -209,9 +209,9 @@ Date: 2026-12-14
 
 ## Scope and verdict
 
-Reviewed tasks 5.1–6.2 against the working tree based on `636babc`: bundled production packaging, release-artifact verification, independent installed-host execution, integration with the named suites, final issue criteria, and performance comparison.
+Reviewed tasks 5.1–6.2 against the working tree based on `5ac4cbd`: bundled production packaging, release-artifact verification, independent installed-host execution, integration with the named suites, final issue criteria, and performance comparison.
 
-**Pass. No PR 3 review findings.** The intentional change from a staged `pnpm deploy` closure to one Rolldown bundle is reflected consistently in the proposal, design, delta requirement, tasks, and user documentation. The recorded native-preview and installed-artifact runs cover the remaining #25 behavior. Independent native execution was not available in this review environment, as detailed below.
+**Pass. No PR 3 review findings.** The intentional change from a staged `pnpm deploy` closure to one Rolldown bundle is reflected consistently in the proposal, design, delta requirement, tasks, and user documentation. The recorded native-preview and installed-artifact runs cover the remaining #16 behavior. Independent native execution was not available in this review environment, as detailed below.
 
 ## Verified implementation
 
@@ -220,11 +220,11 @@ Reviewed tasks 5.1–6.2 against the working tree based on `636babc`: bundled pr
 - Static and dynamic imports plus CommonJS require forms are parsed and restricted to host externals. Negative cases reject an external TypeScript import, missing vendored `vscode-jsonrpc` attribution, a missing native-preview declaration, and links in the deployment.
 - The installed test uses an independent driver outside the repository, installs the exact archive into a temporary extensions directory, copies the fixture and SDK to separate temporary roots, clears Node resolution overrides, and rejects links in the fixture, SDK, and installed extensions. The driver proves both extension paths, the copied SDK, CLI-matched diagnostics, hover, definition, completion, and unsaved diagnostic removal without exposing the development-only testing API.
 - Root smoke/preflight ordering preserves the accepted aggregator contract. Packaging and editor suites use independent temporary profiles; the packaging suite includes negative deployment checks and the installed product, while `test:e2e` includes orchestration, the native probe, and production providers. Missing or mismatched native-preview prerequisites fail explicitly.
-- The recorded installed run and the reviewed PR 1/2 evidence map to all six #25 acceptance criteria. No blocker is presented as a successful unsupported scenario.
+- The recorded installed run and the reviewed PR 1/2 evidence map to all six #16 acceptance criteria. No blocker is presented as a successful unsupported scenario.
 
 ## Independent performance comparison
 
-Ran `pnpm perf template edit large large-edit large-member` serially on the same Node 26.12.1 / macOS arm64 machine, first in a detached clean worktree at the pre-runtime-change base `c835636`, then on the current tree. Both runs passed all semantic and cache assertions.
+Ran `pnpm perf template edit large large-edit large-member` serially on the same Node 26.12.1 / macOS arm64 machine, first in a detached clean worktree at the pre-runtime-change base `0af4ec4`, then on the current tree. Both runs passed all semantic and cache assertions.
 
 Request counts were unchanged in every reported operation, transferred bytes did not increase, and source-file counters were stable. Cold/warm medians, variability, and available p95 values did not cross the guide's repeat/investigation thresholds; observed improvements are not treated as guaranteed budgets. Raw timing tables remain in terminal output rather than version control. The temporary baseline worktree was removed after the comparison.
 

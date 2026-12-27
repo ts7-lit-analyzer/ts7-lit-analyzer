@@ -1,6 +1,6 @@
 ## Why
 
-[#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38) needs reproducible evidence for changes to the complete products. The single runner can exercise the CLI and editor, but the paired runner only supports core and parser trials. They also read live fixture files while comparing revisions.
+[#23](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/23) needs reproducible evidence for changes to the complete products. The single runner can exercise the CLI and editor, but the paired runner only supports core and parser trials. They also read live fixture files while comparing revisions.
 
 ## What Changes
 
@@ -21,4 +21,4 @@ None.
 
 ## Impact
 
-Changes the TypeScript harness, workspace commands and guidance. Extends [the reference workspace](../2026-12-27-share-test-projects/proposal.md). Keeps the optional historical workflow explicit. CI and approvals belong to #95. Fixing product regressions such as #119 stays outside the harness migration.
+Changes the TypeScript harness, workspace commands and guidance. Extends [the reference workspace](../2026-12-27-share-test-projects/proposal.md). Keeps the optional historical workflow explicit. CI and approvals belong to #46. Fixing product regressions such as #65 stays outside the harness migration.

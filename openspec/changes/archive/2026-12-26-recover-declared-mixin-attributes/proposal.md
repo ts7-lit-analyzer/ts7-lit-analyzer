@@ -2,7 +2,7 @@
 
 ## Why
 
-In [#113](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/113) a compiled subclass retains a Boolean property type but loses its inherited attribute alias and conversion. TypeScript emits a constructor intersection while the installed implementation calls a module-local mixin with the verified base.
+In [#60](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/60) a compiled subclass retains a Boolean property type but loses its inherited attribute alias and conversion. TypeScript emits a constructor intersection while the installed implementation calls a module-local mixin with the verified base.
 
 ## What Changes
 
@@ -22,4 +22,4 @@ None.
 
 ## Impact
 
-Only discovery establishes the inherited facts. Core and both hosts consume their existing contracts. The standalone mixin declaration output in #33 and decorator options held in constants in #99 remain separate work.
+Only discovery establishes the inherited facts. Core and both hosts consume their existing contracts. The standalone mixin declaration output in #21 and decorator options held in constants in #48 remain separate work.

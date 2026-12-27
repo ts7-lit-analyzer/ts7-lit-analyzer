@@ -2,7 +2,7 @@
 
 ## Why
 
-[BD-3, issue #125](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/125) tracks three consumer operations still routed through standalone discovery. Moving their decisions to core lets registry callers and Lit analysis use the same captured checker while discovery remains usable independently.
+[BD-3, issue #68](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/68) tracks three consumer operations still routed through standalone discovery. Moving their decisions to core lets registry callers and Lit analysis use the same captured checker while discovery remains usable independently.
 
 ## What Changes
 
@@ -23,4 +23,4 @@ None.
 
 ## Impact
 
-The embedded context and core session change. Root imports, checker semantics, template extraction, contextual typing, framework decisions and host policy stay compatible. This contributes to [#91](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91).
+The embedded context and core session change. Root imports, checker semantics, template extraction, contextual typing, framework decisions and host policy stay compatible. This contributes to [#43](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/43).

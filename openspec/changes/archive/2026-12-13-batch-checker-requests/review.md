@@ -2,7 +2,7 @@
 
 - Date: 2026-12-13
 - Base: `c41af56a` (merge of the previous OpenSpec archive)
-- Issue: [#34](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/34)
+- Issue: [#22](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/22)
 - Original review result: **Changes requested — one medium-severity scheduling gap and one low-severity redundant-work finding**
 - Re-review result: **Pass — no open findings remain**
 
@@ -80,7 +80,7 @@ Additional read-only probes passed:
 
 ## Performance
 
-Environment: Node `v26.12.1`, macOS arm64, Apple M4 Pro. I ran all nine `pnpm perf` scenarios serially on the implementation and on a clean detached worktree at `c41af56`. The current `run.mjs` and `trial.mjs` were copied unchanged into the base worktree so both revisions exercised identical benchmark code. The temporary worktree was removed after comparison.
+Environment: Node `v26.12.1`, macOS arm64, Apple M4 Pro. I ran all nine `pnpm perf` scenarios serially on the implementation and on a clean detached worktree at `ebeaada`. The current `run.mjs` and `trial.mjs` were copied unchanged into the base worktree so both revisions exercised identical benchmark code. The temporary worktree was removed after comparison.
 
 | Scenario / primary metric          |        Base | Implementation | Speedup | Request batches: base → implementation |
 | ---------------------------------- | ----------: | -------------: | ------: | -------------------------------------: |

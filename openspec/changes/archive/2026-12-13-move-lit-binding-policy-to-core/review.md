@@ -1,7 +1,7 @@
 # Review: move-lit-binding-policy-to-core
 
 - Date: 2026-12-13
-- Base: `85ba9d4a16dd25613f2c6ca3f47144dc70c18df4`
+- Base: `8fab1252257217ddf2c0afbc8c776cbb6e5c6b57`
 - Original review result: **Changes requested — one high-severity lifecycle finding**
 - Implementation follow-up: **Fixed locally and regression-tested**. See [shutdown verification](#shutdown-verification).
 - Re-review result: **Pass — no open findings remain**
@@ -70,7 +70,7 @@ At the initial review, these green suites did not exercise the initialization/di
 
 ## Performance
 
-Environment: Node `v26.12.1`, macOS arm64, Apple M4 Pro. I ran all seven `pnpm perf` scenarios serially on the implementation and on a clean detached worktree at base commit `85ba9d4`. The temporary base worktree was removed after the comparison. All functional benchmark assertions passed.
+Environment: Node `v26.12.1`, macOS arm64, Apple M4 Pro. I ran all seven `pnpm perf` scenarios serially on the implementation and on a clean detached worktree at base commit `8fab125`. The temporary base worktree was removed after the comparison. All functional benchmark assertions passed.
 
 | Scenario / primary metric        |       Base | Implementation | Change |
 | -------------------------------- | ---------: | -------------: | -----: |

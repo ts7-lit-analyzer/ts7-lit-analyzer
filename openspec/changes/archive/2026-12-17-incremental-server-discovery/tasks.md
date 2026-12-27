@@ -33,7 +33,7 @@
 
 ## 6. Review against the scheduling changes
 
-- [x] 6.1 Integrate #69's shared fixture and scheduler scenarios with resident refresh. Check due work, interval changes, provider promotion, lag, restart and record identity together in the development host.
+- [x] 6.1 Integrate #32's shared fixture and scheduler scenarios with resident refresh. Check due work, interval changes, provider promotion, lag, restart and record identity together in the development host.
 - [x] 6.2 Fix the observed stale logging setting on a reused registry. Verify normal → verbose → normal updates the module-resolution fallback counter on one project, an omitted option preserves the last committed setting and a rejected refresh cannot change it.
 
 ## 7. Implementation review
@@ -41,4 +41,4 @@
 - [x] 7.1 Reject a missing tracked or restored contributor even when the candidate loses its component evidence. Cover a referenced registration, an inherited base and a global augmentation, one candidate release, unchanged committed view, generation and scope, and a successful retry. Allow unrelated absent tabs and intentional removal of the last import.
 - [x] 7.2 Independently re-review the synchronization fix and record the result in `review.md`. Verify the original and control scenarios, 29 focused tests, static checks, strict OpenSpec validation, the full Native Preview suite and unchanged editor-reuse counters.
 
-The [implementation finding](./review.md#implementation-findings) also applies to the host check at `6b14932`. The [server tests](../../../packages/analyzer-core/test/server.test.ts) reproduce the failure with real TS7 programs. The fix preserves preflight requirements and checks the previous targets of unresolved imports, including transitive dependencies. It also checks configured roots when a global file disappears from a glob. The controls cover a changed root selection and a removed import with an unrelated unresolved import. The focused suites and full Native Preview test run passed. Independent re-review confirmed the resolution and left no open findings.
+The [implementation finding](./review.md#implementation-findings) also applies to the host check at `3e6d9d0`. The [server tests](../../../packages/analyzer-core/test/server.test.ts) reproduce the failure with real TS7 programs. The fix preserves preflight requirements and checks the previous targets of unresolved imports, including transitive dependencies. It also checks configured roots when a global file disappears from a glob. The controls cover a changed root selection and a removed import with an unrelated unresolved import. The focused suites and full Native Preview test run passed. Independent re-review confirmed the resolution and left no open findings.

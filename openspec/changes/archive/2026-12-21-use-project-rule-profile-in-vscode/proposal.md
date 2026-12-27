@@ -2,7 +2,7 @@
 
 ## Why
 
-The CLI reads the rule profile selected by a project in #7. The VS Code server always constructs the default rule session, so developers can see different diagnostics while editing the same template. This follows the editor work in #8 and #89.
+The CLI reads the rule profile selected by a project in #7. The VS Code server always constructs the default rule session, so developers can see different diagnostics while editing the same template. This follows the editor work in #8 and #41.
 
 ## What Changes
 

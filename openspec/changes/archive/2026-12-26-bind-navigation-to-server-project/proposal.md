@@ -1,6 +1,6 @@
 ## Why
 
-[Issue #133](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/133) requires core to resolve mapped definitions while the editor authorizes local reads. The first implementation in this branch exposed a third runtime name on the server entry point and changed its packaging check. The accepted package test requires exactly the connection factory and synchronization error. A direct load at `47af072` reproduced the mismatch.
+[Issue #76](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/76) requires core to resolve mapped definitions while the editor authorizes local reads. The first implementation in this branch exposed a third runtime name on the server entry point and changed its packaging check. The accepted package test requires exactly the connection factory and synchronization error. A direct load at `47af072` reproduced the mismatch.
 
 ## What Changes
 
@@ -20,4 +20,4 @@ None.
 
 ## Impact
 
-Only clients of the unreleased intermediate implementation change their call site. Base commit `e0e8dcd` did not export the standalone resolver. No new package entry, dependency, access permission or editor feature is needed. The existing `package-testing` requirement and active CI proposal remain unchanged.
+Only clients of the unreleased intermediate implementation change their call site. Base commit `19fa680` did not export the standalone resolver. No new package entry, dependency, access permission or editor feature is needed. The existing `package-testing` requirement and active CI proposal remain unchanged.

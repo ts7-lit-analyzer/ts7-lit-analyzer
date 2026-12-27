@@ -1,7 +1,7 @@
 # Review: separate-snapshot-semantics
 
 - Date: 2026-12-13
-- Base: `c56fb98d2ad679f862295bcea23a66c2ceb8a19f`
+- Base: `4b0d367671357d089e0bc63567b905779ceada68`
 - Result: **Pass after re-review — the original finding is resolved**
 
 ## Original finding — resolved
@@ -32,7 +32,7 @@ Observed result:
 Error: api: client error: snapshot 1 not found
 ```
 
-The same probe produces the same error on base commit `c56fb98`, so this is **pre-existing behavior, not a regression introduced by the collector split**. It nevertheless leaves the new `Isolation of in-flight semantic queries` requirement unimplemented. No cancellation was requested, and a raw native `snapshot not found` error is not the specified logical cancellation outcome.
+The same probe produces the same error on base commit `4b0d367`, so this is **pre-existing behavior, not a regression introduced by the collector split**. It nevertheless leaves the new `Isolation of in-flight semantic queries` requirement unimplemented. No cancellation was requested, and a raw native `snapshot not found` error is not the specified logical cancellation outcome.
 
 The added regression test does not cover this case because it overrides the shared fixture with `retentionBound: 1` and performs only one update. The predecessor therefore remains alive until the comparison finishes.
 

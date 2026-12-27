@@ -290,7 +290,7 @@ test('code summarizes Playground coverage until details are requested', () => {
   }
 });
 
-test('opaque directives report coverage separately from diagnostics (#109)', () => {
+test('opaque directives report coverage separately from diagnostics (#56)', () => {
   const output = exampleOutput('directives.ts', 0);
   assert.match(output, /Incomplete coverage — 3 issues/);
   assert.match(

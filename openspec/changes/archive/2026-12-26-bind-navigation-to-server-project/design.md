@@ -1,6 +1,6 @@
 ## Context
 
-The public entry at `@ts7-lit-analyzer/analyzer-core/server` constructs a connection with projects. The connection factory and synchronization error are its two runtime exports in the accepted [packaging scenario](../../../specs/package-testing/spec.md#scenario-the-host-and-core-share-markup-name-syntax). [Issue #133](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/133) introduced project-backed navigation in this branch. A free export added during that work broke the packaging contract even though its modified assertion passed.
+The public entry at `@ts7-lit-analyzer/analyzer-core/server` constructs a connection with projects. The connection factory and synchronization error are its two runtime exports in the accepted [packaging scenario](../../../specs/package-testing/spec.md#scenario-the-host-and-core-share-markup-name-syntax). [Issue #76](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/76) introduced project-backed navigation in this branch. A free export added during that work broke the packaging contract even though its modified assertion passed.
 
 ## Goals / Non-Goals
 

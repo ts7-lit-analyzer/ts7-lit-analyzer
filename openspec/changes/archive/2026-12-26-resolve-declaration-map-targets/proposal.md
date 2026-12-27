@@ -1,6 +1,6 @@
 ## Why
 
-[BD-11, #133](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/133) identifies an editor-specific implementation of declaration map decoding and fallback. An additional host would have to reproduce it to navigate an inherited field or a documented event. [#91](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91) assigns shared language features to core and live inputs to hosts.
+[BD-11, #76](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/76) identifies an editor-specific implementation of declaration map decoding and fallback. An additional host would have to reproduce it to navigate an inherited field or a documented event. [#43](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/43) assigns shared language features to core and live inputs to hosts.
 
 ## What Changes
 

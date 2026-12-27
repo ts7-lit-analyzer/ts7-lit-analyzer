@@ -1,7 +1,7 @@
 # Implementation re-review: complete-lit-registry-metadata
 
 Date: 2026-12-14
-Base: `4a8f678`
+Base: `6a054b5`
 Issue: [#4](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/4)
 
 ## Verdict

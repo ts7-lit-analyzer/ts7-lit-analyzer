@@ -10,4 +10,4 @@ The supplemental artifact reader uses one byte budget for package inputs, instal
 
 ## Risks / Trade-offs
 
-Large manifests can increase the one-time synchronous read and parse cost. Measure the published fixture in the editor separately from its CSS candidate projection. Early loading and candidate indexing remain separate experiments under #83.
+Large manifests can increase the one-time synchronous read and parse cost. Measure the published fixture in the editor separately from its CSS candidate projection. Early loading and candidate indexing remain separate experiments under #39.

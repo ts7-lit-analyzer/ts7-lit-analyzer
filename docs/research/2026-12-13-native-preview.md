@@ -1,6 +1,6 @@
 # Native-preview API in a VS Code Extension Development Host
 
-13 December 2026 · [#25](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/25) · base `c835636` · macOS arm64 · Node 26.12.1 · pnpm 12.14.0
+13 December 2026 · [#16](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/16) · base `0af4ec4` · macOS arm64 · Node 26.12.1 · pnpm 12.14.0
 
 ## Reproduce the compatibility probe
 
@@ -47,7 +47,7 @@ Updated 14 December 2026.
 
 From the same checkout and shell with `NATIVE_PREVIEW_VSIX` set as above, run `pnpm --filter ts7-lit-extension test:providers`. The [provider driver](../../packages/vscode-extension/e2e/providers.ts) launches the product from its development directory. The [fixture](../../packages/vscode-extension/test/helpers/provider-fixture.ts) creates the configured project. The driver checks the expected diagnostic directly.
 
-Verified on the PR 2 branch based on `6f21ce5` with VS Code 1.140.0, Native Preview 1.0.2 and TypeScript 7.1.0-beta. The selected SDK package path and version matched before and after restart.
+Verified on the PR 2 branch based on `ef7c077` with VS Code 1.140.0, Native Preview 1.0.2 and TypeScript 7.1.0-beta. The selected SDK package path and version matched before and after restart.
 
 - The CLI and Problems agreed on one `no-incompatible-type-binding` error on `count` at zero-based (5, 3)–(5, 8), including the file, severity and message.
 - The BOM and CRLF fixture with an astral character reported exactly three errors on `count`, `active` and `bad`. Completion replaced `co`, preserved the dot and excluded the already bound property. Hover showed the inherited type and documentation. Definition targeted the unopened base file.
@@ -66,7 +66,7 @@ The current [cross-host tests](../../tests/cli-vscode-parity.test.ts) run in `pn
 
 ## Installed VSIX verification
 
-Updated 14 December 2026 on `feat/vscode-vsix-25` based on `636babc`, with the same pinned VS Code, Native Preview and SDK. Set `NATIVE_PREVIEW_VSIX` as above and run from the repository root.
+Updated 14 December 2026 based on `5ac4cbd`, with the same pinned VS Code, Native Preview and SDK. Set `NATIVE_PREVIEW_VSIX` as above and run from the repository root.
 
 ```sh
 pnpm --filter ts7-lit-extension... build

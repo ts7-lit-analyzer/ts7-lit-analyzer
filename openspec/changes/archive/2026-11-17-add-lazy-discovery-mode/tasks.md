@@ -2,7 +2,7 @@
 
 ## 1. Prerequisite and additive contracts
 
-- [x] 1.1 Confirm `add-ts7-component-discovery` (#27) is landed and archived so the `ts7-component-discovery` base spec exists; verify `openspec list --specs` shows the capability before starting implementation.
+- [x] 1.1 Confirm `add-ts7-component-discovery` (#18) is landed and archived so the `ts7-component-discovery` base spec exists; verify `openspec list --specs` shows the capability before starting implementation.
 - [x] 1.2 Add the additive eagerness/scope option, retention bound, and generation field to the public option/result contracts without changing existing eager types; verify `pnpm typecheck` and the existing package suite pass unchanged.
 - [x] 1.3 Add an eager-compatibility gate test asserting default-session results are identical to the pre-change contract on the shared fixture; verify it passes before any lazy work lands.
 
@@ -44,7 +44,7 @@
 - [x] 8.1 Add shared-fixture integration tests exercising scoped lazy discovery through the public API (opened-file scope, dependency component, cross-file registration, on-demand type); verify `pnpm test:discovery` passes both package and integration levels.
 - [x] 8.2 Extend the standalone packaging test to import and exercise the new lazy public surface from the packed artifact; verify `pnpm test:packaging` passes without workspace paths or undeclared dependencies.
 - [x] 8.3 Update architecture and status documentation to describe only the lazy behavior the tests establish, keeping host scheduling and scoped-program work marked as follow-up; verify no text claims editor integration, cancellation, or O(change) native updates.
-- [x] 8.4 Record cold/warm/scoped/update latency and memory measurements (including cold complex-type materialization) using the existing probe methodology and link them to #26; verify the numbers are captured in the change or research docs.
+- [x] 8.4 Record cold/warm/scoped/update latency and memory measurements (including cold complex-type materialization) using the existing probe methodology and link them to #17; verify the numbers are captured in the change or research docs.
 - [x] 8.5 Run strict OpenSpec validation, build, typecheck, lint, format check, and the full root test suite; verify every new requirement scenario is exercised and all checks pass.
 - [x] 8.6 Split the oversized semantics and session modules into focused collaborators (handle store, collection helpers, member-type resolver; session configuration, snapshot factory, lazy query tracker) without behavior change; verify the package suite, eager gate, fixture integration, packaging, typecheck, lint, and format check pass.
 - [x] 8.7 Group src files into domain directories (session, semantics, registry, discovery, graph) with barrel entries, updating internal, test, and probe imports without behavior change; verify the package suite, fixture tests, packaging, probes, typecheck, lint, and format check pass.
@@ -58,6 +58,6 @@
 
 ## Workflow follow-up
 
-- Archive the change after the project's review requirements are satisfied and #27 is archived.
+- Archive the change after the project's review requirements are satisfied and #18 is archived.
 - Verify the archived `ts7-component-discovery` spec contains both the batch and lazy requirements.
-- Hand the measured budgets to #26 and the host-driver work to #22/#25.
+- Hand the measured budgets to #17 and the host-driver work to #13/#16.

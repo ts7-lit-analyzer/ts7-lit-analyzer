@@ -4,7 +4,7 @@ On the same three saved inputs, the TS7 CLI reported 25 findings across all 24 r
 
 ## Inputs and comparison
 
-The candidate product revision is `41f9dbbeed0bf22344670c57e7a44385433360e2`. The [shared inputs](../../tests/scenarios/rule-inventory.ts) and [host comparison](../../tests/editor/rule-inventory.ts) are available through `94a1d293837ecb4cf66162331ce3d11f2ae14fa1`. The historical product is `lit-analyzer` 2.0.3 with TypeScript 5.2.2. TS7 uses 7.1.0-beta. Both use the same installed Lit 3.3.2 and lit-html 3.3.3 dependencies. The desktop comparison of the two editor extensions was a different experiment. [Editor study](2026-12-22-lit-editor.md)
+The candidate product revision is `5e7ed7b8baff6d4558c4519cfb36f797d33cdd64`. The [shared inputs](../../tests/scenarios/rule-inventory.ts) and [host comparison](../../tests/editor/rule-inventory.ts) are available through `d46526066539e1b7d3ccfc66b74ee4f05006b223`. The historical product is `lit-analyzer` 2.0.3 with TypeScript 5.2.2. TS7 uses 7.1.0-beta. Both use the same installed Lit 3.3.2 and lit-html 3.3.3 dependencies. The desktop comparison of the two editor extensions was a different experiment. [Editor study](2026-12-22-lit-editor.md)
 
 The probe builds `compilerOptions.plugins` in `tsconfig.json` from a shared profile. The historical CLI reads `ts-lit-plugin` and the current CLI reads `ts7-lit-analyzer`.
 
@@ -112,7 +112,7 @@ The installed sources are `lit-html/development/lit-html.js` (`AttributePart` an
 
 ## Reproduce
 
-Use a checkout containing [the probe](2026-12-26-rule-inventory-probes/run.mjs) and record its revision and any local changes. The product sources and inventory inputs used here match `2aad97f`, which predates the probe. If the optional historical fixture is absent, [restore it from the same revision](../parity.md#reproducible-baseline) after checking for local edits. From the repository root with Node 26 and pnpm 12.14.0, build the packages and prepare both fixtures. The historical installation and cache recovery instructions are part of the [test guide](../../tests/README.md#historical-installation).
+Use a checkout containing [the probe](2026-12-26-rule-inventory-probes/run.mjs) and record its revision and any local changes. The product sources and inventory inputs used here match `5203d27`, which predates the probe. If the optional historical fixture is absent, [restore it from the same revision](../parity.md#reproducible-baseline) after checking for local edits. From the repository root with Node 26 and pnpm 12.14.0, build the packages and prepare both fixtures. The historical installation and cache recovery instructions are part of the [test guide](../../tests/README.md#historical-installation).
 
 ```sh
 pnpm install --frozen-lockfile

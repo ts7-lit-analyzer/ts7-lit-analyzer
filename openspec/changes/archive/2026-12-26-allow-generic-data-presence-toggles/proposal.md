@@ -1,6 +1,6 @@
 ## Why
 
-[Issue #108](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/108) identifies an intentional use of `?data-loading` for CSS presence. Lit changes both attribute presence and selector matching. The current analyzer treats the generic text fallback as an explicitly non-boolean destination even when the input is boolean.
+[Issue #55](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/55) identifies an intentional use of `?data-loading` for CSS presence. Lit changes both attribute presence and selector matching. The current analyzer treats the generic text fallback as an explicitly non-boolean destination even when the input is boolean.
 
 ## What Changes
 

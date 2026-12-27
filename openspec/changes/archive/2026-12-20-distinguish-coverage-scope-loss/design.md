@@ -2,7 +2,7 @@
 
 ## Context
 
-[The proposal](proposal.md) follows #61 and #70. The extension's `reportCoverage` currently interprets every disappearing issue code as a repair. In a supplied program, `deriveLazyResult` takes unresolved imports from `state.graph` while component assembly can use the larger `indexGraph`. A closed file may still be indexed, reachable through another importer, or absent from both graphs. Template analysis produces one result per selected consumer, including clean files.
+[The proposal](proposal.md) follows #29 and #33. The extension's `reportCoverage` currently interprets every disappearing issue code as a repair. In a supplied program, `deriveLazyResult` takes unresolved imports from `state.graph` while component assembly can use the larger `indexGraph`. A closed file may still be indexed, reachable through another importer, or absent from both graphs. Template analysis produces one result per selected consumer, including clean files.
 
 ## Goals / Non-Goals
 

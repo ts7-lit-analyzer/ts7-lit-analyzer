@@ -2,7 +2,7 @@
 
 ## Context
 
-The comparison between `e0e8dcd` and `94a1d29` exposed three independent boundaries in the TS7 runner. The lockfile changes only the importer entries for one pinned runtime library. The current CLI reference assertions assume the corrections in #108, #111 and #105. The current declaration-map probe also emits work differences that the initial verifier cannot reconstruct. A separate local experiment with aligned manifests and two sets of exact expectations confirmed all 24 workloads. The original verifier accepted 23 and rejected the additional navigation counter fields.
+The comparison between `19fa680` and `d465260` exposed three independent boundaries in the TS7 runner. The lockfile changes only the importer entries for one pinned runtime library. The current CLI reference assertions assume the corrections in #55, #58 and #52. The current declaration-map probe also emits work differences that the initial verifier cannot reconstruct. A separate local experiment with aligned manifests and two sets of exact expectations confirmed all 24 workloads. The original verifier accepted 23 and rejected the additional navigation counter fields.
 
 ## Goals / Non-Goals
 

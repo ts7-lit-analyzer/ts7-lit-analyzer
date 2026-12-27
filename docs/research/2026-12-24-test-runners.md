@@ -1,6 +1,6 @@
 # TypeScript test runners on the analyzer suites
 
-Can a runner load shared TypeScript helpers through relative `.js` imports while preserving checks of the built analyzer? This experiment for [#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38) compared Node 26.12.1, Vitest 5.1.2 and Rstest 0.12.6 on macOS arm64 with pnpm 12.14.0 at `28dedc6afb9ec99aab8378118e9e84b9dde51411`.
+Can a runner load shared TypeScript helpers through relative `.js` imports while preserving checks of the built analyzer? This experiment for [#23](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/23) compared Node 26.12.1, Vitest 5.1.2 and Rstest 0.12.6 on macOS arm64 with pnpm 12.14.0 at `ce4da9709af627e3ec005e5772a66cb5dbe9628f`.
 
 **Decision.** Use Vitest for unit and integration suites. Both candidates solved helper resolution without a custom resolver. Vitest ran with the current agent sandbox, whereas Rstest needed permission to bind a local port. Node started fastest for a single small file. On the ten-file workload the difference between all three narrowed with four workers. Keep direct Node checks for built and installed entry points. Retain the real VS Code test host.
 
@@ -18,7 +18,7 @@ All three ran the same 414 distinct named tests from 34 files. The 71-test timin
 Run from the root of a dedicated experimental checkout. The probe generates sibling test copies and intentional failures. Use explicit file lists until the final archive step. Install the two pinned runners only in the experimental checkout. Transitive versions may differ on later installs. The [preparation script](2026-12-24-test-runners-probes/prepare.mjs) lists the measured files.
 
 ```sh
-git worktree add --detach .worktrees/runner-study 28dedc6afb9ec99aab8378118e9e84b9dde51411
+git worktree add --detach .worktrees/runner-study ce4da9709af627e3ec005e5772a66cb5dbe9628f
 cp -R docs/research/2026-12-24-test-runners-probes .worktrees/runner-study/docs/research/
 cd .worktrees/runner-study
 pnpm install --frozen-lockfile

@@ -4,7 +4,7 @@ The [runner experiment](../../../../docs/research/2026-12-24-test-runners.md) ve
 
 ## Goals / Non-Goals
 
-Provide independently runnable functional suites and preserve observable coverage. Keep the existing performance workloads, pinned historical project and real editor host. New performance scenarios and CI policy remain separate work in #38 and #95.
+Provide independently runnable functional suites and preserve observable coverage. Keep the existing performance workloads, pinned historical project and real editor host. New performance scenarios and CI policy remain separate work in #23 and #46.
 
 ## Decisions
 

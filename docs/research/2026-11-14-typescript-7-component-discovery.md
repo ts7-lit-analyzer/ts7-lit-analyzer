@@ -5,7 +5,7 @@
 
 ## Purpose and conclusions
 
-Issue [#21](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/21) needs a component registry built on reliable TypeScript 7 semantics. This document extends [TypeScript 7 API and architecture research](./2026-11-13-typescript-7-api.md) with JavaScript dependency, declaration, module-resolution, and unsaved-update probes.
+Issue [#12](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/12) needs a component registry built on reliable TypeScript 7 semantics. This document extends [TypeScript 7 API and architecture research](./2026-11-13-typescript-7-api.md) with JavaScript dependency, declaration, module-resolution, and unsaved-update probes.
 
 The probes support these design decisions:
 
@@ -237,4 +237,4 @@ The independently extractable `cem-analyzer-ts7` package owns this collection pi
 
 This discovery model supports TypeScript, JavaScript with JSDoc, JavaScript without declarations, declaration-only packages, and paired declaration/JavaScript packages without requiring a manifest. Its correctness boundaries are explicit module inclusion, declaration authority, snapshot isolation, and checker-only assignability. Registry indexes, template analysis, and editor integration remain separate follow-up capabilities.
 
-> Follow-up (2026-11-17): the registry foundation is now implemented in `analyzer-core` (issue #21), indexing engine records by tag and declaration identity with attribute alias resolution, completeness surfacing, and checker-only semantic delegation; see `docs/component-registry.md`. The separate `analyzer-ts7` adapter was dissolved — the core consumes the engine's public session API directly. The engine also gained class-level JSDoc inheritance from checker-resolved base classes and canonical package/module provenance on superclass references (richer than the CEM analyzer's import-form heuristic). Template analysis and editor integration remain follow-up work.
+> Follow-up (2026-11-17): the registry foundation is now implemented in `analyzer-core` (issue #12), indexing engine records by tag and declaration identity with attribute alias resolution, completeness surfacing, and checker-only semantic delegation; see `docs/component-registry.md`. The separate `analyzer-ts7` adapter was dissolved — the core consumes the engine's public session API directly. The engine also gained class-level JSDoc inheritance from checker-resolved base classes and canonical package/module provenance on superclass references (richer than the CEM analyzer's import-form heuristic). Template analysis and editor integration remain follow-up work.

@@ -1,13 +1,13 @@
 # Review: distinguish-coverage-scope-loss
 
 Date: 2026-12-20
-Base: `86ad3fb` plus the reviewed working-tree artifacts
-Issue: [#72](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/72)
+Base: `0b83763` plus the reviewed working-tree artifacts
+Issue: [#35](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/35)
 Stage: specification and implementation review
 
 ## Overall verdict
 
-**No blocking findings remain in the reviewed specifications or implementation.** The proposal, design, tasks and three capability deltas cover the acceptance criteria in #72 and are consistent with the accepted discovery, registry and editor-publication contracts. The implementation follows those requirements, and the focused suites, full workspace suite and real Native Preview host checks pass on the reviewed working tree. Performance measurements were skipped at the user's direction, so this review makes no before/after timing claim.
+**No blocking findings remain in the reviewed specifications or implementation.** The proposal, design, tasks and three capability deltas cover the acceptance criteria in #35 and are consistent with the accepted discovery, registry and editor-publication contracts. The implementation follows those requirements, and the focused suites, full workspace suite and real Native Preview host checks pass on the reviewed working tree. Performance measurements were skipped at the user's direction, so this review makes no before/after timing claim.
 
 ## Correctness and coverage
 
@@ -25,12 +25,12 @@ Stage: specification and implementation review
 
 ## Legacy comparison
 
-The pinned `.upstream/lit-analyzer` checkout contains no corresponding coverage/recovery Output implementation. The reviewed behavior is therefore a correction to the current TS7 reporting behavior described by #72, not a newly introduced legacy deviation. Existing diagnostic and discovery semantics remain unchanged by the proposal.
+The pinned `.upstream/lit-analyzer` checkout contains no corresponding coverage/recovery Output implementation. The reviewed behavior is therefore a correction to the current TS7 reporting behavior described by #35, not a newly introduced legacy deviation. Existing diagnostic and discovery semantics remain unchanged by the proposal.
 
 ## Validation
 
 - `pnpm exec openspec validate distinguish-coverage-scope-loss --strict` — passed.
-- Compared all three deltas with the accepted `ts7-component-discovery`, `component-registry` and `editor-host-orchestration` specifications, issue #72, the current publication/discovery code and the pinned legacy checkout.
+- Compared all three deltas with the accepted `ts7-component-discovery`, `component-registry` and `editor-host-orchestration` specifications, issue #35, the current publication/discovery code and the pinned legacy checkout.
 
 ## Implementation review
 

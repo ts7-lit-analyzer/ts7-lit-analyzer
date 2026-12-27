@@ -22,7 +22,7 @@ Keep one change open across three sequential PRs. Merge each before starting the
 - [x] 3.2 Implement one initialization subscription, connection invalidation, bounded reconnect and awaited cleanup. Exercise delayed initialization, disconnect, same-SDK restart, downgrade and recovery. Verify duplicate listeners and orphan clients cannot survive.
 - [x] 3.3 Implement and exercise server default-project routing behind the existing association boundary. Exercise inferred, multiply included, referenced and multi-root documents, reassociation and LRU recovery. Retain the independent project-association probe.
 
-**PR 1 exit criteria** — Use `Part of #25`. Prove the pipe, routing, reconnect and resource ownership in a real host, preserving existing orchestration, CLI and standalone tests. Keep the existing editor behavior operational until synchronized feature delivery is ready.
+**PR 1 exit criteria** — Use `Part of #16`. Prove the pipe, routing, reconnect and resource ownership in a real host, preserving existing orchestration, CLI and standalone tests. Keep the existing editor behavior operational until synchronized feature delivery is ready.
 
 ## 4. PR 2 — Synchronize documents and deliver editor results
 
@@ -34,7 +34,7 @@ Keep one change open across three sequential PRs. Merge each before starting the
 - [x] 4.6 In the real host, change only the component's unsaved property type and assert the unchanged consumer's diagnostics and hover change and recover on revert. Restart during analysis and a feature request, then verify fresh providers and diagnostics without reopening files.
 - [x] 4.7 Update supported-feature documentation and parity evidence with the verified commands, expected results and remaining limitations.
 
-**PR 2 exit criteria** — Use `Part of #25`. Require four working features on the shared server, fresh unsaved cross-document results and restart coverage in the real development host.
+**PR 2 exit criteria** — Use `Part of #16`. Require four working features on the shared server, fresh unsaved cross-document results and restart coverage in the real development host.
 
 ## 5. PR 3 — Ship a self-contained extension artifact
 
@@ -45,6 +45,6 @@ Keep one change open across three sequential PRs. Merge each before starting the
 ## 6. PR 3 — Verify the complete change
 
 - [x] 6.1 Repeat the same performance scenarios and compare timings, variability and transport counters. Investigate sustained regressions and report any measurement gaps.
-- [x] 6.2 Run `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` and `pnpm exec openspec validate --all --strict`. Check each #25 criterion against the actual host and installed artifact before claiming success.
+- [x] 6.2 Run `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` and `pnpm exec openspec validate --all --strict`. Check each #16 criterion against the actual host and installed artifact before claiming success.
 
-**PR 3 exit criteria** — Use `Fixes #25` only once the installed VSIX and all preceding acceptance criteria pass. Sync and archive the complete change after verification and review.
+**PR 3 exit criteria** — Use `Fixes #16` only once the installed VSIX and all preceding acceptance criteria pass. Sync and archive the complete change after verification and review.

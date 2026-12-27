@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #112](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/112) shows that the editor can describe attributes which built-in diagnostics reject. A second recognition list gates the shared HTML data delivered in #129.
+[Issue #59](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/59) shows that the editor can describe attributes which built-in diagnostics reject. A second recognition list gates the shared HTML data delivered in #72.
 
 ## What Changes
 
@@ -22,4 +22,4 @@ None.
 
 ## Impact
 
-The implementation belongs to core target resolution and HTML evidence. Existing component and session metadata, SVG rules, CLI selection, editor scheduling and the separate data-attribute policy in #108 retain their current owners.
+The implementation belongs to core target resolution and HTML evidence. Existing component and session metadata, SVG rules, CLI selection, editor scheduling and the separate data-attribute policy in #55 retain their current owners.

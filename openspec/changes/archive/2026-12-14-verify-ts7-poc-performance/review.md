@@ -1,8 +1,8 @@
 # Review: verify-ts7-poc-performance
 
 - Date: 2026-12-14
-- Base: `4eed3350da1848fbe8a72ace040de729157109bf`
-- Issues: #26 and the eight acceptance scenarios in #2
+- Base: `09b4f481836a65a2830d2bce689accf05b6a82ea`
+- Issues: #17 and the eight acceptance scenarios in #2
 
 ## Verdict
 
@@ -31,11 +31,11 @@ No findings. The implementation matches the approved change: it adds acceptance 
 | `pnpm exec openspec validate --all --strict`                                                                                                                           | Passed; 9 items                                                                                                         |
 | `pnpm perf cli cli-scope memory`                                                                                                                                       | Passed; both CLI configurations produced the expected result, counters were reported, and every owned TS7 child exited  |
 | `pnpm perf cli-compare`                                                                                                                                                | Passed for all four workloads with legacy CLI 2.0.3 / TypeScript 5.2.2 and TS7                                          |
-| `pnpm perf`                                                                                                                                                            | Passed for all nine existing scenarios; observed values stayed within the preliminary review thresholds recorded in #26 |
+| `pnpm perf`                                                                                                                                                            | Passed for all nine existing scenarios; observed values stayed within the preliminary review thresholds recorded in #17 |
 | Missing-editor-prerequisite check                                                                                                                                      | `node tests/performance/run.mjs editor` explicitly rejected the missing `NATIVE_PREVIEW_VSIX`                           |
 
 The review run reproduced CLI medians of approximately 201 ms for two roots and 2337 ms for the full legacy fixture. The legacy comparison likewise reproduced faster TS7 minimal runs and substantially slower full/one-import runs. These are correctness and reproducibility observations for this working tree, not new baselines.
 
 ## Verification boundary
 
-`NATIVE_PREVIEW_VSIX` was unset in the review environment. Therefore this review did not independently rerun `pnpm test:parity`, `pnpm test:e2e`, `pnpm test:packaging`, `pnpm perf editor`, or root `pnpm test`. The recorded successful editor and full-suite runs in the #26 implementation comment remain the evidence for those paths; they are not presented here as locally repeated checks.
+`NATIVE_PREVIEW_VSIX` was unset in the review environment. Therefore this review did not independently rerun `pnpm test:parity`, `pnpm test:e2e`, `pnpm test:packaging`, `pnpm perf editor`, or root `pnpm test`. The recorded successful editor and full-suite runs in the #17 implementation comment remain the evidence for those paths; they are not presented here as locally repeated checks.

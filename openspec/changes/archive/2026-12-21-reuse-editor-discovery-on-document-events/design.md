@@ -1,6 +1,6 @@
 ## Context
 
-A supplied snapshot has no public list of changed resolutions. The original #70 refresh conservatively rechecked each program file and module edge. Even when the registration index survived, collecting one edited class could visit every framework source and consumer export. Legacy gated component work on source identity and a reverse declaration and heritage index. Its completion path read cached tag data separately from the missing-import rule.
+A supplied snapshot has no public list of changed resolutions. The original #33 refresh conservatively rechecked each program file and module edge. Even when the registration index survived, collecting one edited class could visit every framework source and consumer export. Legacy gated component work on source identity and a reverse declaration and heritage index. Its completion path read cached tag data separately from the missing-import rule.
 
 ## Goals / Non-Goals
 

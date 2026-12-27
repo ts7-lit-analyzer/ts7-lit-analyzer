@@ -6,7 +6,7 @@ The CLI currently counts diagnostics in the analysis loop, stores two failures a
 
 ## Goals / Non-Goals
 
-Keep policy private to the CLI and independent of presentation. Preserve the selected set, full batch, fail-fast scope collection, core diagnostics, issue attribution and session disposal. Defer grouping and source-read changes to #106. Leave project settings and shared APIs alone.
+Keep policy private to the CLI and independent of presentation. Preserve the selected set, full batch, fail-fast scope collection, core diagnostics, issue attribution and session disposal. Defer grouping and source-read changes to #53. Leave project settings and shared APIs alone.
 
 ## Decisions
 

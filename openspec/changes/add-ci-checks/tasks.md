@@ -46,7 +46,7 @@ Keep this change active for post-merge verification, including task 3.18. Rechec
 
 ### Investigation and verification
 
-- [ ] 2.6 Capture the workload inventory and baseline reports outside version control. Verify default and affected selections, the original observation-only memory result and the zero-resolution contract restored in [#121](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/pull/121).
+- [ ] 2.6 Capture the workload inventory and baseline reports outside version control. Verify default and affected selections, the original observation-only memory result and the zero-resolution contract restored in [82d6c8c](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/82d6c8c80a680e4c4c82acd965e9048ea9517528).
 - [ ] 2.7 Investigate the intermittent second local update in `editor-typing` on identical revisions. Use `work.deletionKeys` to identify the cause and compare both revisions without a fixed work count.
 - [ ] 2.8 Run the provider fixtures and verify attribution in a real editor, including exclusion of artificial holds.
 - [ ] 2.9 Run `memory-sustained` locally. Verify diagnostic transitions, stable checkpoints, independent sessions, native child disposal and rejection of stale work or leaked processes.

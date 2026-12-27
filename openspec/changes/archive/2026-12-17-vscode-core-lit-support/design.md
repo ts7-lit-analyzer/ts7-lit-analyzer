@@ -2,7 +2,7 @@
 
 ## Context
 
-The baseline is [#79](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/pull/79) on `main`. The verified #49 batch contract and the still-active #70 and #71 changes apply together. Preserve their admission, lease, cancellation, publication and selective invalidation behavior even if those changes move to the archive during #8.
+The baseline is [1196168](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/1196168fd6e7623da75847353ebad572b2dc5e50) on `main`. The verified #26 batch contract and the still-active #33 and #34 changes apply together. Preserve their admission, lease, cancellation, publication and selective invalidation behavior even if those changes move to the archive during #8.
 
 The extension manifest contributes settings only. The VSIX excludes everything except named files and its installation test checks exact contents. `LitProviders` derives a dot prefix from one editor line, requests property DTOs and sets both target ranges to the full declaration. `ServerAnalysis.analyzeScope` checks files successively and can repeat earlier files after enrichment. Core publishes a batch atomically, but `analysisForFile` can only hit `currentResult`. The parsed document cache and weak edit-projection ownership set serve different purposes.
 
@@ -20,7 +20,7 @@ Register local scopes and embedded languages in `contributes.grammars`. Preserve
 
 ### 2. Carry precise source evidence from discovery
 
-Extend `DeclarationEvidence` additively with an optional identifier range. Capture the full syntax span and the named node's identifier span from the same authoritative source, using the existing UTF-16 convention. Include decorators and modifiers in the declaration, exclude trivia and punctuation from the identifier. Keep identity independent of positions. Preserve class and public method evidence even when a method cannot be a writable property. Follow the actual declaring symbol for inheritance, re-exports, aliases and declaration-backed components. Check shifted offsets against fresh discovery, including reused records from #70.
+Extend `DeclarationEvidence` additively with an optional identifier range. Capture the full syntax span and the named node's identifier span from the same authoritative source, using the existing UTF-16 convention. Include decorators and modifiers in the declaration, exclude trivia and punctuation from the identifier. Keep identity independent of positions. Preserve class and public method evidence even when a method cannot be a writable property. Follow the actual declaring symbol for inheritance, re-exports, aliases and declaration-backed components. Check shifted offsets against fresh discovery, including reused records from #33.
 
 Registry access forwards immutable evidence and effective mappings. The extension obtains the target text under the same lease with `sourceText`, checks bounds and containment and maps each span separately. Searching source for a name could select decorators, comments or duplicate members. Omit a link if the declaration or identifier cannot be verified. Keep the existing property-only API usable by consumers that need full declaration evidence.
 
@@ -77,7 +77,7 @@ The existing `tests/performance/batch.mjs` editor control exercises the public s
 - Broad injections can take over TypeScript expressions → test quoted, nested, multiline, ordinary and lookalike controls before enabling semantic features.
 - TypeScript beta APIs can omit alias or identifier evidence → prove the required examples on the pinned SDK and report unsupported cases explicitly. Never fabricate a target or weaken the acceptance fixture.
 - More completion triggers and retained results can increase work → measure cold and alternating queries, cache overflow, eviction and restart. Keep warm checks and logical retention deterministic. Shared heap checkpoints alone cannot establish retention.
-- Late cancellation or a coalesced disk event can race a batch → retain #69–#71 race controls and check both publication and final provider return.
+- Late cancellation or a coalesced disk event can race a batch → retain #32–#34 race controls and check both publication and final provider return.
 
 ## Migration Plan
 

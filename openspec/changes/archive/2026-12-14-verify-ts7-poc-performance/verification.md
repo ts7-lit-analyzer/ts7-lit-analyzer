@@ -1,6 +1,6 @@
-# Reproduction guide for issues #2 and #26
+# Reproduction guide for issues #2 and #17
 
-Use Node 26 and the pinned pnpm version. Run `pnpm install --frozen-lockfile`, `pnpm perf:setup` and `pnpm build` from the repository root. For VS Code use the [pinned archive](../../../docs/research/2026-12-13-native-preview.md). Record the commit and any working tree changes with every run. Results and preliminary budgets belong in [#26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26#issuecomment-7684032762).
+Use Node 26 and the pinned pnpm version. Run `pnpm install --frozen-lockfile`, `pnpm perf:setup` and `pnpm build` from the repository root. For VS Code use the [pinned archive](../../../docs/research/2026-12-13-native-preview.md). Record the commit and any working tree changes with every run. Results and preliminary budgets belong in [#17](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/17#issuecomment-8124161163).
 
 | #2 criterion                   | Reproduction and expected evidence                                                                                                                                                                                                                                                                                                          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -128,7 +128,7 @@ The [watcher readiness check](editor/workspace-watcher.ts) writes a temporary pr
 
 The editor driver establishes observation of the closed declaration with a whitespace-only save. It then withholds one real hover while replacing the declaration three times through the VS Code filesystem. It replays overlapping change notifications through the extension's watcher before releasing the request and again after acceptance. The driver requires one accepted refresh, current navigation, no stale hover and no extra checks in Search. Provider execution includes the deliberate hold, which is reported separately. These observations are functional checks, not a latency budget.
 
-For an external-update reproduction of [#103](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/103), follow the desktop setup, run `pnpm build` and `pnpm fixtures:reference`, then run the following command. This variant replaces the file by rename and relies on OS delivery for the burst. A missing notification or an extra check in Search fails the run.
+For an external-update reproduction of [#50](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/50), follow the desktop setup, run `pnpm build` and `pnpm fixtures:reference`, then run the following command. This variant replaces the file by rename and relies on OS delivery for the burst. A missing notification or an extra check in Search fails the run.
 
 ```sh
 LIT_CATALOG_ATOMIC=1 node --import tsx/esm tests/editor/editor-project.ts
@@ -211,7 +211,7 @@ The project's tests define current behavior. Current tests must still work when 
 
 Run `pnpm fixtures:legacy` before or after the root install. Its workspace manages only the historical package. A relative link to core keeps the `AnalyzerConfig` import available to the helpers and the CLI scope comparison. Run the root install and `pnpm build` before checking those imports. The [manual suite](legacy-cli-baseline.test.ts) checks the product SDK paths and runs the fixture's TypeScript 5.2.2 compiler. To check the adapter alone, run `pnpm --dir tests/fixtures/legacy typecheck`.
 
-At `e0e8dcd` the adapter failed that check with `TS2322`. The pinned `lit-analyzer` supplies `LitDiagnostic` with `file` and `location`. The adapter and assertions now use that type directly. The upstream cases and expected outcomes are unchanged.
+At `19fa680` the adapter failed that check with `TS2322`. The pinned `lit-analyzer` supplies `LitDiagnostic` with `file` and `location`. The adapter and assertions now use that type directly. The upstream cases and expected outcomes are unchanged.
 
 An older historical install may have redirected the TypeScript links in core and discovery into `tests/fixtures/legacy/node_modules`. With the root dependencies in the pnpm store, restore both links from the repository root. Clear the Vitest cache once if you ran tests with the old links. Its transformed modules can retain the historical paths even with `--no-cache`.
 

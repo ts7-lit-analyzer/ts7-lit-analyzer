@@ -2,7 +2,7 @@
 
 Adding unreadable or unfamiliar JavaScript currently hides an independently declared public binding. Imported bases can also be missed when only their subclass is imported.
 
-[Issue #87](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/87)
+[Issue #40](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/40)
 
 ## What Changes
 

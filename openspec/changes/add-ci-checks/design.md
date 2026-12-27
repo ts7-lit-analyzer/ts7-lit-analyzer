@@ -2,7 +2,7 @@
 
 ## Context
 
-The [proposal](proposal.md) covers the verification portion of [#95](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/95). The merged work from #38 defines [two functional queues](../../../tests/README.md), a [reference workspace](../../../tests/fixtures/reference/README.md) and a [shared performance runner](../../../docs/performance.md). Its OpenSpec changes still await archival. Use the merged commands even where older specifications still describe smoke tests. The repository has no required CI checks today.
+The [proposal](proposal.md) covers the verification portion of [#46](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/46). The merged work from #23 defines [two functional queues](../../../tests/README.md), a [reference workspace](../../../tests/fixtures/reference/README.md) and a [shared performance runner](../../../docs/performance.md). Its OpenSpec changes still await archival. Use the merged commands even where older specifications still describe smoke tests. The repository has no required CI checks today.
 
 ## Goals / Non-Goals
 

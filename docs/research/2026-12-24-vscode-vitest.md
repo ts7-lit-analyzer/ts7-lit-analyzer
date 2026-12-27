@@ -1,6 +1,6 @@
 # Which extension tests need VS Code?
 
-**Result for [#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38).** Vitest executed all **188 existing Mocha cases** directly from 13 TypeScript files inside a real Extension Development Host. In a separate split run, **153 passed in Node** with a limited VS Code substitute and **35 passed in the editor** with the real API. All 188 unique Mocha names matched. The two subsets were disjoint and covered the entire original inventory.
+**Result for [#23](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/23).** Vitest executed all **188 existing Mocha cases** directly from 13 TypeScript files inside a real Extension Development Host. In a separate split run, **153 passed in Node** with a limited VS Code substitute and **35 passed in the editor** with the real API. All 188 unique Mocha names matched. The two subsets were disjoint and covered the entire original inventory.
 
 These results apply to the working tree based on `a4fc8c6` with the local reference-workspace changes. The experiment leaves the package scripts, test files, extension code, dependencies and Mocha configuration unchanged. It covers the existing Mocha suite only. Installed VSIX, the Native Preview connection probe, native provider scenarios and workspace CLI comparisons have separate entry points.
 

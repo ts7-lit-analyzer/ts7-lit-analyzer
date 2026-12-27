@@ -5,7 +5,7 @@
 - [x] 1.3 Reuse graphs and enriched records with correct location changes, fresh checker services and no project-wide discovery in the ordinary edit path.
 - [x] 1.4 Keep unaffected diagnostics and issue history across local updates. Verify cancellation, late changes and provider responses with multiple consumers.
 - [x] 1.5 Deliver verified name queries before diagnostics and cover cancellation, supersession, deferred edits, enrichment and rapid consecutive requests.
-- [x] 1.6 Exercise typing, deletion, counters, metadata changes and CLI parity in synthetic cases and a real editor. Beat legacy edit latency for each comparable case, compare serially to 8d9aa0e and investigate sustained regressions.
+- [x] 1.6 Exercise typing, deletion, counters, metadata changes and CLI parity in synthetic cases and a real editor. Beat legacy edit latency for each comparable case, compare serially to 5f56967 and investigate sustained regressions.
 - [x] 1.7 Verify nested static edits, complete binding deletion, fallback on uncertainty and bounded lifetime of private member queries.
 - [x] 1.8 Resolve independent review, update documentation, validate the workspace and packaged extension and sync verified scenarios.
 - [x] 1.9 Verify automatic attribute and modifier acceptance during rapid typing, preserving surrounding text and respecting disabled triggers and movement.

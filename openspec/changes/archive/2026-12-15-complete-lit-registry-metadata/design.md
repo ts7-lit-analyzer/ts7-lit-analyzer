@@ -46,7 +46,7 @@ Collect details at full collection or enrichment. Preserve the cheap registratio
 
 ### Prove the editor boundary
 
-Use the existing native-preview provider fixture with a configured, initially unopened registration root and a consumer importing only Lit. Verify completion and hover with the actual commands. Remove and restore registration through unsaved edits, wait for current analysis before negative assertions and exclude unrelated providers from attribution. This exercises the project-wide index and catches any future import-only shortcut in #54.
+Use the existing native-preview provider fixture with a configured, initially unopened registration root and a consumer importing only Lit. Verify completion and hover with the actual commands. Remove and restore registration through unsaved edits, wait for current analysis before negative assertions and exclude unrelated providers from attribution. This exercises the project-wide index and catches any future import-only shortcut in #27.
 
 ## Intentional differences from legacy discovery
 

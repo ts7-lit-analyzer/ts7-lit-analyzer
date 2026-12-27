@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #116](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/116) reports a false error for a listener declared as TypeScript's global `Function`. The current signature check misses a common callback annotation accepted by the pinned legacy analyzer.
+[Issue #63](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/63) reports a false error for a listener declared as TypeScript's global `Function`. The current signature check misses a common callback annotation accepted by the pinned legacy analyzer.
 
 ## What Changes
 

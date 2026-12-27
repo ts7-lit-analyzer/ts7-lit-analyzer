@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #117](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/117) reports a false converter warning for writable Lit properties containing mutable or readonly tuples. Strict mode turns this into a migration blocker for the [alpha parity check](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11).
+[Issue #64](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/64) reports a false converter warning for writable Lit properties containing mutable or readonly tuples. Strict mode turns this into a migration blocker for the [alpha parity check](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11).
 
 ## What Changes
 
