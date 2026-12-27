@@ -18,7 +18,21 @@ The probe visits original AST nodes, prints their UTF-16 ranges, contextual and 
 
 ## Where the difference appears
 
-The first four records are the unmodified issue examples. The three calls all select the third overload in `lit-html/directives/when.d.ts` at line 26, offset 882. The generic target returns `C extends Falsy ? F : T` and `getDefaultFromTypeParameter` reports `undefined` for `F` in all three. The instantiated parameter types below are the evidence for the inferred callback results.
+The probe starts with these eight lines. Compare the call that initializes `value` with the identical call inside the first `<div>`.
+
+<!-- prettier-ignore -->
+```ts
+import {html} from 'lit';
+import {when} from 'lit/directives/when.js';
+
+declare const ready: boolean;
+const value = when(ready, () => html`<b>OK</b>`);
+html`<div>${when(ready, () => html`<b>OK</b>`)}</div>`;
+html`<div>${value}</div>`;
+html`<div>${when(ready, () => 'yes', () => 'no')}</div>`;
+```
+
+The three calls all select the third overload in `lit-html/directives/when.d.ts` at line 26, offset 882. The generic target returns `C extends Falsy ? F : T` and `getDefaultFromTypeParameter` reports `undefined` for `F` in all three. The instantiated parameter types below are the evidence for the inferred callback results.
 
 | Node and range                         | Context   | True callback result | False callback result | Expression type                  |
 | -------------------------------------- | --------- | -------------------- | --------------------- | -------------------------------- |
@@ -95,7 +109,14 @@ With TypeScript 5.2.2, `lit-analyzer` 2.0.3 in strict mode reported zero problem
 
 The [core regressions](../../tests/conditional-children.test.ts) exercise both discovery modes. The [CLI tests](../../packages/analyzer-cli/e2e/playground.test.ts) select the [three original expressions](../../tests/fixtures/reference/apps/playground/examples/conditional.ts) as exported values in the reference workspace. Both profiles reported zero errors and no coverage issues, with exit 0 under both policies. The [unknown fallback](../../tests/fixtures/reference/apps/playground/examples/conditional-unknown.ts) produced one issue at 7:5–11:4 and zero errors. Exit status changed from 0 to 1 only with `--fail-on-incomplete`.
 
-In [Catalog](../../tests/fixtures/reference/apps/catalog/src/main.ts) the former issue at 20:9–20:71 spanned `when(selected, …)`. The unrelated icon array on line 18 still triggers [#105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105). The [editor scenario](../../tests/editor/shared-card-driver.ts) inserts and removes an unknown fallback on the open Catalog file, checking published coverage and independent Problems against the saved CLI result.
+In [Catalog](../../tests/fixtures/reference/apps/catalog/src/main.ts#L20), the former issue at 20:9–20:71 spanned the two-argument call. The [editor scenario](../../tests/editor/shared-card-driver.ts) adds an unknown fallback, checks that incomplete coverage returns while Problems stays unchanged, then undoes the edit.
+
+```diff
+-      ${when(selected, () => html`<p>Selected: ${selected?.name}</p>`)}
++      ${when(selected, () => html`<p>Selected: ${selected?.name}</p>`, () => undefined as unknown)}
+```
+
+The unrelated `.leftIcons=${['back']}` on line 18 still produced a type mismatch at `9dfc3b6`. The later [contextual write check](../architecture.md#contextual-property-writes) in [#105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105) accepts that array.
 
 ```sh
 pnpm exec vitest run --config tests/vitest.config.ts tests/conditional-children.test.ts

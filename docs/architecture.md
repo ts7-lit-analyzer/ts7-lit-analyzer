@@ -44,6 +44,14 @@ A confirmed attribute name can support completion and navigation even when the a
 
 Core shares native, alias and event target evidence across rules and language features. The [HTML vocabulary](../packages/analyzer-core/src/template/semantics/html-data.ts) indexes global attributes and each tag's own attributes separately. A native tag must resolve in the project's DOM map before its local names can establish a binding. The vocabulary supplies HTML spelling, documentation and conversion. For example, `datetime` and `dateTime` both name the text attribute on `<time>`. A property binding such as `.dateTime` keeps its exact spelling and needs the checker's write type. [BD-7](known-deviations.md#bd-7-rules-and-language-features-resolve-some-facts-separately) describes the remaining metadata limits.
 
+### Verifying Lit exports
+
+[Core](../packages/analyzer-core/src/template/semantics/lit-exports.ts) reuses the declaration recorded during template extraction for tags and resolves the callee symbol for directives. Both paths check the declaring module against package metadata in the current TypeScript program.
+
+An object typed as a module can expose the same member symbols. For [qualified references](parity.md#namespace-imports-and-re-exports), core traces each receiver through parentheses, non-null assertions, `satisfies` and immutable aliases to a namespace import or a resolved `await import('…')` with a literal specifier. A cycle, mutable alias or borrowed type leaves the origin unverified.
+
+The [language selector](../packages/analyzer-core/src/template/language.ts) also accepts explicitly configured tags. The [placement rule](../packages/analyzer-core/src/template/rules/no-invalid-directive-binding/rule.ts) needs a verified directive and the receiving part. Recovering a rendered value additionally requires a supported declaration and enough information about the arguments. These checks do not emit TypeScript call diagnostics.
+
 ## How a binding is checked
 
 1. **Select the files to check.** The CLI selects saved files in one configured project. VS Code checks open project files and includes unsaved changes. Other files in the program can supply component types and registrations even if the host never asks to check their templates.

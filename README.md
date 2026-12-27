@@ -18,7 +18,7 @@ The key difference is **how we check property bindings**. The original `lit-anal
 
 ### Try the VS Code extension
 
-Download the `.vsix` file from **Assets** on [GitHub Releases](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases). Until the first release, you can [build the VSIX locally](#build-from-source).
+For a local trial, [build the VSIX](#build-from-source). Published VSIX files, when available, appear under **Assets** on [GitHub Releases](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases).
 
 In the Command Palette, run **Extensions: Install from VSIX...** and select the file. Follow the [extension guide](packages/vscode-extension/MARKETPLACE.md#enable-template-checks) to enable Native Preview and verify the active SDK.
 
@@ -30,7 +30,7 @@ The extension uses the Node.js runtime bundled with desktop VS Code.
 
 ### Check Lit templates
 
-The CLI works independently of VS Code. Until the npm package is available, [link the local build](#link-the-cli). Then run this command from your Lit project root.
+The CLI works independently of VS Code. For a local trial, [link the built package](#link-the-cli) and run this command from your Lit project root.
 
 ```sh
 pnpm exec ts7-lit-analyzer
@@ -101,4 +101,4 @@ Workspace `pnpm test:integration`, `pnpm test:e2e` and `pnpm test` run real VS C
 
 The project targets Lit in TypeScript projects, including those that consume JavaScript dependencies. Both tools report incomplete checks separately from errors. See the [rule matrix and known gaps](docs/parity.md) if you use `lit-analyzer` or `runem.lit-plugin`.
 
-Core can [index markup references](packages/analyzer-core/README.md#index-markup-references) for one consumer file. Full legacy compatibility and automatic fixes remain goals. The [architecture guide](docs/architecture.md) explains how the CLI and editor share analysis. [Accepted specifications](openspec/specs/) cover verified behavior, and [changes](openspec/changes/) track proposals and their implementation.
+The editor offers [markup quick fixes](packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) and [HTML indentation](packages/vscode-extension/MARKETPLACE.md#format-html-indentation). Core can [index markup references](packages/analyzer-core/README.md#index-markup-references) for one consumer file. The [release verification guide](docs/release-verification.md) covers build identity, a reversible trial and open parity gaps. See the [architecture guide](docs/architecture.md), [accepted specifications](openspec/specs/) and [active changes](openspec/changes/) for the development contracts.
