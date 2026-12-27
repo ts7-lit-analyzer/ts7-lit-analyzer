@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -17,7 +18,14 @@ test('bin prints the package version and exits successfully', () => {
   const result = run('--version');
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
-  assert.equal(result.stdout, 'ts7-lit-analyzer 0.0.0\n');
+  assert.equal(
+    result.stdout,
+    'ts7-lit-analyzer ' +
+      JSON.parse(
+        readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+      ).version +
+      '\n'
+  );
 });
 
 test('help needs no project and exposes dash-case options', () => {

@@ -2,6 +2,8 @@
 
 ## Summary
 
+TS7 supports everyday Lit checks in the CLI and VS Code. **Full parity with the legacy tools remains unverified.** Start with [migration decisions](#what-to-change-when-migrating) and [coverage limits](#ts7-coverage-limits). The [feature matrix](#feature-matrix), [rule matrix](#rule-matrix) and [optional historical checks](#reproducible-baseline) document the evidence.
+
 ### What works
 
 The TS7 CLI and VS Code extension share 24 rules. The [saved rule inventory][rule-inventory] checks all 23 legacy IDs and the [generic registration rule](#generic-element-registration) through core, the built CLI and VS Code Problems. VS Code also provides highlighting, completion, hover and Go to Definition.
@@ -12,26 +14,34 @@ In templates that use Material Web, the TS7 CLI caught all 696 injected binding 
 
 ### What's missing
 
-The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Auto-imports are still planned.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
+The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Add registration imports manually in the alpha.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
 
 [Release verification](release-verification.md) lists the evidence, how to try and restore either tool, and the remaining project-reference and release prerequisites.
 
-### What's outside the first release
+### Out of scope
 
-The first release excludes JavaScript-first projects, full framework-specific discovery beyond Lit and running the analyzer in a browser. In TypeScript projects, the analyzer already inspects JavaScript in installed dependencies to recover attribute names and aliases that `.d.ts` files may omit.
+We have no plans to support JavaScript-first projects or run the analyzer in a browser. In TypeScript projects, the analyzer already inspects JavaScript in installed dependencies to recover attribute names and aliases that `.d.ts` files may omit.
+
+We may extend support beyond Lit to other frameworks in the future.
+
+### What to change when migrating
+
+- [Move your CLI configuration](cli-migration.md) and check which project and files the command selects. Use `--show-incomplete` to see checks the analyzer could not finish.
+- Review [nullable URL segments](#nullable-attribute-values) and [Boolean bindings](#boolean-attribute-targets) before suppressing new diagnostics. For a registered generic class, [declare the tag's concrete type](#generic-element-registration).
+- [Import the module that registers each element](#registration-imports). If a referenced project loses its emitted declarations, rebuild it and recheck the consuming project. [Editor recovery is still open in #77](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/77).
 
 ## Choosing a VS Code extension
 
 Keep lit-plugin if you use the classic TypeScript service or rely on auto-imports for custom elements. The TS7 extension uses TypeScript Native Preview.[^setup] It can warn about a missing import in strict mode, but you need to add the import yourself.
 
-**Local components.** In the [counter example](../packages/vscode-extension/MARKETPLACE.md#try-a-binding), both extensions suggested `.count`, showed its `number` type on hover and jumped to the field with **F12**. Both flagged the string and cleared the error as soon as we made this edit, before saving.
+**Local components.** In the [counter example](../packages/vscode-extension/MARKETPLACE.md#try-a-binding), both extensions suggested `.count`, showed its `number` type on hover and jumped to the field with **F12**. Both flagged the string and cleared the error after this edit, before saving.
 
 ```diff
 -html`<counter-element .count=${'bad'}></counter-element>`;
 +html`<counter-element .count=${2}></counter-element>`;
 ```
 
-**Installed components.** We tested two string properties on the same Material Web button. The button inherits `.value` from a form submission mixin.[^editor]
+**Installed components.** The comparison covers two string properties on the same Material Web button. The button inherits `.value` from a form submission mixin.[^editor]
 
 ```ts
 import {html} from 'lit';
@@ -53,13 +63,13 @@ html`<md-filled-button .value=${String(itemId)}></md-filled-button>`;
 | Hover over `.value`                     | No hover information   | Shows `string` and the property description |
 | Press **F12** on `.value`               | No definition found    | Opens the inherited declaration             |
 
-We ran lit-plugin with the classic TypeScript service and no Native Preview installed. Outside the template, both TypeScript services flagged `button.value = itemId` and found the same declaration.
+The comparison used lit-plugin with the classic TypeScript service and no Native Preview installed. Outside the template, both TypeScript services flagged `button.value = itemId` and found the same declaration.
 
-**Completion speed.** TS7 had a lower median response time in all 19 editing scenarios we tested. Timing stopped when the extension returned suggestions, before VS Code displayed them.[^speed]
+**Completion speed.** TS7 had a lower median response time in all 19 measured editing scenarios. Timing stopped when the extension returned suggestions, before VS Code displayed them.[^speed]
 
 ## CLI results on Material Web
 
-We tested both CLIs on Material Web 2.5.0 with their default settings.[^material]
+Both CLIs used their default settings on Material Web 2.5.0.[^material]
 
 | Test                                             | `lit-analyzer` 2.0.3 |     TS7 |
 | ------------------------------------------------ | -------------------: | ------: |
@@ -84,6 +94,40 @@ Checked 219 files. 3 errors. 18 warnings.
 ```
 
 ## Where behavior differs
+
+### Nullable attribute values
+
+A missing account ID can turn a link to one account into a link to the entire account list. With TypeScript strict null checks enabled, try these expressions in a Lit project.
+
+```ts
+import {html, nothing} from 'lit';
+
+declare const id: string | undefined;
+
+html`<a href=${id}>Account</a>`; // Both CLIs report a nullable value
+html`<a href="/accounts/${id}">Account</a>`; // Only TS7 reports it
+```
+
+When `id` is undefined, Lit writes empty text for the expression. The first link gets an empty `href`. The second keeps `/accounts/`. Choose what the link should do when the ID is missing.
+
+```ts
+html`<a href="/accounts/${id ?? ''}">Accounts</a>`; // Keep the list URL
+html`<a href="/accounts/${id ?? nothing}">Account</a>`; // Remove href
+```
+
+**TL;DR** — The [legacy rule][legacy-nullable] checks a nullable expression that supplies the whole attribute. [TS7 also checks expressions mixed with text](../packages/analyzer-core/src/template/rules/no-nullable-attribute-binding/rule.test.ts). Lit [removes the entire attribute](https://lit.dev/docs/templates/expressions/#removing-attribute) if any part evaluates to `nothing`.
+
+### Boolean attribute targets
+
+In `<input ?type=${flag}>`, a Boolean flag toggles whether `type` exists. The input needs a type name such as `email`. Legacy reports a general type mismatch. TS7 reports `no-invalid-boolean-binding` because the attribute itself is the wrong target, even when the value is Boolean.
+
+**TL;DR** — [Use a presence binding](../packages/analyzer-core/src/template/rules/no-invalid-boolean-binding/rule.test.ts) for `?disabled=${flag}` and a string for `type=${flag ? 'email' : 'text'}`. Review the rule ID if you previously changed the severity of type mismatches.[^boolean]
+
+### Registration imports
+
+Suppose `other.js` calls `customElements.define('x-other', Other)`. The legacy editor can offer an import fix for `<x-other></x-other>`. In strict mode TS7 warns when it finds the registration but cannot trace a static runtime import to it. A type-only import disappears during compilation.
+
+**TL;DR** — Add `import './other.js'` yourself. [The import tests](../packages/analyzer-core/src/template/rules/no-missing-import/rule.test.ts) show direct and indirect paths. A separate bootstrap or a dynamic import may run outside the paths the checker can follow.
 
 ### Bindings and templates
 
@@ -123,7 +167,7 @@ declare const other: typeof d;
 other.lit.html`<input .value=${42} />`; // No automatic Lit analysis
 ```
 
-An explicit `htmlTemplateTags` entry for `other.lit.html` enables analysis of that wrapper.
+**TL;DR** — Legacy recognizes configured tag spellings. TS7 [checks where the tag came from](../tests/rendering-helpers.test.ts). For an unrecognized wrapper, add an explicit `htmlTemplateTags` entry for `other.lit.html`.
 
 ### Directive placement and call signatures
 
@@ -147,123 +191,52 @@ html`<input type="number" .valueAsNumber=${live(42)} />`; // Valid
 html`<div>${unsafeHTML(42)}</div>`; // TypeScript rejects the argument
 ```
 
-The [legacy rule](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/rules/no-invalid-directive-binding.ts#L89-L101) rejects both directives in `title`. Lit restricts [`cache`](https://lit.dev/docs/templates/directives/#cache) to children and allows [`asyncReplace`](https://lit.dev/docs/templates/directives/#asyncReplace) in attributes. TS7 reports `unsupported-lit-binding-value` for the stream because it cannot yet check the values written asynchronously.
+The [legacy rule](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/lib/rules/no-invalid-directive-binding.ts#L89-L101) rejects both directives in `title`. Lit restricts [`cache`](https://lit.dev/docs/templates/directives/#cache) to children and allows [`asyncReplace`](https://lit.dev/docs/templates/directives/#asyncreplace) in attributes. TS7 reports `unsupported-lit-binding-value` for the stream because it cannot yet check the values written asynchronously.
+
+**TL;DR** — Keep `cache` in child content. For `asyncReplace`, review the emitted values when TS7 [reports an incomplete check](../tests/rendering-helpers.test.ts).
 
 ### Rendering helpers in child parts
 
-Save the three examples below in a Lit project with a `tsconfig.json`. Run the CLI commands at the end of this section from that project.
+Both CLIs check property bindings inside a template returned by `repeat`. **TS7 also checks what the callback returns.** In the first example, only TS7 caught the misplaced `ref`.
 
-**`bindings.ts` — a binding inside a callback.** Each of the five callbacks writes a number to `input.value`, which expects a string. Each write triggers `no-incompatible-type-binding`.
-
-```ts
-import {html} from 'lit';
-import {map} from 'lit/directives/map.js';
-import {repeat} from 'lit/directives/repeat.js';
-import {when} from 'lit/directives/when.js';
-
-declare const ready: boolean;
-declare const n: number;
-const key = (n: number) => n;
-
-html`<div>${when(ready, () => html`<input .value=${n} />`)}</div>`;
-html`<div>${map([1], (n) => html`<input .value=${n} />`)}</div>`;
-html`<div>${[1].map((n) => html`<input .value=${n} />`)}</div>`;
-html`<div>${repeat([1], (n) => html`<input .value=${n} />`)}</div>`;
-html`<div>${repeat([1], key, (n) => html`<input .value=${n} />`)}</div>`;
-```
-
-Converting the number to a string fixes each write.
-
-```diff
--html`<input .value=${n} />`
-+html`<input .value=${String(n)} />`
-```
-
-In [Catalog](../tests/fixtures/reference/apps/catalog/src/main.ts#L22), the [CLI](../tests/scenarios/reference-apps.ts) and [editor](../tests/editor/shared-card-driver.ts) both flag `.item=${product}` when the card's declared property type changes from `Product` to `string`.
-
-**`unknown.ts` — a callback that returns `unknown`.** The analyzer reports `binding-type-unavailable` once for each child expression.
+A _child part_ is a slot for content between tags. Returning `ref(r)` directly puts it inside the `div` as content. The directive needs an element to reference. Put it in the opening tag of the element you want to capture.
 
 ```ts
 import {html} from 'lit';
-import {map} from 'lit/directives/map.js';
-import {when} from 'lit/directives/when.js';
-
-declare const ready: boolean;
-declare const result: unknown;
-
-html`<div>${when(ready, () => result)}</div>`;
-html`<div>${map([1], () => result)}</div>`;
-html`<div>${[1].map(() => result)}</div>`;
-```
-
-**`repeat.ts` — the same callback with `repeat`.** Both calls report `binding-type-unavailable`. The [analyzer](../packages/analyzer-core/src/template/semantics/rendering.ts) checks the value returned by `render`. The key identifies a row and contributes no child content.
-
-```ts
-import {html} from 'lit';
-import {repeat} from 'lit/directives/repeat.js';
-
-declare const result: unknown;
-
-const key = (n: number) => n;
-const render = () => result;
-
-html`<div>${repeat([1], render)}</div>`;
-html`<div>${repeat([1], key, render)}</div>`;
-```
-
-```sh
-# Exit 1, five binding errors before the fix
-pnpm exec ts7-lit-analyzer --strict --fail-on-incomplete bindings.ts
-
-# Exit 1, three incomplete checks
-pnpm exec ts7-lit-analyzer --strict --fail-on-incomplete unknown.ts
-
-# Exit 1, two incomplete checks
-pnpm exec ts7-lit-analyzer --strict --fail-on-incomplete repeat.ts
-```
-
-The legacy CLI reported no problems in `unknown.ts` and `repeat.ts`. Both analyzers found all five invalid writes in `bindings.ts`. Only TS7 flags the misplaced `ref` in the first example below. The second places the reference on the element.
-
-```ts
-import {html} from 'lit';
-import {ref, createRef} from 'lit/directives/ref.js';
+import {createRef, ref} from 'lit/directives/ref.js';
 import {repeat} from 'lit/directives/repeat.js';
 
 const r = createRef();
-html`<div>${repeat([1], () => ref(r))}</div>`; // Invalid child
-html`<div>
-  ${repeat(
-    [1],
-    (n) => n,
-    (n) => html`<span ${ref(r)}>${n}</span>`
-  )}
-</div>`; // Valid
+const key = (n: number) => n;
+declare const result: unknown;
+
+html`<div>${repeat([1], () => ref(r))}</div>`;
+html`<div>${repeat([1], (n) => html`<span ${ref(r)}>${n}</span>`)}</div>`;
+html`<div>${repeat([1], (n) => html`<input .value=${n} />`)}</div>`;
+html`<div>${repeat([1], key, () => result)}</div>`;
 ```
 
-Directly nested `repeat` calls preserve the inner result. If the third argument can be `undefined`, Lit may use the second argument as the renderer. With `strictNullChecks` disabled, the analyzer needs evidence that the third argument is a definite function, such as an inline arrow or a constant initialized with one. Otherwise coverage can remain incomplete.
+| What the callback returns                     | Legacy CLI 2.0.3 (strict) | TS7 CLI (strict)                             |
+| --------------------------------------------- | ------------------------- | -------------------------------------------- |
+| `ref(r)` as child content                     | No finding                | Error, `no-invalid-directive-binding`        |
+| A `span` with `ref(r)` on its opening tag     | No finding                | No finding                                   |
+| An `input` with a number assigned to `.value` | Type error                | Type error, `no-incompatible-type-binding`   |
+| A value typed as `unknown`                    | No finding                | Incomplete check, `binding-type-unavailable` |
 
-```ts
-import {html} from 'lit';
-import {repeat} from 'lit/directives/repeat.js';
+For the third example, use `.value=${String(n)}`. Both CLIs also caught this mistake in templates returned by `when`, Lit's `map` and `Array.map`.
 
-declare const ready: boolean;
-declare const unknownResult: unknown;
-const maybe = ready ? () => 'ok' : undefined;
+**An incomplete check means TS7 could not verify the value.** The last example alone produces zero errors. Legacy has no equivalent coverage report. To see the difference, save the snippet as `render.ts` in a Lit project with a `tsconfig.json` and keep only the last `html` expression.
 
-html`<div>${repeat([1], () => repeat([1], (n) => n))}</div>`; // Complete
-html`<div>${repeat([1], () => unknownResult, maybe)}</div>`; // Incomplete
-html`<div>
-  ${repeat(
-    [1],
-    () => unknownResult,
-    () => 'ok'
-  )}
-</div>`; // Complete
+```sh
+pnpm exec ts7-lit-analyzer --strict --show-incomplete render.ts # Exit 0
+pnpm exec ts7-lit-analyzer --strict --show-incomplete --fail-on-incomplete render.ts # Exit 1
 ```
 
-For a verified two-argument [`when`](../tests/conditional-children.test.ts), the analyzer checks the callback result and the omitted branch (`undefined`) even when TypeScript infers `unknown` for the call. For a direct Lit [`map`](../tests/rendering-helpers.test.ts), it checks the callback result even when the public generator type has an unknown yield.
+With [`repeat(items, key, render)`](../tests/rendering-helpers.test.ts), the key identifies the row. Only `render` supplies content. If the third argument can be `undefined`, Lit may use the second argument as the renderer, so TS7 checks both possibilities. With `strictNullChecks` off, an inline arrow or a constant initialized with one can establish that the third argument is a function.
 
-The [pinned legacy CLI](research/2026-12-26-rendering-helpers.md) reported zero problems for the [five rendering examples](../tests/fixtures/reference/apps/playground/examples/rendering.ts). It has no equivalent coverage report. TS7 checks the callback result of a direct Lit `map`, the content passed to `cache` and `keyed`, and the possible fulfillments and fallback of `until`. Both profiles pass these examples with `--fail-on-incomplete`. That flag still fails the [unknown callback and fulfillment](../tests/fixtures/reference/apps/playground/examples/rendering-unknown.ts). Stored generators with unknown yields, unverified directive calls and unresolved thenables can leave checks incomplete.
+Unknown callback results also leave checks incomplete for [`when`](../tests/conditional-children.test.ts), Lit's `map` and `Array.map`. The [rendering examples](../tests/fixtures/reference/apps/playground/examples/rendering.ts) and [unknown results](../tests/fixtures/reference/apps/playground/examples/rendering-unknown.ts) show which `map`, `cache`, `keyed` and `until` cases pass [the coverage check](research/2026-12-26-rendering-helpers.md).
+
+**TL;DR** — Check what each [renderer returns](../tests/rendering-helpers.test.ts). Place `ref` on the element and inspect incomplete results before relying on a clean run.
 
 ### Generic data attributes
 
@@ -281,7 +254,9 @@ html`<div ?data-loading=${'false'}></div>`; // Rejected because 'false' is a tru
 html`<div data-loading=${busy}></div>`; // Rejected because the value is a boolean
 ```
 
-Both TS7 profiles accept `boolean | null | undefined` for a generic presence binding on a resolved HTML, custom or SVG element. A declared alias or a configured HTML attribute keeps its own semantics. Legacy accepts all four expressions. [Browser and CLI comparison](research/2026-12-26-data-presence.md)
+Legacy accepts all four expressions. TS7 accepts `boolean | null | undefined` for a generic presence binding on a resolved HTML, custom or SVG element. A declared alias or a configured HTML attribute keeps its own semantics. [Browser and CLI comparison](research/2026-12-26-data-presence.md)
+
+**TL;DR** — Use [Boolean presence](../tests/fixtures/reference/apps/playground/examples/data-presence.ts) for a toggle. Convert values to text for a stored data attribute.
 
 ### Component discovery
 
@@ -290,7 +265,9 @@ Both TS7 profiles accept `boolean | null | undefined` for a generic presence bin
 | A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.     |
 | A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Recognizes `aka` and warns about `typo` in both forms.        | Recognizes `aka`, warns about `typo` and checks the declared property type as for inline options.[^property-options] |
 
-[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#60](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/60) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/21).
+[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#60](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/60) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer/test/metadata-inheritance.test.ts) cover linked and copied packages.
+
+**TL;DR** — When `.d.ts` declares a property such as `ready`, bind `.ready` directly or ship evidence of its attribute alias. [Declaration recovery](../tests/declaration-metadata.test.ts) needs that evidence to recognize `?is-ready`. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/21).
 
 ### VS Code and styles
 
@@ -355,7 +332,7 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | Markup folding                                | [Outlining visitor][legacy-fold] and 2.0.3 probe.                                                                                                          | [Core][fold-core] locates paired bodies. [VS Code][fold-editor] folds whole lines alongside TypeScript ranges.                                                                                                                                                                                                                                               |
 | HTML formatting                               | 2.0.3 analyzer probe, no upstream fixture.                                                                                                                 | [VS Code][format-editor] adds [HTML indentation][format-core] to Native Preview document and selection edits.                                                                                                                                                                                                                                                |
 | Unsaved buffers and invalidation              | Partially verified for [unsaved edits to the counter](#choosing-a-vs-code-extension).                                                                      | [Independent project changes](../packages/vscode-extension/e2e/selective.ts), [current coverage][editor-providers] and [restored tabs](../packages/vscode-extension/e2e/reload-driver.ts) have real-host controls.                                                                                                                                           |
-| Project references                            | Pending for the built-package reference case.                                                                                                              | Source-backed cases have scoped coverage. The built UI example still exits 2 in the CLI and a separate editor refresh case remains open. [Reference limits](release-verification.md#open-limits-and-dependencies)                                                                                                                                            |
+| Project references                            | Pending for the built-package reference case.                                                                                                              | Source-backed cases have scoped coverage. The built UI example exits 2 in the CLI. [Editor recovery after declaration loss](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/77) remains open. [Reference limits](release-verification.md#open-limits-and-dependencies)                                                                           |
 | Public indexing API                           | Pinned [indexer tests][legacy-index].                                                                                                                      | [`indexFile`][index-guide] exports verified markup references in source order. [TS7 cases][index-tests] cover both modes.                                                                                                                                                                                                                                    |
 
 In a direct 2.0.3 analyzer check, a dynamic tag could produce a synthetic closing name, and a closing tag separated from its opener by an expression could be duplicated. TS7 requires a directly written name and skips matched opening tags even across interpolations.
@@ -450,7 +427,7 @@ With VS Code 1.140.0, Native Preview 1.0.2 and SDK 7.1.0-beta, the native docume
 [format-core]: ../packages/analyzer-core/test/markup-formatting.test.ts
 [format-editor]: ../packages/vscode-extension/e2e/formatting.ts
 [legacy-index]: https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/lit-analyzer/src/test/indexer/index-entries.ts
-[index-guide]: ../packages/analyzer-core/README.md#index-markup-references
+[index-guide]: ../docs/analyzer-core-api.md#index-markup-references
 [index-tests]: ../packages/analyzer-core/test/markup-index.test.ts
 [index-client]: ../tests/installed-consumer.ts
 [fix-tests]: ../packages/analyzer-core/test/markup-actions.test.ts
@@ -548,6 +525,8 @@ A concrete subclass such as `class Numbers extends ItemList<number> {}` needs no
 
 The rule checks for a missing entry. To check bindings, the analyzer also needs the entry to identify the registered class unambiguously. Until it does, writes to known properties on the generic component remain incomplete, including writes to fields with fixed types. Setting the rule to `off` hides the registration error and leaves [binding coverage](../tests/generic-property-writes.test.ts) unchanged.
 
+**TL;DR** — Legacy has no dedicated generic registration rule. [Declare the tag mapping](../packages/analyzer-core/src/template/rules/no-missing-generic-element-type-definition/rule.test.ts) so TS7 can [check property writes](../tests/generic-property-writes.test.ts) against the intended type arguments.
+
 ### Rule coverage gaps
 
 The legacy baseline has executable tests for 18 of the 23 IDs. Five need separate treatment.
@@ -609,7 +588,7 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 
 </details>
 
-[^roadmap]: [Issue #10 tracks editor features and the public indexing API](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10).
+[^roadmap]: [Issue #82 tracks the registration import Quick Fix for beta](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/82).
 
 [^active-file]: The [legacy command](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/vscode-lit-plugin/src/extension.ts#L201-L218) asks for a path or glob and runs the CLI in a terminal. In TS7, [analyze the active file](../packages/vscode-extension/MARKETPLACE.md#analyze-the-active-file) to include eligible unsaved edits. Use the [CLI](../packages/analyzer-cli/README.md) to check a directory or glob on disk. Tests cover the [active editor](../packages/vscode-extension/e2e/providers.ts), [independent projects](../packages/vscode-extension/e2e/selective.ts) and [installed VSIX](../packages/vscode-extension/test/packaging/installed-driver.ts).
 

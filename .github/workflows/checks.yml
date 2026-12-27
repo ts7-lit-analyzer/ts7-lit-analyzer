@@ -71,6 +71,7 @@ jobs:
       - name: Build, typecheck and lint
         if: &full needs.scope.outputs.mode == 'full'
         run: |
+          pnpm change check
           pnpm build
           pnpm typecheck
           pnpm lint

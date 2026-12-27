@@ -6,6 +6,10 @@
     "declarationMap": false,
     "types": ["node", "vscode"]
   },
-  "include": ["tests/**/*.ts", "packages/*/vitest.config.ts"],
+  "include": [
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "packages/*/vitest.config.ts"
+  ],
   "exclude": ["tests/fixtures"]
 }

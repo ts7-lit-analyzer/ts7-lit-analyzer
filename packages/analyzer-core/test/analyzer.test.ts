@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
 import {
@@ -16,7 +17,12 @@ import {
 } from '@ts7-lit-analyzer/analyzer-core';
 
 test('exports the analyzer package version', () => {
-  assert.equal(analyzerPackageVersion, '0.0.0');
+  assert.equal(
+    analyzerPackageVersion,
+    JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    ).version
+  );
 });
 
 test('project settings accept exactly the built-in rules', () => {

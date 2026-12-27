@@ -1,7 +1,6 @@
 {
   "name": "@ts7-lit-analyzer/analyzer-cli",
-  "version": "0.0.0",
-  "private": true,
+  "version": "1.0.0-alpha.0",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -30,5 +29,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
+  },
+  "description": "Check Lit templates from the command line and in CI with TypeScript 7.",
+  "license": "BSD-3-Clause",
+  "homepage": "https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/tree/main/packages/analyzer-cli",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ts7-lit-analyzer/ts7-lit-analyzer.git",
+    "directory": "packages/analyzer-cli"
   }
 }

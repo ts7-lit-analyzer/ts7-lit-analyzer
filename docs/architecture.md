@@ -6,7 +6,7 @@ The CLI and VS Code extension use the same rules to check Lit templates. For pro
 
 The analyzer checks Lit templates in TypeScript projects. It discovers component APIs from source files and installed dependencies, including declarations and JavaScript. Discovery reads code without executing it.
 
-The first release targets the developer experience of `lit-analyzer` and `lit-plugin`. JavaScript-first projects, full support for frameworks beyond Lit and a browser host are outside its scope. The [compatibility guide](parity.md) distinguishes verified behavior from remaining gaps.
+The first release targets the developer experience of `lit-analyzer` and `lit-plugin`. JavaScript-first projects and a browser host are outside the project's scope. We may support other frameworks in the future. The [compatibility guide](parity.md) distinguishes verified behavior from remaining gaps.
 
 ## Architecture
 
@@ -57,7 +57,7 @@ The [language selector](../packages/analyzer-core/src/template/language.ts) also
 1. **Select the files to check.** The CLI selects saved files in one configured project. VS Code checks open project files and includes unsaved changes. Other files in the program can supply component types and registrations even if the host never asks to check their templates.
 2. **Locate the binding.** The core recognizes Lit tags through imports, aliases and re-exports. It also accepts configured tag names. It builds virtual markup and stylesheet documents and maps their contents to UTF-16 offsets in the original file. Each markup element and its bindings share a namespace. [Lit SVG fragments](svg.md) start in SVG, while HTML templates enter SVG at `<svg>`.
 3. **Resolve the target.** The core uses the project's `HTMLElementTagNameMap` or `SVGElementTagNameMap` to distinguish native elements such as HTML and SVG anchors. For custom elements in HTML, the [component registry](component-registry.md) supplies the tag and its members. With lazy discovery, the core requests details for the components the selected templates use. An installed package can supply property types through declarations and attribute names through JavaScript or a Custom Elements Manifest. A type printed in a manifest cannot replace a checker type.
-4. **Apply the rule.** A property write can use the setter type even when the getter returns a different type. An attribute binding can depend on how Lit converts text into a property value. Each [rule](../packages/analyzer-core/README.md#adding-a-rule) decides when to report a problem and which source range to highlight.
+4. **Apply the rule.** A property write can use the setter type even when the getter returns a different type. An attribute binding can depend on how Lit converts text into a property value. Each [rule](../docs/adding-a-rule.md#adding-a-rule) decides when to report a problem and which source range to highlight.
 5. **Return results.** The core separates diagnostics from checks it could not complete. The CLI can fail a run on incomplete coverage. VS Code reports coverage gaps in Output and displays diagnostics in Problems.
 
 Discovery can find a component registered in another file even if the template never imports it. The optional missing-import rule checks static import paths separately. Neither check can prove that the registration module runs at runtime.

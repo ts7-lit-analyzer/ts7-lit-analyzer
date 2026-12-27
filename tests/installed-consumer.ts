@@ -1,6 +1,7 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, lstatSync, readFileSync} from 'node:fs';
 import {
   link,
   stat,
@@ -26,11 +27,12 @@ import type {
 } from '../packages/cem-analyzer/dist/index.js';
 
 const workspaceRoot = fileURLToPath(new URL('../', import.meta.url));
+const release = process.env.LIT_RELEASE_DIR;
 const packageNames = [
   'analyzer-core',
   'cem-analyzer',
   'analyzer-cli',
-  'vscode-extension',
+  ...(release ? [] : ['vscode-extension']),
 ];
 
 const temporaryDirectory = await mkdtemp(join(tmpdir(), 'ts7-lit-pack-'));
@@ -52,7 +54,47 @@ try {
     )
   );
 
+  const expectedVersion: string = JSON.parse(
+    readFileSync(
+      join(workspaceRoot, 'packages/analyzer-core/package.json'),
+      'utf8'
+    )
+  ).version;
+  const published = release && join(release, 'npm');
+  const hashes = release
+    ? JSON.parse(readFileSync(join(release, 'hashes.json'), 'utf8'))
+    : {};
+  if (published) {
+    assert.deepEqual(
+      (await readdir(published)).sort(),
+      packageNames
+        .map(
+          (name) => 'ts7-lit-analyzer-' + name + '-' + expectedVersion + '.tgz'
+        )
+        .sort()
+    );
+  }
+
   const archives = packageNames.map((packageName) => {
+    if (published) {
+      const filename =
+        'ts7-lit-analyzer-' + packageName + '-' + expectedVersion + '.tgz';
+      const archive = join(published, filename);
+      assert.ok(lstatSync(archive).isFile());
+      assert.equal(
+        createHash('sha256').update(readFileSync(archive)).digest('hex'),
+        hashes['npm/' + filename]
+      );
+      const pkg = JSON.parse(
+        execFileSync('tar', ['-xOf', archive, 'package/package.json'], {
+          encoding: 'utf8',
+        })
+      );
+      assert.equal(pkg.name, '@ts7-lit-analyzer/' + packageName);
+      assert.equal(pkg.version, expectedVersion);
+      return archive;
+    }
+
     const output = execFileSync(
       'pnpm',
       ['pack', '--pack-destination', archiveDirectory],
@@ -89,7 +131,7 @@ try {
     commander: cliRequire,
     'jsonc-parser': coreRequire,
     '@jridgewell/sourcemap-codec': coreRequire,
-    semver: extensionRequire,
+    ...(release ? {} : {semver: extensionRequire}),
     'custom-elements-manifest': discoveryRequire,
     parse5: coreRequire,
     'vscode-css-languageservice': coreRequire,
@@ -149,6 +191,29 @@ try {
   );
   const heldCore = join(temporaryDirectory, 'analyzer-core');
   await rename(corePath, heldCore);
+
+  async function example(name: string) {
+    const readme = await readFile(
+      join(
+        consumerDirectory,
+        'node_modules/@ts7-lit-analyzer',
+        name,
+        'README.md'
+      ),
+      'utf8'
+    );
+    const snippet = readme.match(/```js\n([\s\S]*?)\n```/);
+    assert.ok(snippet, 'Missing executable quick start for ' + name);
+    return execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', snippet[1]],
+      {cwd: consumerDirectory, encoding: 'utf8', timeout: 30000}
+    );
+  }
+
+  if (release) {
+    assert.match(await example('cem-analyzer'), /ui-counter/);
+  }
   function checkDeclarations(...sources: string[]) {
     const checked = spawnSync(
       process.execPath,
@@ -204,7 +269,7 @@ export function query(result: engine.DiscoveryResult) {
 
   checkDeclarations(discoveryProbe);
   const discoveryPackage = await import(pathToFileURL(discoveryProbe).href);
-  assert.equal(discoveryPackage.cemAnalyzerTs7PackageVersion, '0.0.0');
+  assert.equal(discoveryPackage.cemAnalyzerTs7PackageVersion, expectedVersion);
   assert.ok(!('registrationLayout' in discoveryPackage));
   assert.ok(!('successorView' in discoveryPackage));
   assert.ok(!('componentEntry' in discoveryPackage));
@@ -325,7 +390,7 @@ html\`<packed-element .value=\${size("hello")}></packed-element>\`;`,
   );
   assert.equal(
     cliManifest.dependencies['@ts7-lit-analyzer/analyzer-core'],
-    '0.0.0'
+    expectedVersion
   );
 
   assert.equal(cliManifest.dependencies.commander, '14.0.3');
@@ -350,7 +415,7 @@ html\`<packed-element .value=\${size("hello")}></packed-element>\`;`,
   );
   assert.equal(
     coreManifest.dependencies['@ts7-lit-analyzer/cem-analyzer'],
-    '0.0.0'
+    expectedVersion
   );
   assert.equal(coreManifest.dependencies['custom-elements-manifest'], '2.1.0');
   assert.equal(
@@ -626,19 +691,25 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
   );
   assert.match(data, /@vscode\/web-custom-data@0\.4\.13/);
   assert.match(data, /A space-separated list of the classes/);
-  const extension = join(consumerDirectory, 'node_modules/ts7-lit-extension');
-  for (const file of ['index.js', 'index.d.ts', 'THIRD_PARTY_NOTICES.txt']) {
-    await readFile(join(extension, 'dist', file));
-  }
+  if (!release) {
+    const extension = join(consumerDirectory, 'node_modules/ts7-lit-extension');
+    for (const file of ['index.js', 'index.d.ts', 'THIRD_PARTY_NOTICES.txt']) {
+      await readFile(join(extension, 'dist', file));
+    }
 
-  for (const directory of [
-    '.test-dist',
-    '.vscode-test',
-    'src',
-    'test',
-    'fixtures',
-  ]) {
-    assert.equal(existsSync(join(extension, directory)), false, directory);
+    for (const directory of [
+      '.test-dist',
+      '.vscode-test',
+      'src',
+      'test',
+      'fixtures',
+    ]) {
+      assert.equal(existsSync(join(extension, directory)), false, directory);
+    }
+  } else {
+    assert.ok(
+      !existsSync(join(consumerDirectory, 'node_modules/ts7-lit-extension'))
+    );
   }
 
   const corePackage = await import(pathToFileURL(coreProbe).href);
@@ -685,7 +756,7 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
     await conflictSession.dispose();
   }
 
-  assert.equal(corePackage.analyzerPackageVersion, '0.0.0');
+  assert.equal(corePackage.analyzerPackageVersion, expectedVersion);
   const unfinished = 'html`<x-ca';
   assert.equal(
     corePackage.possibleTemplate(unfinished, unfinished.length),
@@ -883,7 +954,7 @@ customElements.define('packed-element', PackedElement);`,
 
   const version = runCli('--version');
   assert.equal(version.status, 0);
-  assert.equal(version.stdout, 'ts7-lit-analyzer 0.0.0\n');
+  assert.equal(version.stdout, 'ts7-lit-analyzer ' + expectedVersion + '\n');
 
   const lit = join(consumerDirectory, 'node_modules/lit-html');
   await mkdir(lit);
@@ -916,8 +987,13 @@ customElements.define('packed-element', PackedElement);`,
         expression +
         '}></ui-counter>`;'
     );
+    if (release && name === 'valid') {
+      assert.match(await example('analyzer-core'), /ui-counter/);
+      const quickStart = runCli();
+      assert.equal(quickStart.status, 0, quickStart.stdout);
+      assert.match(quickStart.stdout, /0 problems/);
+    }
   }
-
   const valid = runCli('valid.ts');
   assert.equal(valid.status, 0);
   assert.match(
