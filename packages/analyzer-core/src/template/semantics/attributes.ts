@@ -104,7 +104,7 @@ export async function attributeFacts(
         continue;
       }
 
-      if ('payload' in item || item.flags & (TypeFlags.Never | TypeFlags.Any)) {
+      if (item.flags & (TypeFlags.Never | TypeFlags.Any)) {
         continue;
       }
 

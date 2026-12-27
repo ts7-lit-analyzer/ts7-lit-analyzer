@@ -45,7 +45,7 @@ export type Requirement = 'configurations' | 'events' | 'slots';
 /** Synchronous, ordered checks. A match excludes fallback diagnostics even when muted. */
 export interface PartChecks {
   syntax(part: Part): Finding | undefined;
-  directive(part: Part, name: string, arity: number): Finding | undefined;
+  directive(part: Part, name: string): Finding | undefined;
   attribute(part: Part, facts: AttributeFacts): Finding | undefined;
 }
 

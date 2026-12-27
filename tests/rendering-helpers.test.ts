@@ -11,6 +11,7 @@ const header =
   imports +
   `
 import {map} from 'lit/directives/map.js';
+import {repeat} from 'lit/directives/repeat.js';
 import {cache} from 'lit/directives/cache.js';
 import {keyed} from 'lit/directives/keyed.js';
 import {until} from 'lit/directives/until.js';
@@ -27,6 +28,7 @@ const view = html\`<span>OK</span>\`;
 const barrel = {
   'barrel.ts': `
 export {map as each} from 'lit/directives/map.js';
+export {repeat as rows} from 'lit/directives/repeat.js';
 export {cache} from 'lit/directives/cache.js';
 export {keyed} from 'lit/directives/keyed.js';
 export {until as wait} from 'lit/directives/until.js';
@@ -151,7 +153,6 @@ for (const mode of ['lazy', 'eager'] as const) {
       child('until(pending, view)'),
       '}',
       ...opaque.map(child),
-      markup('<input .value=${cache("ok")}>'),
     ].join('\n');
 
     const {analyze} = await project(t, source, mode);
@@ -165,8 +166,291 @@ for (const mode of ['lazy', 'eager'] as const) {
       [
         ...unknown.map((expression) => [unavailable, expression]),
         [unavailable, 'until(pending, view)'],
-        ...[...opaque, 'value'].map((expression) => [unsupported, expression]),
+        ...opaque.map((expression) => [unsupported, expression]),
       ]
+    );
+  });
+
+  test(`${mode} nested namespaces identify exported tags and directives but not borrowed objects`, async (t) => {
+    const source = [
+      "import * as d from './tags.js';",
+      "import {live} from 'lit/directives/live.js';",
+      "import {ref} from 'lit/directives/ref.js';",
+      'declare const borrowed: typeof d;',
+      'd.lit.html`<input .value=${d.l.live(42)}>`;',
+      'd.lit.html`<input .value=${live?.(42)}>`;',
+      'd.lit.html`<div title=${d.c.cache(1)}>${d.r.ref()}${ref?.()}</div>`;',
+      'd.lit.svg`<circle/>`;',
+      'd.lit.css`div { color: red; }`;',
+      'borrowed.lit.html`<input .value=${42}>`;',
+      'borrowed.lit.svg`<circle/>`;',
+      'borrowed.lit.css`div { color: red; }`;',
+      'd.lit.html`<div title=${borrowed.c.cache(1)}></div>`;',
+    ].join('\n');
+    const {analyze} = await project(t, source, mode, {
+      'tags.ts': `
+        export * as lit from 'lit';
+        export * as l from 'lit/directives/live.js';
+        export * as c from 'lit/directives/cache.js';
+        export * as r from 'lit/directives/ref.js';
+      `,
+    });
+    const result = await analyze();
+    assert.equal(result.documents.length, 5);
+    assert.equal(result.documents[3].elements[0].namespace, 'svg');
+    assert.equal(result.cssDocuments.length, 1);
+    assert.deepEqual(result.ids, [
+      incompatible,
+      incompatible,
+      placement,
+      placement,
+      placement,
+    ]);
+    assert.deepEqual(result.names, [
+      'value',
+      'value',
+      'title',
+      'd.r.ref()',
+      'ref?.()',
+    ]);
+    assert.deepEqual(result.codes, [unsupported]);
+    const muted = await analyze({rules: {[placement]: 'off'}});
+    assert.deepEqual(muted.ids, [incompatible, incompatible]);
+    assert.deepEqual(muted.issues, result.issues);
+    const explicit = await analyze({
+      htmlTemplateTags: ['borrowed.lit.html'],
+      cssTemplateTags: ['borrowed.lit.css'],
+    });
+    assert.equal(explicit.documents.length, 6);
+    assert.equal(explicit.cssDocuments.length, 2);
+    assert.deepEqual(explicit.ids, [...result.ids, incompatible]);
+  });
+
+  test(`${mode} immutable namespace aliases and awaited imports preserve Lit exports`, async (t) => {
+    const source = [
+      "import * as tags from 'lit';",
+      "import * as inputs from 'lit/directives/live.js';",
+      "import * as refs from 'lit/directives/ref.js';",
+      "import * as d from './tags.js';",
+      'const first = (tags);',
+      'const lit: typeof tags = first!;',
+      'const directives = inputs;',
+      'const r = refs;',
+      "const dynamic = await import('lit');",
+      'lit.html`<input .value=${directives.live(42)} />`;',
+      'lit.svg`<rect .id=${42} />`;',
+      'lit.css`div { invalid-color: red; }`;',
+      '(tags).html`<input .value=${(inputs).live(42)} />`;',
+      'tags!.svg`<rect .id=${42} />`;',
+      '((d).lit satisfies typeof tags).html`<input .value=${42} />`;',
+      'dynamic.html`<input .value=${42} />`;',
+      "(await import('lit')).html`<input .value=${(await import('lit/directives/live.js')).live(42)} />`;",
+      'lit.html`<div>${r.ref()}</div>`;',
+    ].join('\n');
+    const {analyze} = await project(t, source, mode, {
+      'tags.ts': "export * as lit from 'lit';",
+    });
+    const result = await analyze();
+    assert.equal(result.documents.length, 8);
+    assert.equal(result.cssDocuments.length, 1);
+    assert.deepEqual(result.codes, []);
+    assert.deepEqual(result.names, [
+      'value',
+      'id',
+      'invalid-color',
+      'value',
+      'id',
+      'value',
+      'value',
+      'value',
+      'r.ref()',
+    ]);
+    assert.equal(result.ids.at(-1), placement);
+  });
+
+  test(`${mode} a borrowed namespace type cannot prove a Lit receiver`, async (t) => {
+    const source = [
+      "import * as tags from 'lit';",
+      "import * as inputs from 'lit/directives/live.js';",
+      'declare const borrowed: typeof tags;',
+      'declare const other: typeof inputs;',
+      'declare const promise: Promise<typeof tags>;',
+      "import * as lookalike from './other.js';",
+      'const annotated: typeof inputs = lookalike;',
+      'const alias = (borrowed)!;',
+      'const directives = other;',
+      'let mutable = tags;',
+      'const a: typeof tags = b;',
+      'const b: typeof tags = a;',
+      "const missing: typeof tags = await import('./missing.js');",
+      'alias.html`<input .value=${42} />`;',
+      'mutable.svg`<rect .id=${42} />`;',
+      '(await promise).css`div { invalid-color: red; }`;',
+      'a.html`<input .value=${42} />`;',
+      'missing.html`<input .value=${42} />`;',
+      'tags.html`<input .value=${directives.live(42)} />`;',
+      'tags.html`<input .value=${annotated.live(42)} />`;',
+    ].join('\n');
+    const {analyze} = await project(t, source, mode, {
+      'other.ts':
+        "export declare const live: typeof import('lit/directives/live.js').live;",
+    });
+    const result = await analyze();
+    assert.equal(result.documents.length, 2);
+    assert.equal(result.cssDocuments.length, 0);
+    assert.deepEqual(result.ids, []);
+    assert.deepEqual(result.codes, [unsupported, unsupported]);
+  });
+
+  test(`${mode} copied tags and directives lack package evidence`, async (t) => {
+    const source = [
+      imports,
+      "import {cache} from './node_modules/lit-html/directives/cache.js';",
+      "import {html as copy} from './node_modules/lit-html/lit-html.js';",
+      'copy`<input .value=${42}>`;',
+      markup('<div title=${cache("hi")}></div>'),
+    ].join('\n');
+    const {analyze} = await project(t, source, mode, {
+      'node_modules/lit-html/directives/cache.d.ts':
+        'export declare const cache: (value: string) => string;',
+      'node_modules/lit-html/lit-html.d.ts':
+        'export declare const html: (strings: TemplateStringsArray, ...values: unknown[]) => unknown;',
+    });
+    const result = await analyze();
+    assert.equal(result.documents.length, 1);
+    assert.deepEqual(result.ids, []);
+    assert.deepEqual(result.codes, []);
+  });
+
+  test(`${mode} cache placement survives aliases and muted checks without a fallback`, async (t) => {
+    const source = [
+      header,
+      "import {cache as store} from './barrel.js';",
+      "import {asyncReplace} from 'lit/directives/async-replace.js';",
+      'declare const messages: AsyncIterable<string>;',
+      'declare const args: [string];',
+      "declare const borrowed: typeof import('lit/directives/cache.js');",
+      markup('<div title=${store(view)}></div>'),
+      markup('<input .value=${cache("ok")}>'),
+      markup('<div ${cache(view)}></div>'),
+      markup('<div id=${cache(...args)}></div>'),
+      markup('<div title=${asyncReplace(messages)}></div>'),
+      markup('<div title=${borrowed.cache(view)}></div>'),
+      '{ function cache() { return "ok"; }',
+      markup('<div title=${cache()}></div>'),
+      '}',
+    ].join('\n');
+    const {analyze} = await project(t, source, mode, barrel);
+    const result = await analyze();
+    assert.deepEqual(result.ids, [placement, placement, placement, placement]);
+    assert.deepEqual(result.names, ['title', 'value', 'cache(view)', 'id']);
+    assert.deepEqual(result.codes, [unsupported, unsupported]);
+    const muted = await analyze({rules: {[placement]: 'off'}});
+    assert.deepEqual(muted.ids, []);
+    assert.deepEqual(muted.issues, result.issues);
+  });
+
+  test(`${mode} repeat checks the renderer and ignores the key`, async (t) => {
+    const misplaced = [
+      'repeat([1], () => ref(createRef()))',
+      'rows([1], n => n, () => ref(createRef()))',
+      'lit.repeat([1], () => ref(createRef()), undefined)',
+    ];
+    const unknown = [
+      'repeat([1], render)',
+      'repeat([1], n => n, render)',
+      'repeat([1], () => Promise.resolve(view))',
+      'repeat([1], n => n, optional)',
+      'borrowed.repeat([1], () => ref(createRef()))',
+    ];
+    const source = [
+      header,
+      "import {rows} from './barrel.js';",
+      "import * as lit from 'lit/directives/repeat.js';",
+      'declare const borrowed: typeof lit;',
+      'declare const optional: undefined | (() => string);',
+      'const render = () => mystery;',
+      child('repeat([1], n => n)'),
+      child('repeat([1], () => ref(createRef()), n => n)'),
+      child('repeat([1], () => view, undefined)'),
+      child('repeat([1], n => html`<input .value=${n}>`)'),
+      ...misplaced.map(child),
+      ...unknown.map(child),
+      '{ function repeat(items: number[], cb: () => unknown) { return "ok"; }',
+      child('repeat([1], () => ref(createRef()))'),
+      '}',
+    ].join('\n');
+    const {analyze} = await project(t, source, mode, barrel);
+    const result = await analyze();
+    assert.deepEqual(result.ids, [
+      incompatible,
+      placement,
+      placement,
+      placement,
+    ]);
+    assert.deepEqual(result.names, ['value', ...misplaced]);
+    assert.deepEqual(
+      result.issues.map(({code, range}) => [code, range]),
+      unknown.map((expression) => [unavailable, span(source, expression)])
+    );
+    const muted = await analyze({rules: {[placement]: 'off'}});
+    assert.deepEqual(muted.ids, [incompatible]);
+    assert.deepEqual(muted.issues, result.issues);
+  });
+
+  for (const strictNullChecks of [true, false]) {
+    test(`${mode} repeat preserves uncertain fallbacks with strictNullChecks=${strictNullChecks}`, async (t) => {
+      const fallback = 'repeat([1], () => mystery, maybe)';
+      const explicit = 'repeat([1], () => mystery, undefined)';
+      const source = [
+        header,
+        'declare const flag: boolean;',
+        'const maybe = flag ? () => view : undefined;',
+        'const render = () => view;',
+        child(fallback),
+        child(explicit),
+        child('repeat([1], () => mystery, render)'),
+        child('repeat([1], () => mystery, () => view)'),
+        child('repeat([1], () => view, undefined)'),
+      ].join('\n');
+      const {analyze} = await project(t, source, mode, {}, {strictNullChecks});
+      const result = await analyze();
+      assert.deepEqual(result.ids, []);
+      assert.deepEqual(
+        result.issues.map(({code, range}) => [code, range]),
+        [fallback, explicit].map((expression) => [
+          unavailable,
+          span(source, expression),
+        ])
+      );
+    });
+  }
+
+  test(`${mode} nested repeat uses only the inferred renderer expression`, async (t) => {
+    const misplaced = [
+      'repeat([1], () => repeat([1], () => ref()))',
+      'map([1], () => repeat([1], n => n, () => ref()))',
+    ];
+    const gaps = [
+      'repeat([1], () => repeat([1], () => mystery))',
+      'repeat([1], (): unknown => repeat([1], () => view))',
+      'repeat([1], () => other())',
+    ];
+    const source = [
+      header,
+      'declare function other(): unknown;',
+      child('repeat([1], () => repeat([1], n => n))'),
+      child('repeat([1], () => (repeat([1], () => view)))'),
+      ...misplaced.map(child),
+      ...gaps.map(child),
+    ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze();
+    assert.deepEqual(result.ids, [placement, placement]);
+    assert.deepEqual(result.names, misplaced);
+    assert.deepEqual(
+      result.issues.map(({code, range}) => [code, range]),
+      gaps.map((expression) => [unavailable, span(source, expression)])
     );
   });
 
@@ -270,6 +554,10 @@ for (const mode of ['lazy', 'eager'] as const) {
       "import {map} from 'lit-html/directives/map.js';",
       "import {cache} from 'lit-html/directives/cache.js';",
       "import {keyed} from 'lit-html/directives/keyed.js';",
+      "import {repeat} from 'lit-html/directives/repeat.js';",
+      "import {ref} from 'lit/directives/ref.js';",
+      child('repeat([1], () => ref())'),
+      child('repeat([1], () => 1)'),
       child('map([1], n => n)'),
       child('cache("ok")'),
       child('keyed(1, "ok")'),
@@ -280,6 +568,8 @@ for (const mode of ['lazy', 'eager'] as const) {
         type: 'module',
         version: '3.3.3',
       }),
+      'node_modules/lit-html/directives/repeat.d.ts':
+        'export declare const repeat: (items: number[], key: () => unknown) => unknown;',
       'node_modules/lit-html/directives/map.d.ts': `
         export declare function map<T>(items: Iterable<T> | undefined,
           f: (value: T, index: number) => unknown): unknown;`,
@@ -292,7 +582,13 @@ for (const mode of ['lazy', 'eager'] as const) {
 
     const result = await analyze();
     assert.deepEqual(result.ids, []);
-    assert.deepEqual(result.codes, [unavailable, unavailable, unavailable]);
+    assert.deepEqual(result.codes, [
+      unavailable,
+      unavailable,
+      unavailable,
+      unavailable,
+      unavailable,
+    ]);
   });
 
   test(`${mode} only a possibly callable then keeps the next placeholder reachable`, async (t) => {
@@ -391,28 +687,30 @@ for (const mode of ['lazy', 'eager'] as const) {
     assert.deepEqual(result.codes, [unsupported, unsupported, unsupported]);
   });
 
-  test(`${mode} nested outcomes keep placement, payloads and coverage independent`, async (t) => {
+  test(`${mode} nested calls preserve placement and coverage without call diagnostics`, async (t) => {
     const misplaced = [
       'map(items, () => ref(createRef()))',
       'cache(keyed(1, ref(createRef())))',
-      'cache(unsafeHTML(42, 1))',
       'until(mixed, ref(createRef()))',
       'until(Promise.resolve(mystery), ref(createRef()))',
       'until(mystery, ref(createRef()))',
       'until(mixedUnknown, ref(createRef()))',
       'until(optionalThen, ref(createRef()))',
     ];
-    const badText = [
+    const invalidCalls = [
+      'cache(unsafeHTML(42, 1))',
       'map([1], () => unsafeHTML(42))',
       'keyed(1, cache(unsafeHTML(42)))',
       'until(Promise.resolve({hidden: true}), unsafeHTML(42))',
     ];
     const source = [
       header,
+      "import {live} from 'lit/directives/live.js';",
       'declare const mixedUnknown: string | Promise<unknown>;',
       'declare const optionalThen: {then?: Promise<string>["then"]};',
       ...misplaced.map(child),
-      ...badText.map(child),
+      ...invalidCalls.map(child),
+      markup('<input .value=${live(42)}>'),
     ].join('\n');
 
     const {analyze} = await project(t, source, mode);
@@ -433,16 +731,12 @@ for (const mode of ['lazy', 'eager'] as const) {
             'error',
             span(source, expression),
           ]),
-          ...badText.map((expression) => [
-            incompatible,
-            'error',
-            span(source, expression),
-          ]),
+          [incompatible, 'error', span(source, 'value')],
         ].filter(([rule]) => rule !== disabled)
       );
       assert.deepEqual(
         result.issues.map(({code, range}) => [code, range]),
-        [...misplaced.slice(4), badText[2]].map((expression) => [
+        [...misplaced.slice(3), invalidCalls[3]].map((expression) => [
           unavailable,
           span(source, expression),
         ])

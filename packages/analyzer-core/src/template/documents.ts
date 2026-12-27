@@ -12,6 +12,7 @@ import {
   parseHtml,
   type LitTemplateDocument,
 } from './lit-document.js';
+import {canonicalLanguage} from './semantics/lit-exports.js';
 import {literalNames, staticSubstitutions} from './static-names.js';
 
 import type {HtmlScope} from './semantics/html-data.js';
@@ -60,7 +61,8 @@ export class TemplateDocumentsCache {
   async prepare(
     records: readonly TaggedTemplateRecord[],
     checks: BindingContext,
-    languages = this.languages
+    languages = this.languages,
+    markupOnly = false
   ): Promise<PreparedTemplates> {
     const documents: LitTemplateDocument[] = [];
     const cssDocuments: CssTemplateDocument[] = [];
@@ -69,13 +71,17 @@ export class TemplateDocumentsCache {
     let literals: ReadonlyMap<number, string> | undefined;
 
     for (const record of records) {
-      const kind = languages.select(record.tag);
-      if (!kind) continue;
+      const kind = languages.select(
+        record.tag.text,
+        await canonicalLanguage(checks.program, record)
+      );
+      if (!kind || (markupOnly && (kind === 'css' || kind === 'scss')))
+        continue;
       const substitutions =
         kind === 'static-html' || kind === 'static-svg'
           ? await staticSubstitutions(
               record,
-              (literals ??= literalNames(records)),
+              (literals ??= await literalNames(records, checks)),
               checks
             )
           : undefined;

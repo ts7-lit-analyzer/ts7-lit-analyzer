@@ -7,6 +7,7 @@ import {
   ManifestReadBudget,
   type SuppliedProgram,
 } from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {canonicalLanguage} from '../template/semantics/lit-exports.js';
 import {TemplateLanguages} from '../template/language.js';
 import {
   createExpressionMarkers,
@@ -187,7 +188,15 @@ export class StartupDocumentation {
     const template = templates
       .filter(({range}) => range.start <= offset && offset < range.end)
       .sort((a, b) => b.range.start - a.range.start)[0];
-    if (!template || this.languages.select(template.tag) !== 'html') return;
+    if (
+      !template ||
+      this.languages.select(
+        template.tag.text,
+        await canonicalLanguage(project.program, template)
+      ) !== 'html' ||
+      !current()
+    )
+      return;
     const {text, mappings, issues} = buildVirtualTemplate(
       template,
       createExpressionMarkers(template)

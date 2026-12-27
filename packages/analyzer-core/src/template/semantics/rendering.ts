@@ -6,9 +6,28 @@ import {
   type Symbol,
   type Type,
 } from 'typescript/async';
-import {isArrowFunction, type CallExpression, type Node} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isCallExpression,
+  isCallSignatureDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isParenthesizedExpression,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  NodeFlags,
+  SyntaxKind,
+  type CallExpression,
+  type Expression,
+  type Node,
+  type TypeNode,
+} from 'typescript/ast';
 import type {BindingContext} from '../binding-context.js';
-import {directLitSignature} from './nodes.js';
+import {directLitSignature, identity} from './nodes.js';
 
 interface Child {
   type: Type | undefined;
@@ -31,7 +50,44 @@ export async function renderingChildren(
   const {name} = symbol;
   const {checker} = checks;
   const args = call.arguments;
-  if (!result.isTypeReference() || symbol.declarations.length !== 1) {
+  if (symbol.declarations.length !== 1) {
+    return;
+  }
+
+  if (name === 'repeat') {
+    if (
+      !(result.flags & TypeFlags.Unknown) ||
+      !(symbol.flags & SymbolFlags.BlockScopedVariable)
+    ) {
+      return;
+    }
+    const signature = await directLitSignature(checks, call, symbol, {
+      allowOverloads: true,
+    });
+    if (!signature || !(await repeatSignature(signature, args.length))) {
+      return;
+    }
+
+    // Lit falls back to the second argument even for an explicit undefined.
+    const third = args[2];
+    if (
+      !third ||
+      (await checker.getTypeAtLocation(third)).flags & TypeFlags.Undefined
+    ) {
+      return mappedChildren(checker, signature, args, 1);
+    }
+
+    const {strictNullChecks, strict} = checks.program.getCompilerOptions();
+    if (
+      !(strictNullChecks ?? strict ?? true) &&
+      !(await definiteCallback(checker, third))
+    ) {
+      return;
+    }
+    return mappedChildren(checker, signature, args, 2);
+  }
+
+  if (!result.isTypeReference()) {
     return;
   }
 
@@ -64,7 +120,7 @@ export async function renderingChildren(
       return;
     }
 
-    return mappedChildren(checker, signature, args);
+    return mappedChildren(checker, signature, args, 1);
   }
 
   if (
@@ -135,12 +191,99 @@ export async function directiveInstance(checker: Checker, type: Type) {
   return signatures?.length === 1 ? signatures[0].getReturnType() : undefined;
 }
 
+/** Verify the selected overload before treating a callback as rendered content. */
+async function repeatSignature(signature: Signature, count: number) {
+  const declaration = await signature.declaration?.resolve();
+  if (
+    !declaration ||
+    !isCallSignatureDeclaration(declaration) ||
+    !isInterfaceDeclaration(declaration.parent) ||
+    declaration.parent.name.text !== 'RepeatDirectiveFn' ||
+    declaration.typeParameters?.length !== 1 ||
+    declaration.type?.kind !== SyntaxKind.UnknownKeyword ||
+    signature.hasRestParameter ||
+    count < 2 ||
+    count > 3
+  ) {
+    return false;
+  }
+
+  const parameter = declaration.typeParameters[0].name.text;
+  function reference(type: TypeNode | undefined, name: string) {
+    if (
+      !type ||
+      !isTypeReferenceNode(type) ||
+      !isIdentifier(type.typeName) ||
+      type.typeName.text !== name ||
+      type.typeArguments?.length !== 1
+    ) {
+      return false;
+    }
+    const item = type.typeArguments[0];
+    return (
+      isTypeReferenceNode(item) &&
+      isIdentifier(item.typeName) &&
+      item.typeName.text === parameter
+    );
+  }
+
+  const [items, second, third] = declaration.parameters;
+  if (!items || !second || !reference(items.type, 'Iterable')) {
+    return false;
+  }
+  if (!third) {
+    return count === 2 && reference(second.type, 'ItemTemplate');
+  }
+
+  return (
+    declaration.parameters.length === 3 &&
+    (count === 3 || !!third.questionToken) &&
+    reference(third.type, 'ItemTemplate') &&
+    !!second.type &&
+    isUnionTypeNode(second.type) &&
+    second.type.types.length === 2 &&
+    second.type.types.some((type) => reference(type, 'KeyFn')) &&
+    second.type.types.some((type) => reference(type, 'ItemTemplate'))
+  );
+}
+
+/** Without null checks a conditional callback can lose its undefined branch. */
+async function definiteCallback(checker: Checker, expression: Expression) {
+  while (isParenthesizedExpression(expression)) {
+    expression = expression.expression;
+  }
+  if (isArrowFunction(expression) || isFunctionExpression(expression)) {
+    return true;
+  }
+  if (!isIdentifier(expression)) {
+    return false;
+  }
+
+  const declaration = (await identity(checker, expression))?.declaration;
+  if (!declaration) {
+    return false;
+  }
+  if (isFunctionDeclaration(declaration)) {
+    return true;
+  }
+
+  return (
+    isVariableDeclaration(declaration) &&
+    isVariableDeclarationList(declaration.parent) &&
+    !!(declaration.parent.flags & NodeFlags.Const) &&
+    !!declaration.initializer &&
+    (isArrowFunction(declaration.initializer) ||
+      isFunctionExpression(declaration.initializer))
+  );
+}
+
 async function mappedChildren(
   checker: Checker,
   signature: Signature,
-  [items, callback]: CallExpression['arguments']
+  args: CallExpression['arguments'],
+  renderer: 1 | 2
 ): Promise<Child[] | undefined> {
-  const input = await checker.getTypeAtLocation(items);
+  const input = await checker.getTypeAtLocation(args[0]);
   if (input.flags & TypeFlags.Undefined) {
     return [];
   }
@@ -155,6 +298,7 @@ async function mappedChildren(
     return;
   }
 
+  const callback = args[renderer];
   const actual = await checker.getTypeAtLocation(callback);
   const calls = await actual.getCallSignatures();
   if (
@@ -163,21 +307,29 @@ async function mappedChildren(
     calls[0].typeParameters?.length ||
     !(await checker.isTypeAssignableTo(
       actual,
-      await checker.getParameterType(signature, 1)
+      await checker.getParameterType(signature, renderer)
     ))
   ) {
     return;
   }
 
   const type = await calls[0].getReturnType();
-  if (type.isErrorType() || type.flags & TypeFlags.AnyOrUnknown) {
+  if (type.isErrorType() || type.flags & TypeFlags.Any) {
     return;
   }
 
-  const node =
+  let node =
     isArrowFunction(callback) && !callback.type && !callback.modifiers?.length
       ? callback.body
       : undefined;
+  while (node && isParenthesizedExpression(node)) {
+    node = node.expression;
+  }
+
+  // A nested repeat has an unknown public return type. Resolve the actual call.
+  if (type.flags & TypeFlags.Unknown && (!node || !isCallExpression(node))) {
+    return;
+  }
   return [{type, node}];
 }
 

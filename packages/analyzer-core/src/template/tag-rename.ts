@@ -250,12 +250,7 @@ async function documentsFor(source: SourceFile, context: RenameInput) {
     fileName,
   });
   checks.assertCurrent();
-  const markup = records.filter((record) => {
-    const kind = languages?.select(record.tag);
-    return kind !== 'css' && kind !== 'scss';
-  });
-
-  return (await cache.prepare(markup, checks, languages)).documents;
+  return (await cache.prepare(records, checks, languages, true)).documents;
 }
 
 export async function renameTag(

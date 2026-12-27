@@ -269,3 +269,84 @@ test('configured CLI matches direct core for finite values and opaque alternativ
     }
   }
 });
+
+test('namespace aliases and awaited imports preserve CLI error ranges', (t) => {
+  const {run, write} = customDataProject(t);
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  write(
+    'aliases.ts',
+    [
+      "import * as tags from 'lit';",
+      "import * as inputs from 'lit/directives/live.js';",
+      'const lit = tags;',
+      'lit.html`<input .value=${42} />`;',
+      'lit.css`div { invalid-color: red; }`;',
+      'lit.svg`<rect .id=${42} />`;',
+      "(await import('lit')).html`<input .value=${42} />`;",
+      '(tags).html`<input .value=${(inputs).live(42)} />`;',
+    ].join('\n')
+  );
+  const result = run('aliases.ts', '--strict', '--fail-on-incomplete');
+  assert.equal(result.status, 1, result.stderr + result.stdout);
+  assert.match(result.stdout, /Checked 1 file\. 5 errors\./);
+  assert.doesNotMatch(result.stdout, /Incomplete coverage/);
+  assert.deepEqual(
+    result.stdout
+      .split(/\r?\n/)
+      .filter((line) => line.includes('  error  '))
+      .map((line) => line.split('  ')[0]),
+    [
+      'aliases.ts:4:18–4:23',
+      'aliases.ts:5:15–5:28',
+      'aliases.ts:6:16–6:18',
+      'aliases.ts:7:36–7:41',
+      'aliases.ts:8:21–8:26',
+    ]
+  );
+});
+
+test('repeat coverage alone controls the incomplete exit policy after edits', (t) => {
+  const {run, write} = customDataProject(t);
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  const source = [
+    "import {html} from 'lit';",
+    "import {repeat} from 'lit/directives/repeat.js';",
+    'declare const value: unknown;',
+    'const key = (n: number) => n;',
+    'const render = () => value;',
+    'html`<div>${repeat([1], render)}</div>`;',
+    'html`<div>${repeat([1], key, render)}</div>`;',
+  ].join('\n');
+  const gaps = ['6:13–6:32', '7:13–7:37'].map(
+    (range) =>
+      `repeat.ts:${range}  issue  Cannot establish child semantics for 'div'.  (binding-type-unavailable)`
+  );
+  for (const unknown of [true, false, true]) {
+    write(
+      'repeat.ts',
+      unknown ? source : source.replace('() => value', '() => html`ok`')
+    );
+    for (const enforce of [false, true]) {
+      const result = run(
+        'repeat.ts',
+        '--strict',
+        '--show-incomplete',
+        ...(enforce ? ['--fail-on-incomplete'] : [])
+      );
+      assert.equal(result.status, unknown && enforce ? 1 : 0, result.stdout);
+      assert.match(result.stdout, /Checked 1 file\. 0 errors\./);
+      assert.deepEqual(
+        result.stdout
+          .split(/\r?\n/)
+          .filter((line) => line.includes('  issue  ')),
+        unknown ? gaps : []
+      );
+    }
+  }
+});

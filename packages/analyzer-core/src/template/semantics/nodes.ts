@@ -3,7 +3,6 @@ import {
   isPropertyAccessExpression,
   isSourceFile,
   type CallExpression,
-  type Expression,
   type Node,
 } from 'typescript/ast';
 import {SymbolFlags, type Checker, type Symbol} from 'typescript/async';
@@ -35,18 +34,9 @@ export async function identity(checker: Checker, node: Node) {
 }
 
 export async function hasDirectCallee(checker: Checker, call: CallExpression) {
-  return !call.questionDotToken && hasDirectReference(checker, call.expression);
-}
-
-/** A local typed as typeof import(...) has the module's member symbols. */
-export async function hasDirectReference(
-  checker: Checker,
-  expression: Expression
-) {
-  if (isIdentifier(expression)) {
-    return true;
-  }
-
+  const {expression} = call;
+  if (call.questionDotToken) return false;
+  if (isIdentifier(expression)) return true;
   if (
     !isPropertyAccessExpression(expression) ||
     expression.questionDotToken ||
@@ -54,7 +44,6 @@ export async function hasDirectReference(
   ) {
     return false;
   }
-
   const receiver = await identity(checker, expression.expression);
   return !!receiver && isSourceFile(receiver.declaration);
 }
@@ -63,32 +52,21 @@ export async function hasDirectReference(
 export async function directLitSignature(
   checks: BindingContext,
   call: CallExpression,
-  symbol: Symbol
+  symbol: Symbol,
+  options?: {allowOverloads: boolean}
 ) {
-  const {checker} = checks;
-  if (!(await hasDirectCallee(checker, call))) {
+  // Placement can be known even when an optional call has no unconditional outcome.
+  if (call.questionDotToken) {
     return;
   }
 
+  const {checker} = checks;
   const signature = await checker.getResolvedSignature(call);
   const selected = signature.declaration;
   if (
     !selected ||
     selected.path !== symbol.valueDeclaration?.path ||
     (await checker.isUnknownSignature(signature))
-  ) {
-    return;
-  }
-
-  // Embedded discovery can promote dependencies to roots, clearing isFromExternalLibrary.
-  const metadata = await checks.program.getSourceFileMetadataByPath(
-    selected.path
-  );
-
-  if (
-    !metadata?.packageJsonDirectory
-      .replaceAll('\\', '/')
-      .endsWith('/node_modules/lit-html')
   ) {
     return;
   }
@@ -104,10 +82,14 @@ export async function directLitSignature(
   // A directive factory's call signature can belong to a callable interface.
   const exported = await checker.getTypeOfSymbol(symbol);
   const calls = await exported.getCallSignatures();
-  const declaration = calls[0]?.declaration;
-  return calls.length === 1 &&
-    declaration?.path === selected.path &&
-    declaration.index === selected.index
+  if (calls.length !== 1 && !options?.allowOverloads) {
+    return;
+  }
+  return calls.some(
+    ({declaration}) =>
+      declaration?.path === selected.path &&
+      declaration.index === selected.index
+  )
     ? signature
     : undefined;
 }

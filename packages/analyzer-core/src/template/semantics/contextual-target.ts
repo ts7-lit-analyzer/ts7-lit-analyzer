@@ -28,7 +28,8 @@ import {
 } from 'typescript/ast';
 import type {SourceRange} from '../../contracts.js';
 import type {BindingContext} from '../binding-context.js';
-import {hasDirectReference, identity} from './nodes.js';
+import {isHtmlExport} from './lit-exports.js';
+import {identity} from './nodes.js';
 import type {Targets} from './targets.js';
 
 export function checkedSource(file: SourceFile) {
@@ -112,11 +113,8 @@ export async function fixedHtml(checks: BindingContext, tag: Expression) {
   if (
     !origin ||
     origin.symbol.name !== 'html' ||
-    !/\/node_modules\/lit-html\/(?:development\/)?(?:lit-html|static)\.d\.ts$/.test(
-      origin.file
-    ) ||
     !isVariableDeclaration(origin.declaration) ||
-    !(await hasDirectReference(checker, tag))
+    !(await isHtmlExport(checks, tag, origin.file))
   ) {
     return false;
   }
@@ -139,17 +137,6 @@ export async function fixedHtml(checks: BindingContext, tag: Expression) {
     !rest.type ||
     !isArrayTypeNode(rest.type) ||
     rest.type.elementType.kind !== SyntaxKind.UnknownKeyword
-  ) {
-    return false;
-  }
-
-  const metadata = await checks.program.getSourceFileMetadataByPath(
-    type.getSourceFile().path
-  );
-  if (
-    !metadata?.packageJsonDirectory
-      .replaceAll('\\', '/')
-      .endsWith('/node_modules/lit-html')
   ) {
     return false;
   }

@@ -9,7 +9,8 @@ import type {LitBindingRecord, LitTemplateDocument} from './lit-document.js';
 import {isMarkupCompletionName} from './markup-prefix.js';
 import type {RulePolicy} from './rule-engine/policy.js';
 import {structuredValueFlags} from './semantics/attributes.js';
-import {directLitSignature, identity} from './semantics/nodes.js';
+import {directiveExport} from './semantics/lit-exports.js';
+import {directLitSignature} from './semantics/nodes.js';
 import {inspectValue, partFor} from './semantics/parts.js';
 import type {Targets} from './semantics/targets.js';
 
@@ -28,20 +29,14 @@ async function mapAttribute(binding: LitBindingRecord, checks: BindingContext) {
     return;
   }
 
-  const origin = await identity(checks.checker, call.expression);
-  const name = origin?.symbol.name;
-  if (!origin || (name !== 'classMap' && name !== 'styleMap')) {
-    return;
-  }
-
-  const attribute = name === 'classMap' ? 'class' : 'style';
+  const symbol = await directiveExport(checks, call);
   if (
-    origin.file.endsWith(`/directives/${attribute}-map.d.ts`) &&
-    (await directLitSignature(checks, call, origin.symbol))
+    symbol &&
+    (symbol.name === 'classMap' || symbol.name === 'styleMap') &&
+    (await directLitSignature(checks, call, symbol))
   ) {
-    return attribute;
+    return symbol.name === 'classMap' ? 'class' : 'style';
   }
-
   return;
 }
 
@@ -127,8 +122,8 @@ export async function correctedHead(
       },
     },
     part,
-    (candidate, directive, arity) =>
-      policy.directive.some(({check}) => check(candidate, directive, arity))
+    (candidate, directive) =>
+      policy.directive.some(({check}) => check(candidate, directive))
   );
   if (!facts || incomplete) {
     return;

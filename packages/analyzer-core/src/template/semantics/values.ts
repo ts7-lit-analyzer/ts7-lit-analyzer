@@ -8,7 +8,7 @@ import {
 import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
 import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
-import {hasDirectCallee, identity} from './nodes.js';
+import {directiveExport} from './lit-exports.js';
 import {conditionalChild} from './conditional.js';
 import {directiveInstance, renderingChildren} from './rendering.js';
 
@@ -18,10 +18,9 @@ export type Outcome =
   | 'noChange'
   | 'incomplete'
   | 'opaque'
-  | {payload: Type}
   | 'blocked'
   | 'handled';
-export type CheckDirective = (name: string, arity: number) => boolean;
+export type CheckDirective = (name: string) => boolean;
 
 export async function outcomes(
   checks: BindingContext,
@@ -49,38 +48,23 @@ async function resolve(
   }
 
   if (node && isCallExpression(node)) {
-    const origin = await identity(checks.checker, node.expression);
-    if (
-      origin?.file.includes('/node_modules/lit-html/') &&
-      /\/directives\/[^/]+\.d\.ts$/.test(origin.file)
-    ) {
-      const name = origin.symbol.name;
+    const symbol = await directiveExport(checks, node);
+    if (symbol) {
+      const {name} = symbol;
       const args = node.arguments;
       const rendering =
         binding.kind === 'child' &&
-        /\/node_modules\/lit-html\/(?:development\/)?directives\/(map|cache|keyed|until)\.d\.ts$/.exec(
-          origin.file
-        )?.[1] === name;
-      if (
-        args.some(isSpreadElement) ||
-        (options?.fromHelper &&
-          !rendering &&
-          !(await hasDirectCallee(checks.checker, node)))
-      ) {
+        ['map', 'repeat', 'cache', 'keyed', 'until'].includes(name);
+
+      if (checkDirective(name)) {
+        return ['blocked'];
+      }
+      if (args.some(isSpreadElement)) {
         return ['opaque'];
       }
 
-      if (checkDirective(name, args.length)) {
-        return ['blocked'];
-      }
-
       if (rendering && type) {
-        const children = await renderingChildren(
-          checks,
-          node,
-          origin.symbol,
-          type
-        );
+        const children = await renderingChildren(checks, node, symbol, type);
         if (children) {
           const values: Outcome[] = [];
           for (const child of children) {
@@ -105,12 +89,9 @@ async function resolve(
         binding.kind === 'child' &&
         type &&
         type.flags & TypeFlags.Unknown &&
-        name === 'when' &&
-        /\/node_modules\/lit-html\/(?:development\/)?directives\/when\.d\.ts$/.test(
-          origin.file
-        )
+        name === 'when'
       ) {
-        const branch = await conditionalChild(checks, node, origin.symbol);
+        const branch = await conditionalChild(checks, node, symbol);
         if (!branch) {
           return ['incomplete'];
         }
@@ -135,7 +116,7 @@ async function resolve(
       if (name === 'live' || name === 'ifDefined') {
         const arg = args[0];
         if (!arg) {
-          return name === 'ifDefined' ? ['nothing'] : ['opaque'];
+          return name === 'ifDefined' ? ['nothing'] : ['handled'];
         }
 
         const values = await resolve(
@@ -151,7 +132,6 @@ async function resolve(
         return name === 'ifDefined'
           ? values.map((value) =>
               typeof value !== 'string' &&
-              !('payload' in value) &&
               value.flags & (TypeFlags.Null | TypeFlags.Undefined)
                 ? 'nothing'
                 : value
@@ -159,47 +139,15 @@ async function resolve(
           : values;
       }
 
-      if (['unsafeHTML', 'unsafeSVG', 'unsafeMathML'].includes(name)) {
-        const arg = args[0];
-        if (!arg) {
-          return ['opaque'];
-        }
-
-        const value = await checks.checker.getTypeAtLocation(arg);
-        const branches = await resolve(
-          checks,
-          binding,
-          checkDirective,
-          value,
-          undefined,
-          seen
-        );
-        const result: Outcome[] = [];
-
-        for (const branch of branches) {
-          if (typeof branch === 'string') {
-            result.push(
-              branch === 'nothing' || branch === 'noChange'
-                ? 'handled'
-                : 'opaque'
-            );
-          } else if ('payload' in branch) {
-            result.push(branch);
-          } else {
-            result.push({payload: branch});
-          }
-        }
-
-        return result;
-      }
-
       if (name === 'classMap' || name === 'styleMap') {
         return [await checks.checker.getStringType()];
       }
 
       if (
+        name === 'unsafeHTML' ||
+        name === 'unsafeSVG' ||
+        name === 'unsafeMathML' ||
         name === 'ref' ||
-        name === 'repeat' ||
         name === 'templateContent' ||
         name === 'asyncAppend'
       ) {

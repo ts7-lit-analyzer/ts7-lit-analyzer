@@ -38,23 +38,6 @@ export const rule = defineRule({
         const {document, range} = part;
         const location = {document, range};
         switch (facts.kind) {
-          case 'directive':
-            for (const payload of facts.payloads) {
-              if (payload.flags & (TypeFlags.Null | TypeFlags.Undefined)) {
-                continue;
-              }
-
-              const text = await checks.checker.getStringType();
-              if (!(await checks.checker.isTypeAssignableTo(payload, text))) {
-                report({
-                  ...location,
-                  message:
-                    'The directive requires text, a removal value or a skipped write.',
-                });
-                return;
-              }
-            }
-            return;
           case 'element':
             if (
               facts.sources.some(

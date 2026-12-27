@@ -1,28 +1,33 @@
 import {markup, testRule} from '../../../../test/rule-fixture.js';
 
-const repeatImport = "import {repeat} from 'lit/directives/repeat.js';\n";
-
-const liveImport = "import {live} from 'lit/directives/live.js';\n";
+const header = `
+import {repeat} from 'lit/directives/repeat.js';
+import {live} from 'lit/directives/live.js';
+import {ref} from 'lit/directives/ref.js';
+import {cache} from 'lit/directives/cache.js';
+`;
 
 testRule('no-invalid-directive-binding', {
   valid: [
-    repeatImport + markup('<div>${repeat([], () => 1)}</div>'),
-    liveImport + markup('<input .value=${live("ok")}>'),
+    header + markup('<div>${repeat([], () => 1)}</div>'),
+    header + markup('<input .value=${live("ok")}>'),
+    header + markup('<div ${ref()}>${cache("ok")}</div>'),
+    header + markup('<input .value=${live("a", "b")}>'),
+    header + markup('<div>${repeat([])}</div>'),
     markup('<input ${123}>'),
   ],
   invalid: [
     {
-      code:
-        repeatImport + markup('<div [|title|]=${repeat([], () => 1)}></div>'),
-      message: 'Invalid directive placement or argument count.',
+      code: header + markup('<div [|title|]=${repeat([], () => 1)}></div>'),
+      message: "Invalid placement for the 'repeat' directive.",
     },
     {
-      code: liveImport + markup('<input .[|value|]=${live("a", "b")}>'),
-      message: 'Invalid directive placement or argument count.',
+      code: header + markup('<input .[|value|]=${cache("ok")}>'),
+      message: "Invalid placement for the 'cache' directive.",
     },
     {
-      code: repeatImport + markup('<div>${[|repeat([])|]}</div>'),
-      message: 'Invalid directive placement or argument count.',
+      code: header + markup('<div>${[|ref()|]}</div>'),
+      message: "Invalid placement for the 'ref' directive.",
     },
   ],
 });

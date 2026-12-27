@@ -8,6 +8,7 @@ import {
   type Node,
 } from 'typescript/ast';
 import {BindingContext, settleAll} from './binding-context.js';
+import {isStaticLiteral} from './semantics/lit-exports.js';
 import {mayBeLitStaticValue} from './lit-binding.js';
 import type {LitElementRecord} from './lit-document.js';
 import type {SourceMapping} from './source-map.js';
@@ -19,19 +20,18 @@ export const voidElement =
   /^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
 
 /** Reuse the canonical symbol evidence already extracted for tagged templates in this file. */
-export function literalNames(records: readonly TaggedTemplateRecord[]) {
+export async function literalNames(
+  records: readonly TaggedTemplateRecord[],
+  checks: BindingContext
+) {
   const names = new Map<number, string>();
   for (const record of records) {
-    const declaration = record.tag.declaration;
     if (
-      declaration?.package?.name !== 'lit-html' ||
-      declaration.exportName !== 'literal' ||
-      !/\/static(?:\.d\.ts|\.js)$/.test(
-        declaration.fileName.replaceAll('\\', '/')
-      ) ||
-      record.expressions.length
-    )
+      record.expressions.length ||
+      !(await isStaticLiteral(checks.program, record))
+    ) {
       continue;
+    }
 
     const segment = record.staticSegments[0]!;
     const name = segment.cookedText;

@@ -157,7 +157,7 @@ export const selection = [
       [
         'no-invalid-directive-binding',
         'error',
-        'Invalid directive placement or argument count.',
+        "Invalid placement for the 'repeat' directive.",
       ],
       ['no-legacy-attribute', 'warning', "Use Lit binding syntax for 'value'."],
       [

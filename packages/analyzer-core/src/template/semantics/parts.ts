@@ -40,7 +40,6 @@ export function partFor(
 }
 
 export type ValueFacts =
-  | {kind: 'directive'; payloads: readonly Type[]}
   | {kind: 'element'; sources: readonly Type[]}
   | {
       kind: 'listener';
@@ -64,7 +63,7 @@ export type ValueFacts =
 export async function inspectValue(
   {targets: root, checks, incomplete: issue}: SemanticContext,
   part: Part,
-  checkDirective: (part: Part, name: string, arity: number) => boolean
+  checkDirective: (part: Part, name: string) => boolean
 ): Promise<ValueFacts | undefined> {
   const {binding, tag, name, range} = part;
   const {kind} = binding;
@@ -78,9 +77,7 @@ export async function inspectValue(
 
   const segments = await settleAll(
     binding.expressionRanges.map((_, index) =>
-      outcomes(checks, binding, index, (name, arity) =>
-        checkDirective(part, name, arity)
-      )
+      outcomes(checks, binding, index, (name) => checkDirective(part, name))
     )
   );
 
@@ -106,7 +103,7 @@ export async function inspectValue(
   }
 
   const sources = values.filter(
-    (value): value is Type => typeof value !== 'string' && !('payload' in value)
+    (value): value is Type => typeof value !== 'string'
   );
 
   if (kind === 'element') {
@@ -127,11 +124,7 @@ export async function inspectValue(
       }
     }
 
-    const payloads = values.flatMap((item) =>
-      typeof item === 'object' && 'payload' in item ? [item.payload] : []
-    );
-
-    return payloads.length ? {kind: 'directive', payloads} : undefined;
+    return;
   }
 
   if (kind === 'event-listener') {

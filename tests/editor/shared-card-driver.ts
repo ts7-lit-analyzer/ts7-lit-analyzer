@@ -529,9 +529,20 @@ async function verifyRenderingEdits(host: TestHost) {
   );
   const call = "until(Promise.resolve(view), 'Loading')";
   const uncertain = "until(Promise.resolve(view as unknown), 'Loading')";
-  const changed = known.replace(call, uncertain);
-  const start = changed.indexOf(uncertain);
-  assert.ok(start >= 0);
+  const repeated = 'repeat([1], () => view as unknown)';
+  const changed = [
+    known.replace(call, uncertain),
+    "import {repeat} from 'lit/directives/repeat.js';",
+    'html`<div title=${cache(view)}>${' + repeated + '}</div>`;',
+  ].join('\n');
+  const gaps = [uncertain, repeated].map((expression) => {
+    const start = changed.indexOf(expression);
+    assert.ok(start >= 0);
+    return {
+      code: 'binding-type-unavailable',
+      range: {start, end: start + expression.length},
+    };
+  });
   assert.deepEqual(issues(), []);
   assert.deepEqual(findings(doc), []);
 
@@ -548,19 +559,18 @@ async function verifyRenderingEdits(host: TestHost) {
     await host.orchestration.idle();
     assert.deepEqual(
       issues()?.map(({code, range}) => ({code, range})),
-      text === changed
-        ? [
-            {
-              code: 'binding-type-unavailable',
-              range: {start, end: start + uncertain.length},
-            },
-          ]
-        : []
+      text === changed ? gaps : []
     );
     const problems = findings(doc).map((item) => problemLine(doc, item, ''));
-    assert.equal(problems.length, text === original ? 0 : 1);
+    assert.equal(
+      problems.length,
+      text === original ? 0 : text === changed ? 2 : 1
+    );
     if (text !== original) {
       assert.match(problems[0], /:7:14–7:19 .*no-incompatible-type-binding/);
+    }
+    if (text === changed) {
+      assert.match(problems[1], /no-invalid-directive-binding/);
     }
 
     if (doc.isDirty) {
@@ -572,7 +582,7 @@ async function verifyRenderingEdits(host: TestHost) {
     if (text !== original) {
       assert.equal(
         freshCoverage(project, file).length,
-        text === changed ? 1 : 0
+        text === changed ? gaps.length : 0
       );
     }
   }

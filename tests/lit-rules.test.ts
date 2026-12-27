@@ -363,7 +363,7 @@ customElements.define('x-list', List);
 
   test(
     mode +
-      ' checks element values separately from directive placement, arity and payload',
+      ' checks element values separately from placement and strict property writes',
     async (t) => {
       const source =
         imports +
@@ -380,15 +380,15 @@ customElements.define('x-list', List);
           assert.deepEqual(result.codes, []);
           assert.deepEqual(
             result.ids,
-            [mismatch, invalid, invalid, mismatch].filter(
+            [mismatch, invalid, mismatch].filter(
               (id) => (id === mismatch ? a : b) === 'error'
             )
           );
 
           assert.deepEqual(
             result.names,
-            ['42', 'each([],()=>1)', 'value', 'value'].filter(
-              (_, i) => (i === 0 || i === 3 ? a : b) === 'error'
+            ['42', 'each([],()=>1)', 'value'].filter(
+              (_, i) => (i === 1 ? b : a) === 'error'
             )
           );
         }
@@ -1020,18 +1020,20 @@ test('disabled import checks never request module paths and side-effect paths ar
   });
 });
 
-test('directives in comments have no part and a misplaced directive differs from a bad payload', async (t) => {
+test('only misplaced directives produce findings for calls with invalid arguments', async (t) => {
   const source =
     imports +
     "import {unsafeHTML} from 'lit/directives/unsafe-html.js';" +
+    "import {unsafeSVG} from 'lit/directives/unsafe-svg.js';" +
+    "import {unsafeMathML} from 'lit/directives/unsafe-mathml.js';" +
     markup(
-      '<!-- ${unsafeHTML(1)} --><div title=${unsafeHTML(1)}>${unsafeHTML(1)}</div>'
+      '<!-- ${unsafeHTML(1)} --><div title=${unsafeHTML(1)}>${unsafeHTML(1)}${unsafeSVG(1)}${unsafeMathML(1)}</div>'
     );
 
   const {analyze} = await project(t, source);
   const result = await analyze();
-  assert.deepEqual(result.ids, [invalid, mismatch]);
-  assert.deepEqual(result.names, ['title', 'unsafeHTML(1)']);
+  assert.deepEqual(result.ids, [invalid]);
+  assert.deepEqual(result.names, ['title']);
 });
 
 test('all non-CSS rules can be disabled together without changing documents or coverage issues', async (t) => {

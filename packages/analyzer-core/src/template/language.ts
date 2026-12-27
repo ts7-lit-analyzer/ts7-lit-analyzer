@@ -1,5 +1,3 @@
-import type {TaggedTemplateTag} from '@ts7-lit-analyzer/cem-analyzer-ts7';
-
 export type TemplateLanguage =
   'html' | 'static-html' | 'svg' | 'static-svg' | 'css' | 'scss';
 
@@ -45,26 +43,14 @@ export class TemplateLanguages {
     }
   }
 
-  select({text, declaration}: TaggedTemplateTag): TemplateLanguage | undefined {
+  select(
+    text: string,
+    canonical: TemplateLanguage | undefined
+  ): TemplateLanguage | undefined {
     if (this.scss.has(text)) return 'scss';
     if (this.css.has(text)) return 'css';
-    const file = declaration?.fileName.replaceAll('\\', '/') ?? '';
-    const packageName = declaration?.package?.name;
-    if (packageName === 'lit-html' && declaration?.exportName === 'html') {
-      return /\/static(?:\.d\.ts|\.js)$/.test(file) ? 'static-html' : 'html';
-    }
-
+    if (canonical === 'static-html') return canonical;
     if (this.html.has(text)) return 'html';
-    if (packageName === 'lit-html' && declaration?.exportName === 'svg') {
-      return /\/static(?:\.d\.ts|\.js)$/.test(file) ? 'static-svg' : 'svg';
-    }
-
-    if (
-      packageName === '@lit/reactive-element' &&
-      declaration?.exportName === 'css' &&
-      /\/css-tag(?:\.d\.ts|\.js)$/.test(file)
-    )
-      return 'css';
-    return undefined;
+    return canonical;
   }
 }
