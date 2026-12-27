@@ -60,11 +60,12 @@ try {
       'utf8'
     )
   ).version;
-  const published = release && join(release, 'npm');
+  const published = process.argv[5];
+  assert.ok(published);
   const hashes = release
     ? JSON.parse(readFileSync(join(release, 'hashes.json'), 'utf8'))
     : {};
-  if (published) {
+  if (release) {
     assert.deepEqual(
       (await readdir(published)).sort(),
       packageNames
@@ -76,15 +77,17 @@ try {
   }
 
   const archives = packageNames.map((packageName) => {
-    if (published) {
+    if (packageName !== 'vscode-extension') {
       const filename =
         'ts7-lit-analyzer-' + packageName + '-' + expectedVersion + '.tgz';
       const archive = join(published, filename);
       assert.ok(lstatSync(archive).isFile());
-      assert.equal(
-        createHash('sha256').update(readFileSync(archive)).digest('hex'),
-        hashes['npm/' + filename]
-      );
+      if (release) {
+        assert.equal(
+          createHash('sha256').update(readFileSync(archive)).digest('hex'),
+          hashes['npm/' + filename]
+        );
+      }
       const pkg = JSON.parse(
         execFileSync('tar', ['-xOf', archive, 'package/package.json'], {
           encoding: 'utf8',

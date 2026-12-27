@@ -13,7 +13,7 @@ Open the printed local URL. Catalog selects a card; Offers selects a card and op
 
 To inspect the sources directly, open this folder after setup, enable TypeScript Native Preview and select the workspace TypeScript SDK.
 
-To debug the analyzer, install Native Preview, run `pnpm build` and `pnpm fixtures:reference` from the repository root, and launch **Reference workspace** with F5. The [pre-launch task](../../../.vscode/tasks.json) prepares a dedicated Extension Development Host profile in `.test-dist/f5`. It reads the relative SDK path from [workspace settings](.vscode/settings.json) so Native Preview can use the local SDK on the first launch. Each launch regenerates the development profile's settings. Your usual VS Code profile stays unchanged.
+To debug the analyzer, install Native Preview, run `pnpm fixtures:reference` from the repository root, and launch **Reference workspace** with F5. The [pre-launch task](../../../.vscode/tasks.json) runs `pnpm build:dev` with source maps and prepares a dedicated Extension Development Host profile in `.test-dist/f5`. It reads the relative SDK path from [workspace settings](.vscode/settings.json) so Native Preview can use the local SDK on the first launch. Each launch regenerates the development profile's settings. Your usual VS Code profile stays unchanged.
 
 Open [the reference consumer](apps/references/src/main.ts). Complete `action-` and hover over `action-label`. Go to Definition should open the inherited `label` field in [ActionBase](packages/ui/src/abstract/action-base/action-base.ts). On the imported `Action` alias it should open [ShopAction](packages/ui/src/components/shop-action/shop-action.ts). A real host is required to validate these editor operations.
 

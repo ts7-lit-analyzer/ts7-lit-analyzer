@@ -513,7 +513,11 @@ test('one dispatch pins the revision and passes artifacts through two approvals'
   const commands = preflight.steps
     .map((step: {run?: string}) => step.run)
     .join('\n');
-  expect(commands).toContain('--all --format json');
+  expect(commands).not.toMatch(
+    /tests\/performance\/|pnpm (?:run )?(?:test:)?perf\b|report\.(?:json|md)/
+  );
+  expect(commands).toContain('pnpm release:pack');
+  expect(commands).toContain('sha256sum --check');
   expect(commands).toContain('pnpm run fixtures:setup');
   expect(commands).toContain('_test:(editor|workspace)');
   expect(commands).not.toContain('--prepare');
