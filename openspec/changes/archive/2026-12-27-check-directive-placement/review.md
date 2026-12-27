@@ -10,7 +10,7 @@ The [second review](#second-review) below supersedes the original disposition. T
 
 **Retest.** The original example now produces four errors on the intended ranges. See R1 for remaining receiver forms.
 
-[values.ts](../../../packages/analyzer-core/src/template/semantics/values.ts#L64) calls [hasDirectCallee](../../../packages/analyzer-core/src/template/semantics/nodes.ts#L37) before checking placement or unwrapping `live`. The guard rejects nested namespace exports and optional calls on definite imports.
+[values.ts](../../../../packages/analyzer-core/src/template/semantics/values.ts#L64) calls [hasDirectCallee](../../../../packages/analyzer-core/src/template/semantics/nodes.ts#L37) before checking placement or unwrapping `live`. The guard rejects nested namespace exports and optional calls on definite imports.
 
 ```ts
 // barrel.ts
@@ -41,7 +41,7 @@ Trace namespace exports back to the imported module and recognize optional calls
 
 **Retest.** The copied cache declaration now passes and both altered repeat calls report incomplete coverage. See R3 and R4 for variants with a manifest.
 
-[values.ts](../../../packages/analyzer-core/src/template/semantics/values.ts#L51) dispatches placement on a matching path and symbol name before confirming package ownership. In a separate fixture with no `lit-html/package.json`, use this declaration and consumer.
+[values.ts](../../../../packages/analyzer-core/src/template/semantics/values.ts#L51) dispatches placement on a matching path and symbol name before confirming package ownership. In a separate fixture with no `lit-html/package.json`, use this declaration and consumer.
 
 ```ts
 // node_modules/lit-html/directives/cache.d.ts
@@ -57,7 +57,7 @@ html`<div title=${cache('hi')}></div>`;
 
 The changed CLI flags the ordinary string in `title`. The base accepts it. Check module and package provenance before applying the placement table, independently of call validity. A misplaced real `cache(...args)` should still fail.
 
-[rendering.ts](../../../packages/analyzer-core/src/template/semantics/rendering.ts#L38) also accepts an altered export in a fixture with a package manifest identifying `lit-html` version 3.3.3.
+[rendering.ts](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L38) also accepts an altered export in a fixture with a package manifest identifying `lit-html` version 3.3.3.
 
 ```ts
 // node_modules/lit-html/directives/repeat.d.ts
@@ -73,13 +73,13 @@ html`<div>${repeat([1], () => ref())}</div>`;
 html`<div>${repeat([1], () => 1)}</div>`;
 ```
 
-The changed CLI flags `ref()` in the first call and reports complete coverage for the second. The base accepted both indiscriminately. Neither declaration proves the callback renders children. Require evidence for the supported `RepeatDirectiveFn` declaration and overloads before interpreting a callback. Leave both results incomplete when evidence is missing. Extend the [copied and altered declaration tests](../../../tests/rendering-helpers.test.ts#L328) in both discovery modes.
+The changed CLI flags `ref()` in the first call and reports complete coverage for the second. The base accepted both indiscriminately. Neither declaration proves the callback renders children. Require evidence for the supported `RepeatDirectiveFn` declaration and overloads before interpreting a callback. Leave both results incomplete when evidence is missing. Extend the [copied and altered declaration tests](../../../../tests/rendering-helpers.test.ts#L328) in both discovery modes.
 
 ### P2. A reachable fallback disappears with strictNullChecks disabled
 
 **Retest.** The example now reports incomplete coverage with either nullability setting. See R2 for a placement violation on that fallback.
 
-[rendering.ts](../../../packages/analyzer-core/src/template/semantics/rendering.ts#L59) chooses the third callback using its inferred type. Lit selects the second callback whenever the third argument evaluates to `undefined`.
+[rendering.ts](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L59) chooses the third callback using its inferred type. Lit selects the second callback whenever the third argument evaluates to `undefined`.
 
 ```ts
 import {html} from 'lit';
@@ -102,7 +102,7 @@ Require evidence of a definite third renderer when nullability information is un
 
 **Retest.** The first example passes and the second reports misplaced ref on the outer child expression.
 
-[Rendering callback analysis](../../../packages/analyzer-core/src/template/semantics/rendering.ts#L205) discards the expression of an inferred arrow returning `unknown` before the resolver can inspect a nested helper.
+[Rendering callback analysis](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L205) discards the expression of an inferred arrow returning `unknown` before the resolver can inspect a nested helper.
 
 ```ts
 import {html} from 'lit';
@@ -117,9 +117,9 @@ Both now report incomplete coverage. The base skipped both. Pass the direct expr
 
 ### Isolate the CLI exit policy in an automated test
 
-**Retest.** The [isolated CLI test](../../../packages/analyzer-cli/e2e/configuration.test.ts#L273) now verifies both forms, exact ranges, edits and exit policies and passed again.
+**Retest.** The [isolated CLI test](../../../../packages/analyzer-cli/e2e/configuration.test.ts#L273) now verifies both forms, exact ranges, edits and exit policies and passed again.
 
-The [editor scenario](../../../tests/editor/shared-card-driver.ts#L532) checks saved CLI counts for the two-argument form. An independent property error already forces exit 1. Add a CLI-only test containing just the [two repeat examples](../../../docs/parity.md#rendering-helpers-in-child-parts). Assert exact coverage codes and ranges, zero errors and both exit policies. Changing the renderer from unknown to a template and back should give counts of 2, 0 and 2. A manual replay passed with exit codes 0, 0 and 0 under `--strict` and 1, 0 and 1 with the additional flag.
+The [editor scenario](../../../../tests/editor/shared-card-driver.ts#L532) checks saved CLI counts for the two-argument form. An independent property error already forces exit 1. Add a CLI-only test containing just the [two repeat examples](../../../../docs/parity.md#rendering-helpers-in-child-parts). Assert exact coverage codes and ranges, zero errors and both exit policies. Changing the renderer from unknown to a template and back should give counts of 2, 0 and 2. A manual replay passed with exit codes 0, 0 and 0 under `--strict` and 1, 0 and 1 with the additional flag.
 
 ## Verification
 
@@ -164,13 +164,13 @@ tags.html`<input .value=${(inputs).live(42)} />`;
 
 The directive case degrades to incomplete coverage. Unwrap transparent receiver syntax at every step. Follow immutable initializers back to a verified namespace or resolved literal dynamic import with cycle protection. Test all three languages and directive calls in eager and lazy modes. Keep negative controls for borrowed types, mutable aliases and unresolved imports. Verify the CLI error exit and original ranges.
 
-**Fixed locally.** [Receiver verification](../../../packages/analyzer-core/src/template/semantics/lit-exports.ts#L40) now traces the value back to its module. All three CLI reproductions match the base output exactly with three, two and three errors respectively. Each exits 1 with no coverage gaps. [Core tests](../../../tests/rendering-helpers.test.ts) exercise both discovery modes and [CLI tests](../../../packages/analyzer-cli/e2e/configuration.test.ts) check the original ranges.
+**Fixed locally.** [Receiver verification](../../../../packages/analyzer-core/src/template/semantics/lit-exports.ts#L40) now traces the value back to its module. All three CLI reproductions match the base output exactly with three, two and three errors respectively. Each exits 1 with no coverage gaps. [Core tests](../../../../tests/rendering-helpers.test.ts) exercise both discovery modes and [CLI tests](../../../../packages/analyzer-cli/e2e/configuration.test.ts) check the original ranges.
 
 ### R2. Deferred to beta in [#141](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/141)
 
 An optional third renderer can hide an invalid fallback. This case is outside the merge criteria for #115.
 
-[Renderer selection](../../../packages/analyzer-core/src/template/semantics/rendering.ts#L71) considers only an absent or definitely undefined third argument when selecting the second callback. With strict null checks, [the union guard](../../../packages/analyzer-core/src/template/semantics/rendering.ts#L302) then abandons the entire call.
+[Renderer selection](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L71) considers only an absent or definitely undefined third argument when selecting the second callback. With strict null checks, [the union guard](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L302) then abandons the entire call.
 
 ```ts
 import {html} from 'lit';
@@ -194,7 +194,7 @@ Check both reachable outcomes when the third argument can be undefined. Preserve
 
 Deferred to beta in [#142](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/142).
 
-[repeatSignature](../../../packages/analyzer-core/src/template/semantics/rendering.ts#L211) compares the names of generic references. In an isolated package fixture, keep the three supported overload declarations and change only the callback alias.
+[repeatSignature](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L211) compares the names of generic references. In an isolated package fixture, keep the three supported overload declarations and change only the callback alias.
 
 ```diff
 -export type ItemTemplate<T> = (item: T, index: number) => unknown;
@@ -216,7 +216,7 @@ TypeScript accepts both callbacks even with library checking enabled. A void cal
 
 Deferred to beta in [#143](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/143).
 
-[litModule](../../../packages/analyzer-core/src/template/semantics/lit-exports.ts#L114) extracts the package name from the path. The metadata check confirms the manifest directory. It does not check the declared name. In a separate fixture with real Lit installed in an ancestor and a local package under `node_modules/lit-html`, use the following files.
+[litModule](../../../../packages/analyzer-core/src/template/semantics/lit-exports.ts#L114) extracts the package name from the path. The metadata check confirms the manifest directory. It does not check the declared name. In a separate fixture with real Lit installed in an ancestor and a local package under `node_modules/lit-html`, use the following files.
 
 ```json
 {"name": "unrelated-widget", "type": "module", "version": "1.0.0"}
@@ -238,7 +238,7 @@ The compiler trace identifies `unrelated-widget/directives/cache.d.ts@1.0.0`. Th
 
 ### Follow-up on sentinel identity
 
-[Sentinel recognition](../../../packages/analyzer-core/src/template/semantics/values.ts#L227) still uses a path and symbol name. This predates the change. A copied declaration without a package manifest can suppress a real property error.
+[Sentinel recognition](../../../../packages/analyzer-core/src/template/semantics/values.ts#L227) still uses a path and symbol name. This predates the change. A copied declaration without a package manifest can suppress a real property error.
 
 ```ts
 // node_modules/lit-html/lit-html.d.ts

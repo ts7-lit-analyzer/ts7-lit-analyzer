@@ -1,6 +1,6 @@
 ## Context
 
-The [runner experiment](../../../docs/research/2026-12-24-test-runners.md) verified local helper resolution, isolation, diagnostics and reporting on 414 cases. Node's direct TypeScript execution required separate helper builds. Rstest required additional sandbox permissions here.
+The [runner experiment](../../../../docs/research/2026-12-24-test-runners.md) verified local helper resolution, isolation, diagnostics and reporting on 414 cases. Node's direct TypeScript execution required separate helper builds. Rstest required additional sandbox permissions here.
 
 ## Goals / Non-Goals
 
@@ -8,7 +8,7 @@ Provide independently runnable functional suites and preserve observable coverag
 
 ## Decisions
 
-- Pin the same Vitest version at the workspace root and in each package that imports it. Use isolated files, strict TypeScript checks, existing assertions and local TypeScript helpers. Run all project-owned test files in Vitest, including public entries, offline installation, VSIX and host consistency. Launch plain Node subprocesses for public imports and the installed consumer to exercise actual resolution. Run extension integration files serially in one real Extension Development Host. The [host experiment](../../../docs/research/2026-12-24-vscode-vitest.md) showed why Vitest needs an in-process worker and access to the actual editor API. Use fresh temporary inputs for each invocation.
+- Pin the same Vitest version at the workspace root and in each package that imports it. Use isolated files, strict TypeScript checks, existing assertions and local TypeScript helpers. Run all project-owned test files in Vitest, including public entries, offline installation, VSIX and host consistency. Launch plain Node subprocesses for public imports and the installed consumer to exercise actual resolution. Run extension integration files serially in one real Extension Development Host. The [host experiment](../../../../docs/research/2026-12-24-vscode-vitest.md) showed why Vitest needs an in-process worker and access to the actual editor API. Use fresh temporary inputs for each invocation.
 - Let Vitest select desktop E2E scenarios and report failures. Keep process boundaries for cold starts, different SDKs, installation, restart, incompatible settings and independent project graphs. Keep desktop-independent integration selectable through pnpm filters.
 - Group tests by their boundary. Co-located rules use integration fixtures. Benchmark driver correctness belongs to functional tests. Keep timed workloads separate.
 - Each package owns its Vitest configuration, suite membership and commands. The separate configuration under `tests/` selects workspace checks only. Share execution defaults without a central list of package tests.

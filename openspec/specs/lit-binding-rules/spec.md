@@ -256,7 +256,7 @@ The core SHALL check ordinary attribute values after accounting for serializatio
 
 ### Requirement: Lit values and directive placement
 
-Canonical Lit values SHALL be identified by declaration provenance across imports, aliases, re-exports, constraints and unions. The core SHALL apply part-specific outcomes without executing directives. Only a proven placement or arity violation of an actual directive SHALL yield `no-invalid-directive-binding`. Ordinary incompatible element values SHALL yield `no-incompatible-type-binding`. Unknown results SHALL remain incomplete even for a directive with a familiar name.
+Canonical Lit values SHALL be identified by declaration provenance across imports, aliases, re-exports, constraints and unions. The core SHALL apply part-specific outcomes without executing directives. Only a proven placement violation of an actual directive SHALL yield `no-invalid-directive-binding`. Ordinary incompatible element values SHALL yield `no-incompatible-type-binding`. Unknown results SHALL remain incomplete even for a directive with a familiar name.
 
 #### Scenario: Sentinel outcomes by part
 
@@ -301,7 +301,7 @@ Canonical Lit values SHALL be identified by declaration provenance across import
 
 - **WHEN** an input's string property receives `.value=${live(42)}` through canonical `live` in a single expression
 - **THEN** the incompatible number yields only `no-incompatible-type-binding` even if the directive rule is off
-- **AND** disabling the type rule leaves no placement or arity finding
+- **AND** disabling the type rule leaves no placement finding
 
 #### Scenario: Content semantics
 
@@ -309,6 +309,25 @@ Canonical Lit values SHALL be identified by declaration provenance across import
 - **THEN** these values are supported without a blanket unsupported-child issue
 - **AND** a proven element-only directive in content fails placement and a value with uncertain rendering is incomplete
 - **AND** markup inside style regions never receives HTML child rules
+
+#### Scenario: Call signatures belong to TypeScript
+
+- **WHEN** a template contains a correctly placed `ref()`, `repeat([1])`, `live("a", "b")` or `unsafeHTML(42)`
+- **THEN** the analyzer MUST NOT report a call signature, argument count or argument type error
+- **AND** an independently proven placement error remains reportable regardless of argument types
+
+#### Scenario: Exported directives through namespaces
+
+- **WHEN** a module re-exports a Lit directive namespace and the consumer uses it through a second namespace, or calls a definite Lit export with optional call syntax
+- **THEN** the placement and receiving-part checks preserve their original ranges and rule overrides
+- **AND** an object borrowing the same namespace type and a copied declaration without package evidence cannot trigger built-in placement
+
+#### Scenario: Cache requires a child
+
+- **WHEN** canonical `cache` is used in an attribute, property or element position
+- **THEN** the placement rule reports the original binding even through an import alias
+- **AND** disabling it yields no substitute finding for the same placement
+- **AND** `asyncReplace` in an attribute and unrelated functions named `cache` do not violate this restriction
 
 ### Requirement: Listener callability
 
@@ -654,9 +673,10 @@ Core SHALL apply existing child renderability, directive placement and incompati
 
 #### Scenario: Nested evidence preserves precedence
 
-- **WHEN** a verified helper passes an element-only directive into a child or carries a known incompatible directive payload
-- **THEN** the existing placement or type rule owns its finding on the original child range, with placement taking precedence for the same invalid directive
+- **WHEN** a verified helper passes an element-only directive into a child or a separate binding receives an incompatible value
+- **THEN** the responsible rule owns its finding on the original child or binding range, with placement taking precedence for the same invalid directive
 - **AND** disabling the responsible rule cannot relabel its error, and an independent uncertain alternative cannot erase a proven failure
+- **AND** a nested directive argument rejected by TypeScript alone does not produce a Lit diagnostic
 
 #### Scenario: A changed helper input loses then recovers evidence
 

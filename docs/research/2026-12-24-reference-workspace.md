@@ -4,7 +4,7 @@
 
 Which examples belong in a runnable Lit application, and which depend on an artificial environment? Use **one checked-in shopping demo** for ordinary product workflows. Put the smallest failing case in the responsible unit or integration suite. Keep the upstream historical baseline independent.
 
-This inventory covers the working tree based on `740eeed`, including the local Vitest moves and generated Catalog prototype. Paths in the proposed workspace are design targets. The [prototype verification](../../openspec/changes/share-test-projects/verification.md) describes the earlier generated project. No browser or performance result for the proposed demo exists yet.
+This inventory covers the working tree based on `740eeed`, including the local Vitest moves and generated Catalog prototype. Paths in the proposed workspace are design targets. The [prototype verification](../../openspec/changes/archive/2026-12-27-share-test-projects/verification.md) describes the earlier generated project. No browser or performance result for the proposed demo exists yet.
 
 ## Evidence and scope
 
@@ -113,7 +113,7 @@ With the folder absent, verify frozen install, build, typecheck, lint, formattin
 - Keep the extension's native drivers in their owning package. Audit the local smoke and orchestration inputs before deleting any. A clean packaged CLI or VSIX must still work outside the repository. A successful preview cannot establish that.
 - Verify that mutating an isolated source, dependency or metadata file leaves another run and the checked-in workspace unchanged, including through pnpm links. Keep the offline destination and scaling controls required by [package testing](../../openspec/specs/package-testing/spec.md#requirement-reproducible-editor-change-and-work-controls).
 - Exercise the new app graph through CLI, editor, manual and performance paths. Compare both revisions with the same frozen workload. Keep any unrelated graph multiplier in the dedicated scenario, with setup and instrumentation outside timing. Track cold project initialization under #110.
-- Recheck package selection, native hosts, E2E, manual historical evidence and [the implementation checklist](../../openspec/changes/share-test-projects/tasks.md) before retiring generators. Update current links when paths move. Preserve dated experimental evidence.
+- Recheck package selection, native hosts, E2E, manual historical evidence and [the implementation checklist](../../openspec/changes/archive/2026-12-27-share-test-projects/tasks.md) before retiring generators. Update current links when paths move. Preserve dated experimental evidence.
 
 [composed page]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/28dedc6afb9ec99aab8378118e9e84b9dde51411/tests/fixtures/webcomponents/src/pages/composed-page.ts
 [metadata setup]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/28dedc6afb9ec99aab8378118e9e84b9dde51411/tests/fixtures/declaration-metadata.mjs

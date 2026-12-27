@@ -6,7 +6,7 @@ Defines the initial smoke tests and independent test commands for the analyzer a
 
 ## Requirements
 
-### Requirement: Analyzer package smoke tests
+### Requirement: Analyzer package contract tests
 
 The analyzer tests SHALL import the package through its public exports, verify `analyzerPackageVersion` is `0.0.0`, and typecheck usage of `AnalyzerConfig`, `SourceRange`, `AnalyzerDiagnostic`, `AnalyzerCodeFix`, and `AnalyzerCodeFixAction`.
 
@@ -15,7 +15,7 @@ The analyzer tests SHALL import the package through its public exports, verify `
 - **WHEN** the analyzer package tests run after a build
 - **THEN** the public import, version, and TypeScript contract checks pass
 
-### Requirement: CLI package smoke tests
+### Requirement: CLI package contract tests
 
 The CLI tests SHALL import the package through its public exports and run its bin with `--version`, verifying no runtime module exports, exit code 0, empty stderr, and `ts7-lit-analyzer 0.0.0` on stdout. They SHALL also exercise the built executable on project inputs independently of the legacy fixture installation.
 
@@ -45,27 +45,87 @@ The packaging suite SHALL install the actual packed CLI and its production depen
 
 ### Requirement: Independent test commands
 
-Each package SHALL provide a `test:smoke` command that builds its public artifacts before running smoke tests. Root `test` SHALL run smoke/build before parallel independent suites.
+Each package SHALL expose `test` and its applicable functional categories. The only named root suites SHALL be `test:unit`, `test:integration`, `test:e2e` and `test:perf`. Root `test` SHALL prepare artifacts and each required frozen fixture once and run all functional suites, including the real editor, offline consumer, VSIX and CLI and editor comparisons on saved files. Performance measurements and historical comparisons SHALL remain independently selectable.
 
 #### Scenario: Run one package suite
 
-- **WHEN** a contributor runs `pnpm --filter <package> test:smoke`
-- **THEN** current artifacts are built and only that package's smoke tests run
+- **WHEN** a contributor runs `pnpm --filter <package> test`
+- **THEN** current artifacts are built and only that package's tests run
+
+#### Scenario: Run a package independently
+
+- **WHEN** a contributor runs `pnpm test` from a package directory
+- **THEN** the package prepares its inputs and selects all its functional tests using local configuration
+- **AND** other packages may be built as dependencies but their tests do not run
+
+#### Scenario: Run package suites across the workspace
+
+- **WHEN** the workspace runs a named functional suite shared by packages
+- **THEN** pnpm invokes matching package scripts one package at a time in dependency order
+- **AND** each package controls its own worker pool and test discovery
+- **AND** workspace tests run separately without rediscovering package tests
 
 #### Scenario: Validate production output
 
 - **WHEN** typechecking and building complete
-- **THEN** tests are typechecked and no test files appear in `dist/`
+- **THEN** TypeScript tests and helpers are typechecked and no test files appear in `dist/`
+- **AND** missing production entries fail public and installed checks even if sources exist
 
 #### Scenario: Run standard workspace tests
 
 - **WHEN** a contributor runs root `pnpm test`
-- **THEN** smoke/build completes before baseline, packaging, and VS Code e2e suites run in parallel
+- **THEN** unit, integration and end-to-end checks run against prepared artifacts without running the legacy analyzer or benchmarks
+- **AND** after one build and one reference setup, pnpm starts two independent queues
+- **AND** one queue runs the extension package followed by CLI and editor comparisons, with at most one editor scenario active
+- **AND** the other runs workspace unit, integration and offline installation checks followed by the other packages serially in dependency order
+- **AND** every selected suite runs once and the command waits for both queues, failing if either fails
+
+#### Scenario: Stop a desktop driver
+
+- **WHEN** a desktop driver stalls during launch, a check or teardown, or its test is cancelled
+- **THEN** the owning test fails within a bounded deadline and stops the driver and its editor and language server descendants before releasing the temporary profile
+- **AND** valid sequential SDK and reload phases can use their full individual budgets without exhausting the enclosing test deadline
 
 #### Scenario: Run a named suite
 
-- **WHEN** a contributor runs `test:smoke`, `test:baseline`, `test:packaging`, or `test:e2e`
-- **THEN** only the selected suite and its required prerequisites run; no empty `test:unit` command is required
+- **WHEN** a contributor runs `test:unit`, `test:integration`, `test:e2e` or `test:perf`
+- **THEN** only the selected suite and its prerequisites run
+
+#### Scenario: Run a performance comparison
+
+- **WHEN** a contributor compares two compatible revisions
+- **THEN** the same source trial and fixture run in both builds against each revision's own analyzer and discovery artifacts
+- **AND** setup stays outside the measured intervals and the reported operations, sample counts and independent work counters are preserved
+
+#### Scenario: Run product end-to-end checks
+
+- **WHEN** a contributor runs root `pnpm test:e2e` or the full functional suite
+- **THEN** each package that declares `test:e2e` selects and runs its own scenarios once against prepared artifacts
+- **AND** the workspace verifies offline installation and CLI and editor agreement once
+
+#### Scenario: Focus on one product
+
+- **WHEN** a contributor runs `pnpm --filter <product> test:e2e`
+- **THEN** the selected package prepares its prerequisites and runs its end-to-end scenarios independently
+- **AND** selecting the CLI requires no desktop
+
+#### Scenario: Run without a desktop
+
+- **WHEN** a contributor runs the documented desktop-independent checks
+- **THEN** unit, desktop-independent integration, CLI and offline consumer tests run without starting VS Code
+- **AND** newly added tests in the supported locations are discovered or reported as unassigned
+
+#### Scenario: Exercise extension integration
+
+- **WHEN** a contributor runs the extension integration suite
+- **THEN** Vitest discovers and runs the selected TypeScript tests inside one real Extension Development Host with the editor API
+- **AND** an empty selection, failed test or unhandled error fails the command
+
+#### Scenario: Select desktop end-to-end checks
+
+- **WHEN** a contributor selects extension E2E tests through Vitest
+- **THEN** the selected drivers exercise the real editor without compiling test sources ahead of time
+- **AND** each scenario preserves its required initial workspace, profile, SDK and activation state
 
 ### Requirement: Reproducible editor integration
 
@@ -810,3 +870,206 @@ The shared TS7 workload SHALL use the same frozen reference project, operations 
 - **WHEN** a measurement returns the other endpoint's valid output, omits a coverage issue, alters a location or otherwise violates its assigned expectation
 - **THEN** the scenario fails without a fallback attempt under a different expectation
 - **AND** unknown or invalid contract evidence prevents measurement of that workload without creating a dependency on historical tools for unrelated scenarios
+
+### Requirement: Historical comparison boundary
+
+The project SHALL keep pinned legacy CLI comparisons and upstream cases in a manual historical workflow and retain independent TS7 assertions in normal tests.
+
+#### Scenario: Reproduce historical evidence
+
+- **WHEN** a contributor runs the historical suite
+- **THEN** legacy comparisons and upstream results are reported separately and unexpected mismatches fail
+- **AND** intentional divergence skips identify a reason and decision and have a corresponding project-owned regression
+
+### Requirement: Test placement and isolated projects
+
+Package unit tests SHALL live beside the module or test helper they exercise. Integration and product scenarios SHALL retain their own selection. Shared setup SHALL support isolated, disposable TypeScript projects.
+
+#### Scenario: Focus on one module
+
+- **WHEN** a contributor runs a package unit suite
+- **THEN** it discovers colocated tests without launching a real analyzer project
+- **AND** tests remain typechecked and absent from published outputs
+
+#### Scenario: Reproduce a malformed project
+
+- **WHEN** two tests request projects containing invalid configuration, broken metadata or competing registrations
+- **THEN** each can write its own files without changing another project or the pinned historical fixture
+- **AND** setup preserves malformed contents, rejects writes outside the project and cleans up on failure
+
+#### Scenario: Exercise alternate package layouts
+
+- **WHEN** a focused test needs a declaration-only, JavaScript-only, dual or re-exported dependency
+- **THEN** its disposable project can reproduce the package layout without a separate persistent package collection
+- **AND** the tests verify declared type precedence, JavaScript registration evidence and canonical identity through a real linked re-export
+
+#### Scenario: Cover a confirmed user regression
+
+- **WHEN** a confirmed user bug is fixed
+- **THEN** a unit or integration test reproduces it at the responsible layer and verifies the fix and edge cases
+- **AND** the reference project or a disposable variant demonstrates a representative case through applicable end-to-end and manual checks
+
+### Requirement: Package ownership of tests and shared fixture inputs
+
+Packages SHALL own their tests, selection and host-specific helpers. They MUST NOT maintain persistent fixture projects inside packages. Current product checks SHALL use the shared reference project or isolated copies. Focused layouts and clean installation consumers SHALL be created on demand. Only explicit historical checks may use the optional historical project.
+
+#### Scenario: Exercise a package independently
+
+- **WHEN** a contributor runs a package suite without any package-local fixture project
+- **THEN** it prepares its required inputs and runs its existing scenarios independently
+- **AND** the extension package runs without building, importing or executing the analyzer CLI and verifies editor behavior in a real host
+- **AND** workspace CLI and editor comparisons and performance measurements retain their own selection
+
+#### Scenario: Start a real multi-root editor session
+
+- **WHEN** the extension test launcher starts a fresh multi-root workspace
+- **THEN** the host sees the application and referenced library, an independent configured project and files without a project configuration from startup
+- **AND** routing, startup, cross-project changes and independent work checks exercise those distinct project boundaries
+- **AND** edits remain isolated between runs and the launcher releases temporary files after host exit or failed setup or launch
+
+#### Scenario: Retire the extension fixture directory
+
+- **WHEN** the former extension fixture directory is absent from a clean checkout
+- **THEN** the extension, installed VSIX, cross-host and benchmark entry points retain their scenarios without silently skipping or duplicating checks
+- **AND** published packages and the VSIX contain no relocated test drivers or fixture inputs
+
+### Requirement: Removable historical inputs
+
+Current workflows SHALL operate with the entire historical directory absent. Only explicitly requested historical evidence may depend on it. The project SHALL preserve equivalent current regression checks independently.
+
+#### Scenario: Start without the historical directory
+
+- **WHEN** a clean checkout omits the entire historical directory before the first frozen install
+- **THEN** installation, build, type checking, lint, formatting, data regeneration, current package and workspace tests, installed products, manual preview, editor checks, benchmarks and paired comparisons work without configuration changes
+- **AND** no current case disappears, becomes skipped or silently falls back to another checkout
+- **AND** setup never recreates the historical directory or installs the old analyzer
+
+#### Scenario: Reproduce historical evidence explicitly
+
+- **WHEN** the pinned inputs are present and a developer requests historical verification
+- **THEN** the upstream suite, original CLI input and historical scope and analyzer comparisons remain reproducible
+- **AND** attribution, intentional skips and unexpected mismatches remain independently identifiable
+
+### Requirement: Shared reference workspace
+
+The local CLI, editor, manual and performance checks SHALL share a checked-in reference workspace with independent applications, a pinned external component library, source and compiled components, project references, inherited configuration, generics, mixins, declaration maps, CEM, Lit markup and styles.
+
+#### Scenario: Inspect the same source by hand
+
+- **WHEN** a contributor installs pinned dependencies and builds the required libraries
+- **THEN** the checked-in folder opens directly in VS Code and through F5 in an Extension Development Host without generating application source
+- **AND** application examples live under `apps/` and shared libraries under `packages/`. Setup creates only the required installed layouts and build outputs
+- **AND** a local browser preview renders the product flows with deterministic data, direct external controls and local wrappers
+- **AND** intentional negative examples are independently selectable from the valid product screens
+
+#### Scenario: Isolate mutable runs and exercise scaling
+
+- **WHEN** two automated runs prepare the reference workspace with installed dependencies
+- **THEN** each uses the same default inputs without a size profile and can edit sources and dependency artifacts without affecting the checkout or another run
+- **AND** offline preparation accepts a new or empty destination and rejects an occupied one without overwriting files
+- **AND** the dedicated scaling control can vary the unrelated graph while preserving the scenario and expected findings
+
+#### Scenario: Change a shared property
+
+- **WHEN** the declared type changes on disk while consumers remain unchanged
+- **THEN** the built CLI and real editor agree on saved findings including rule, severity, message and range
+- **AND** hover and definition refer to the current declaration
+- **AND** a timed workload reuses the change and correctness checks and excludes fixture preparation
+
+#### Scenario: Distinguish application-local and shared dependencies
+
+- **WHEN** a local declaration changes in one application
+- **THEN** its affected consumers match fresh analysis and an independent application receives no additional checks
+- **WHEN** a shared component API changes in a separate run
+- **THEN** both applications using it receive current findings and a verified independent project receives no additional checks
+
+#### Scenario: Replace files while a request is pending
+
+- **WHEN** a burst replaces the declaration during a pending editor request
+- **THEN** the pending result cannot publish stale information, duplicate notifications for settled input cause no additional revision and the independent application receives no extra checks
+- **AND** controlled waiting and execution are reported separately
+
+### Requirement: Shared performance workloads
+
+The workspace SHALL run current workloads through one registry for both `test:perf` and `perf:compare`. Each workload SHALL verify its useful result and define its own operations, repetitions and instrumentation. Product actions and assertions used by E2E SHALL be reusable without a Vitest runtime.
+
+#### Scenario: Exercise a saved edit
+
+- **WHEN** a contributor selects `cli-catalog` in either mode
+- **THEN** the same saved files, replacement burst, diagnostics and exit statuses are checked against the selected CLI
+- **AND** the two process intervals exclude workspace preparation and correctness assertions
+
+#### Scenario: Measure the products and focused controls
+
+- **WHEN** a contributor selects the current full suite
+- **THEN** it covers full and selective CLI analysis, real editor startup, typing, completion, hover, navigation, disk updates, discovery and memory using the prepared reference project
+- **AND** named core, parser, scaling and focused editor controls retain their independent work and timing assertions
+- **AND** an absent historical directory has no effect on the selection
+
+#### Scenario: Inspect fixed workload sizes
+
+- **WHEN** a contributor runs parser, batch, consumer or declaration metadata controls
+- **THEN** the scenario selects its own fixed sizes and preserves each measurement separately
+- **AND** results identify the input factor, median time ratio where defined and absolute time increase on each side
+- **AND** disproportionate growth is a reason for investigation independent of the comparison between revisions
+
+#### Scenario: Preserve selective CLI analysis on a broad project
+
+- **WHEN** a contributor runs `cli` without the historical fixture
+- **THEN** the CLI checks the same single bad binding with two explicit roots, a small configured project and a configured project with 27 additional roots including the Material Web barrel
+- **AND** the measured process excludes project generation and reports work separately for each scope
+- **AND** the manual historical study retains the original helper graph and unselected dependency controls
+
+### Requirement: Comparable revision inputs
+
+A paired run SHALL build the selected products in isolation and execute alternating serial pairs with one frozen current harness and reference input. It SHALL keep instrumented observations out of timed samples.
+
+#### Scenario: Compare a pre-edit state
+
+- **WHEN** a contributor captures a working tree with existing edits and later compares that snapshot with another working tree or a commit
+- **THEN** the original edits are preserved in the snapshot and each build resolves its own workspace packages
+- **AND** adding an example or changing the driver affects both sides equally
+- **AND** temporary builds are cleaned up on success or failure
+
+#### Scenario: Refuse incompatible evidence
+
+- **WHEN** product dependencies, SDK, required driver APIs, operations or sample shapes are incompatible
+- **THEN** the report explains the mismatch and gives no relative speed verdict for that comparison
+
+### Requirement: Local performance decisions
+
+The workspace SHALL expose equivalent terminal and machine-readable evidence for local selections, checks, measurements and comparison decisions. The policy SHALL distinguish failed contracts from relative speed and leave acceptance to the reviewer.
+
+#### Scenario: Inspect or replay a result
+
+- **WHEN** a run finishes
+- **THEN** it identifies the command, selected inputs, workload, environment, samples, dispersion, applicable tail and counters
+- **AND** a paired result includes both endpoints and changes in milliseconds and percent where defined
+- **AND** a single run produces no relative performance claim
+
+#### Scenario: Render saved evidence
+
+- **WHEN** a contributor redirects a performance run or requests JSON explicitly
+- **THEN** standard output contains a single versioned JSON report, including on a failed check, with progress and build output kept separate
+- **AND** the same report can be rendered as Markdown or a terminal summary from a file or standard input without preparing fixtures or launching products
+- **AND** paired reports show the two medians and paired deltas separately from the two pooled p95 values and their deltas
+- **AND** missing tails and undefined percentages are never displayed as zero
+
+#### Scenario: Distinguish noise and sustained changes
+
+- **WHEN** paired measurements cross an absolute and relative threshold or exhibit high dispersion
+- **THEN** an independent repeat is considered before reporting a sustained improvement or regression
+- **AND** small differences within tolerance are stable and conflicting or insufficient evidence is inconclusive
+
+#### Scenario: Enforce correctness first
+
+- **WHEN** a trial returns incorrect diagnostics, violates a deterministic work budget or fails to execute
+- **THEN** the run reports a failure and exits unsuccessfully even if its timings were faster
+- **AND** only deliberately omitted scenarios are reported as skipped, with a reason
+
+#### Scenario: Select affected workloads
+
+- **WHEN** a contributor requests selection by changed files
+- **THEN** changes in discovery and core reach downstream hosts, CLI formatting selects CLI workloads and editor orchestration includes typing and disk updates
+- **AND** documentation-only work may omit measurements, unknown impact widens coverage and every choice is explained
+- **AND** historical comparisons require an explicit request

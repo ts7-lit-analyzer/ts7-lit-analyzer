@@ -6,7 +6,7 @@ These results apply to the working tree based on `a4fc8c6` with the local refere
 
 ## Decision after the experiment
 
-All 188 cases now run under Vitest inside the real Extension Development Host. The project kept the editor API for the entire suite. [Migration verification](../../openspec/changes/migrate-tests-to-vitest/verification.md#real-editor-migration-for-38) records the startup race, inventory comparison and process boundaries. Use the [current test guide](../../tests/README.md#real-vs-code-runs) for development.
+All 188 cases now run under Vitest inside the real Extension Development Host. The project kept the editor API for the entire suite. [Migration verification](../../openspec/changes/archive/2026-12-27-migrate-tests-to-vitest/verification.md#real-editor-migration-for-38) records the startup race, inventory comparison and process boundaries. Use the [current test guide](../../tests/README.md#real-vs-code-runs) for development.
 
 ## Original recommendation
 

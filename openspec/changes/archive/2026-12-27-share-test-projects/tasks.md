@@ -15,7 +15,7 @@
 
 ## 4. Checked-in reference workspace
 
-- [x] 4.1 Inventory current tests, fixture consumers, representative usage patterns and product issues. Record a [case map and migration checks](../../../docs/research/2026-12-24-reference-workspace.md).
+- [x] 4.1 Inventory current tests, fixture consumers, representative usage patterns and product issues. Record a [case map and migration checks](../../../../docs/research/2026-12-24-reference-workspace.md).
 - [x] 4.2 Create the isolated reference workspace with pinned Lit, Material Web, local packages and inherited settings. Verify frozen install, project references, exports, declaration maps and an offline library build after install.
 - [x] 4.3 Implement Catalog and Offers with shared components, typed events, directives and a direct Material control. Verify both valid flows in a local Vite preview and check saved diagnostics per app.
 - [x] 4.4 Add the separately selectable Playground examples. Link each to its focused test or open issue and verify exact expected findings without masking gaps. Document the primary regression and representative E2E policy.

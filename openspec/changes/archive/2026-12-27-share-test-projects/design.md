@@ -1,6 +1,6 @@
 ## Context
 
-The [runner migration](../migrate-tests-to-vitest/design.md) gives each package its own selection. The [verified prototype](verification.md) generates sources and offers several sizes. The [inventory](../../../docs/research/2026-12-24-reference-workspace.md) identifies duplicated setup and hidden dependencies on the pinned historical project. The next phase replaces the prototype with readable source files.
+The [runner migration](../2026-12-27-migrate-tests-to-vitest/design.md) gives each package its own selection. The [verified prototype](verification.md) generates sources and offers several sizes. The [inventory](../../../../docs/research/2026-12-24-reference-workspace.md) identifies duplicated setup and hidden dependencies on the pinned historical project. The next phase replaces the prototype with readable source files.
 
 ## Goals / Non-Goals
 
@@ -12,11 +12,11 @@ Contributors can inspect a representative case, reproduce it through either host
 
 Keep only `reference/` and optional `legacy/` under `tests/fixtures/`. The first owns current application and library sources. The second keeps the pinned historical harness, attribution and historical comparison inputs. Allow dependencies in one direction only. An explicit historical run may exercise the built product. Current workflows must never require the historical directory, even as a source of inputs, configuration or generation tools.
 
-Exercise the [deletion check](../../../docs/research/2026-12-24-reference-workspace.md#the-historical-directory-must-be-removable) before installation in a disposable checkout. A directory with missing dependencies is an inadequate control because source reads and automatic setup can still succeed. Use a directly pinned input for HTML data regeneration and preserve its license. Keep the original CLI input and minimal/full historical scope comparison separately reproducible. Give current scope and binding tests independent controls with the same diagnostic guarantees.
+Exercise the [deletion check](../../../../docs/research/2026-12-24-reference-workspace.md#the-historical-directory-must-be-removable) before installation in a disposable checkout. A directory with missing dependencies is an inadequate control because source reads and automatic setup can still succeed. Use a directly pinned input for HTML data regeneration and preserve its license. Keep the original CLI input and minimal/full historical scope comparison separately reproducible. Give current scope and binding tests independent controls with the same diagnostic guarantees.
 
 Put unit tests beside their modules, keep real sessions in integration and verify public imports in native processes. Exclude test files from production builds. Every confirmed bug gets a primary unit or integration test at the first incorrect decision. The reference workspace demonstrates a user-visible example. A damaged installation or invalid configuration can use an isolated variant.
 
-Use `createTestProject` for focused cases. Write the four package layouts from the [inventory](../../../docs/research/2026-12-24-reference-workspace.md#four-focused-package-layouts) inside temporary roots. Preserve real symlink resolution and canonical identities. A persistent package collection would duplicate setup and invite accidental cross-test resolution. Compile reusable TypeScript helpers before direct Node or native host execution.
+Use `createTestProject` for focused cases. Write the four package layouts from the [inventory](../../../../docs/research/2026-12-24-reference-workspace.md#four-focused-package-layouts) inside temporary roots. Preserve real symlink resolution and canonical identities. A persistent package collection would duplicate setup and invite accidental cross-test resolution. Compile reusable TypeScript helpers before direct Node or native host execution.
 
 ### Package ownership and VS Code fixture migration
 

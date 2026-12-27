@@ -21,4 +21,4 @@ None.
 
 ## Impact
 
-Changes the TypeScript harness, workspace commands and guidance. Extends [the reference workspace](../share-test-projects/proposal.md). Keeps the optional historical workflow explicit. CI and approvals belong to #95. Fixing product regressions such as #119 stays outside the harness migration.
+Changes the TypeScript harness, workspace commands and guidance. Extends [the reference workspace](../2026-12-27-share-test-projects/proposal.md). Keeps the optional historical workflow explicit. CI and approvals belong to #95. Fixing product regressions such as #119 stays outside the harness migration.

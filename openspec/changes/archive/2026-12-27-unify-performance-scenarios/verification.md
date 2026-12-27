@@ -4,7 +4,7 @@ The migration has two independent checks. The first runs the original JavaScript
 
 ## Reproduce the current checks
 
-Use the [local setup](../../../docs/performance.md#prepare-the-workspace) and [desktop prerequisites](../../../packages/vscode-extension/README.md#native-preview-archive) on macOS arm64. The verification used Node 26.12.1, pnpm 12.14.0, TypeScript 7.1.0-beta, VS Code 1.140.0 and Native Preview 1.0.2. Run the measurements serially. Use a disposable checkout with the historical project absent before installation for the removal check.
+Use the [local setup](../../../../docs/performance.md#prepare-the-workspace) and [desktop prerequisites](../../../../packages/vscode-extension/README.md#native-preview-archive) on macOS arm64. The verification used Node 26.12.1, pnpm 12.14.0, TypeScript 7.1.0-beta, VS Code 1.140.0 and Native Preview 1.0.2. Run the measurements serially. Use a disposable checkout with the historical project absent before installation for the removal check.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -39,7 +39,7 @@ pnpm perf:report --format terminal < .test-dist/paired.json
 | Memory                   | Separate instrumented processes report Node memory and sampled native memory. A memory-only comparison is inconclusive for speed. Host measurements include the TypeScript loader on both sides.                                                                                                                                                |
 | Manual history           | With the optional project installed separately, `pnpm perf legacy-cli-compare` exercised nine series including the original two explicit roots and the full project with 27 helpers. Requests, transfers and materialized nodes matched the old runner for those two inputs and all four unselected controls.                                   |
 
-The old configured CLI workload used the historical helper tree. The small reference configuration has a different graph. Source transfers can include repeated reads, so they do not count distinct files. Compare the original `cli` cases with `ts7Explicit` and `ts7Full` in the manual study. The independent `ts7Minimal` case uses a reduced copy of the input. [The historical controls](../../../docs/performance.md#previous-measurements) are excluded from required checks, automatic selection, paired comparisons and CI.
+The old configured CLI workload used the historical helper tree. The small reference configuration has a different graph. Source transfers can include repeated reads, so they do not count distinct files. Compare the original `cli` cases with `ts7Explicit` and `ts7Full` in the manual study. The independent `ts7Minimal` case uses a reduced copy of the input. [The historical controls](../../../../docs/performance.md#previous-measurements) are excluded from required checks, automatic selection, paired comparisons and CI.
 
 ## Isolation and reporting
 
@@ -58,12 +58,12 @@ One initial paired Catalog session timed out before the disk edit while awaiting
 
 The pre-review single run at `c45fbe1` measured 22 scenarios and failed `editor-typing`. The full six-pair comparison against `28dedc6` classified 18 scenarios as stable. Metadata and editor batch results were inconclusive after confirmation. The memory scenario has no timing verdict. Both revisions failed the typing budget. The branch also recorded two analysis starts for one open consumer, with a single check and accepted publication. Replaying all four consumer traces reproduced that failure and verified the other three checks. Neither failed comparison received a speed verdict.
 
-The [fixture verification](../share-test-projects/verification.md) and [Vitest migration](../migrate-tests-to-vitest/verification.md) record the functional checks. Timing samples and process traces remain local. Workflow publication and approval policy belong to [#95](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/95).
+The [fixture verification](../2026-12-27-share-test-projects/verification.md) and [Vitest migration](../2026-12-27-migrate-tests-to-vitest/verification.md) record the functional checks. Timing samples and process traces remain local. Workflow publication and approval policy belong to [#95](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/95).
 
 ## Review of editor measurements at `c149b73`
 
 - The original driver at `28dedc6` stopped the clock as soon as the provider resolved. The migrated driver included a presence assertion. The warm hover, definition and completion samples now end before checking the response. A controlled clock adds work to both the presence and semantic checks and verifies that the samples contain only the provider calls after warm-up.
 - The original counter collector returned JavaScript objects. The migrated checkpoint type omitted two counters that were present at runtime. Deriving its work fields from the collector makes `snapshotRequests` and `parses` available to typed callers. The unit test reads both fields, distinguishes JavaScript parses from TypeScript inputs and checks that both counters reset.
-- The [driver verification](../migrate-tests-to-vitest/verification.md) covers the two process lifetime findings. The [fixture verification](../share-test-projects/verification.md) covers all four metadata layouts, the reference launch and linked re-exports.
+- The [driver verification](../2026-12-27-migrate-tests-to-vitest/verification.md) covers the two process lifetime findings. The [fixture verification](../2026-12-27-share-test-projects/verification.md) covers all four metadata layouts, the reference launch and linked re-exports.
 - After the review fixes, all 61 performance infrastructure tests passed. The full single run measured 22 of 23 scenarios, including `editor-consumers`. Only [#119](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/119) failed. The first inferred-type edit still required two module resolutions where the budget allows zero. No product or work budget changed.
 - The snapshot of `c149b73` and the corrected implementation at `c18dfe9` ran two alternating pairs each for `eager`, `lazy`, `editor`, `editor-discovery`, `editor-consumers` and `editor-navigation`. Both sides passed the workload checks. The single and paired reports recorded the same workload digest. Each comparison was inconclusive by design with only two pairs. These checks cover execution and reporting, with no speed claim.

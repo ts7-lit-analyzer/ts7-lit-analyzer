@@ -1,6 +1,6 @@
 ## Why
 
-[#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38) needs reproducible projects after the [runner migration](../migrate-tests-to-vitest/proposal.md). Generated application strings, hidden historical dependencies and different workloads make it difficult to inspect and reproduce a saved edit across products.
+[#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38) needs reproducible projects after the [runner migration](../2026-12-27-migrate-tests-to-vitest/proposal.md). Generated application strings, hidden historical dependencies and different workloads make it difficult to inspect and reproduce a saved edit across products.
 
 ## What Changes
 

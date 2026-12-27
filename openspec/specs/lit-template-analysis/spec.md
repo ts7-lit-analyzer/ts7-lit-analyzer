@@ -1337,7 +1337,7 @@ Core SHALL use the actual checker result for generic calls. When an inline two-a
 
 ### Requirement: Proven outcomes of built-in rendering helpers
 
-Core SHALL use the captured checker and verified Lit export to classify direct `map`, `cache`, `keyed` and `until` calls in child parts. It MUST retain every reachable uncertain outcome and preserve existing behavior for other parts, opaque directives and ordinary iterables. It MUST NOT execute template code or infer behavior from a name, borrowed namespace type, wrapper type or rendered type text alone.
+Core SHALL use the captured checker and verified Lit export to classify direct `map`, `repeat`, `cache`, `keyed` and `until` calls in child parts. It MUST retain every reachable uncertain outcome and apply placement restrictions in other parts and preserve existing behavior for opaque directives and ordinary iterables. It MUST NOT execute template code or infer behavior from a name, borrowed namespace type, wrapper type or rendered type text alone.
 
 #### Scenario: An iterable retains the callback result
 
@@ -1369,6 +1369,27 @@ Core SHALL use the captured checker and verified Lit export to classify direct `
 - **WHEN** a helper comes through a named alias, a namespace import or a re-export of the original Lit declaration
 - **THEN** direct calls use the same verified evidence as the original import in both eager and lazy modes
 - **AND** unrelated local helpers and borrowed module signatures retain their ordinary results, including incomplete coverage when their effect is unknown
+
+#### Scenario: Repeated content comes from the item renderer
+
+- **WHEN** a verified Lit `repeat` call has a two-argument renderer or an explicitly undefined third argument
+- **THEN** the second argument supplies the rendered result
+- **AND** when a third callback is present only its result supplies content and the key supplies none
+- **AND** known template results remain supported, a directly returned element-only directive fails placement and an unknown renderer result produces incomplete coverage on the original child expression
+- **AND** nested templates retain their independent binding checks
+
+#### Scenario: Reachable repeated outcomes
+
+- **WHEN** a third renderer may be undefined, including with strict null checks disabled
+- **THEN** a possible unknown second renderer keeps coverage incomplete
+- **AND** a definite third renderer still excludes the key
+- **AND** an altered declaration without the supported renderer contract cannot prove a rendered value
+
+#### Scenario: Nested renderer expressions
+
+- **WHEN** an inferred arrow directly returns another verified repeat call
+- **THEN** a renderable inner result yields complete coverage and an element-only directive fails placement on the original child range
+- **AND** arbitrary unknown values remain incomplete
 
 ### Requirement: File index of verified markup references
 
@@ -1601,3 +1622,20 @@ Core SHALL supply non-overlapping original UTF-16 edits for indentation on exist
 - **WHEN** a requested template is unfinished, has ambiguous markup or uncertain mapping, or the batch would cross a protected segment
 - **THEN** no partial edits escape that template
 - **AND** invalid settings or ranges, cancellation or a superseded project or generation produce no Lit edits for the operation
+
+### Requirement: Shared Lit export provenance
+
+Core SHALL use the same project and snapshot to verify package ownership and value provenance for automatic HTML, SVG and CSS selection and built-in directive semantics. It MUST NOT infer a genuine export from a borrowed namespace type or file name alone. Explicit language selections SHALL remain independent of this proof.
+
+#### Scenario: Namespace chains and borrowed objects
+
+- **WHEN** nested namespace exports supply Lit tags or directives
+- **THEN** they retain the behavior of direct imports including static markup safety
+- **AND** a local object typed as the module cannot select an automatic language or supply a built-in directive
+- **AND** explicitly configured wrapper tags retain their configured language
+
+#### Scenario: Immutable namespace aliases and dynamic imports
+
+- **WHEN** a tag or directive receiver resolves through constant aliases, parentheses, non-null assertions or `satisfies` to a namespace import or an awaited literal dynamic import
+- **THEN** automatic HTML, SVG and CSS selection and directive checks preserve the diagnostics and source ranges of direct namespace access
+- **AND** mutable aliases, cycles, borrowed namespace types and unresolved imports cannot establish that origin

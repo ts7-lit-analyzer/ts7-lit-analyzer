@@ -2,7 +2,7 @@
 
 ### Requirement: Independent test commands
 
-Each package SHALL provide a `test` command and only the applicable functional categories. The root SHALL expose exactly four named test commands, `test:unit`, `test:integration`, `test:e2e` and `test:perf`. Root `test` SHALL prepare artifacts and each required frozen fixture once and run the project's functional suites including the real editor, offline consumer, VSIX and saved-input CLI and editor agreement. The workspace SHALL keep performance measurements and historical comparisons independently selectable.
+Each package SHALL expose `test` and its applicable functional categories. The only named root suites SHALL be `test:unit`, `test:integration`, `test:e2e` and `test:perf`. Root `test` SHALL prepare artifacts and each required frozen fixture once and run all functional suites, including the real editor, offline consumer, VSIX and CLI and editor comparisons on saved files. Performance measurements and historical comparisons SHALL remain independently selectable.
 
 #### Scenario: Run one package suite
 
