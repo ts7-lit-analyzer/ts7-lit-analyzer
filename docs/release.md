@@ -44,8 +44,10 @@ This tests the three npm archives and installed VSIX. Keep the archives, checksu
 
 ## Publish from GitHub Actions
 
+Preflight builds once and runs static and functional checks against the release revision. It tests the packed CLI, libraries and installed VSIX. Benchmarks run [separately](performance.md). To rehearse without writing to npm or creating a draft, download the candidate and cancel the run before approving `stage`.
+
 1. **Start once.** With Write access, select **Actions → Release → Run workflow** on `main`. The workflow reads the version from the checked-out commit. Other changes can merge during the release. Hold changes to `.github/workflows/` until publication.
-2. **Approve staging.** Review the commit, test results, hashes and performance report. Approve `stage` in GitHub without a comment. It reserves a GitHub draft and stages the three tested archives. Wait for `draft` to finish.
+2. **Approve staging.** Review the commit, functional test results and checksums. Approve `stage` in GitHub without a comment. It reserves a GitHub draft and stages the three tested archives. Wait for `draft` to finish.
 3. **Approve on npm.** Compare the draft VSIX, checksums and notes with the independent `approved-<run>.<attempt>` record. Check each stage with `npm stage view <stage-id>` and `npm stage download <stage-id>`. Verify provenance, version and SHA-256. Run `npm stage approve <stage-id>` with 2FA in order — `cem-analyzer`, `analyzer-core`, `analyzer-cli`.
 4. **Approve publication.** Once all three versions have the `alpha` tag, approve `finalize` in GitHub without a comment. It verifies registry bytes, draft attachments and the tag target before publishing the immutable prerelease.
 

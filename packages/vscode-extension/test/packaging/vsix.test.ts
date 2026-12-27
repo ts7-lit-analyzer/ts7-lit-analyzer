@@ -271,6 +271,11 @@ async function verifyRuntime(root: string) {
     await readFile(join(extensionRoot, 'dist', notices), 'utf8')
   );
   const code = await readFile(join(root, pkg.main), 'utf8');
+  assert.doesNotMatch(
+    code,
+    /^\/\/# sourceMappingURL=/m,
+    'Unexpected source map'
+  );
   verifyImports(code);
   assert.ok(
     code.includes('A space-separated list of the classes'),
@@ -391,6 +396,12 @@ describe('VSIX verification rejects incomplete artifacts and installs the origin
       'syntaxes/vscode-lit-html.LICENSE',
       () => '',
       /Missing grammar attribution/
+    ));
+  test('reject an omitted source map reference', () =>
+    corrupt(
+      'dist/index.js',
+      (text) => text + '\n//# sourceMappingURL=index.js.map',
+      /Unexpected source map/
     ));
   test('reject external runtime imports', () =>
     corrupt(

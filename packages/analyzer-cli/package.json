@@ -14,7 +14,8 @@
     "ts7-lit-analyzer": "./dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist/**/*.js",
+    "dist/index.d.ts"
   ],
   "dependencies": {
     "@ts7-lit-analyzer/analyzer-core": "workspace:*",

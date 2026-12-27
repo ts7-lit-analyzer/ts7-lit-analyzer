@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
-import {isAbsolute, join, resolve} from 'node:path';
+import {
+  copyFileSync,
+  globSync,
+  mkdtempDisposableSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, isAbsolute, join, resolve} from 'node:path';
 import {notes, products, verifyProducts} from './version.js';
 
 export function digest(path: string) {
@@ -30,7 +40,78 @@ export function inspectReadme(text: string) {
   }
 }
 
+function distributionFiles(folder: string, sources: string[]) {
+  const files = ['LICENSE', 'README.md', 'package.json'];
+  for (const source of sources) {
+    if (source.endsWith('.test.ts') || source.endsWith('.d.ts')) {
+      continue;
+    }
+    const stem = 'dist/' + source.slice(0, -3);
+    files.push(stem + '.js');
+    if (folder !== 'analyzer-cli' || source === 'index.ts') {
+      files.push(stem + '.d.ts');
+    }
+  }
+  return files.sort();
+}
+
+function packNpm(folder: string, destination: string) {
+  const root = resolve('packages', folder);
+  using staging = mkdtempDisposableSync(join(tmpdir(), 'lit-pack-'));
+  for (const name of ['package.json', 'README.md']) {
+    copyFileSync(join(root, name), join(staging.path, name));
+  }
+  copyFileSync('LICENSE', join(staging.path, 'LICENSE'));
+  // Let pnpm resolve workspace:* against the installed packages.
+  symlinkSync(
+    join(root, 'node_modules'),
+    join(staging.path, 'node_modules'),
+    'junction'
+  );
+  for (const file of globSync('dist/**/*.{js,d.ts}', {cwd: root})) {
+    const target = join(staging.path, file);
+    mkdirSync(dirname(target), {recursive: true});
+    const code = readFileSync(join(root, file), 'utf8');
+    writeFileSync(
+      target,
+      code.replace(/\n\/\/# sourceMappingURL=[^\r\n]+\.map\s*$/, '\n')
+    );
+  }
+  execFileSync('pnpm', ['pack', '--pack-destination', destination], {
+    cwd: staging.path,
+  });
+}
+
+export function inspectDistribution(path: string, folder: string) {
+  const sources = globSync('**/*.ts', {cwd: join('packages', folder, 'src')});
+  const entries = execFileSync('tar', ['-tzf', path], {encoding: 'utf8'})
+    .trimEnd()
+    .split('\n');
+  assert.deepEqual(
+    entries.sort(),
+    distributionFiles(folder, sources).map((file) => 'package/' + file)
+  );
+  const output = execFileSync(
+    'tar',
+    [
+      '-xOf',
+      path,
+      ...entries.filter((entry) => entry.startsWith('package/dist/')),
+    ],
+    {
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    }
+  );
+  assert.doesNotMatch(
+    output,
+    /^\/\/[#@]\s*sourceMappingURL=/m,
+    'Unexpected source map reference'
+  );
+}
+
 export function inspectArchive(path: string, folder: string, version: string) {
+  inspectDistribution(path, folder);
   const name = '@ts7-lit-analyzer/' + folder;
   const extract = (file: string) =>
     execFileSync('tar', ['-xOf', path, 'package/' + file], {encoding: 'utf8'});
@@ -80,25 +161,28 @@ export function inspectArchive(path: string, folder: string, version: string) {
   return readme;
 }
 
-export function pack(destination: string) {
-  assert.ok(isAbsolute(destination));
-  const version = verifyProducts();
-  const packages = join(destination, 'npm');
+export function packPackages(packages: string, version: string) {
   mkdirSync(packages, {recursive: true});
-  assert.equal(readdirSync(destination).length, 1);
   assert.equal(readdirSync(packages).length, 0);
   const hashes: Record<string, string> = {};
   for (const folder of products.slice(0, 3)) {
-    execFileSync('pnpm', ['pack', '--pack-destination', packages], {
-      cwd: 'packages/' + folder,
-      stdio: 'inherit',
-    });
+    packNpm(folder, packages);
     const file = 'ts7-lit-analyzer-' + folder + '-' + version + '.tgz';
     const archive = join(packages, file);
     inspectArchive(archive, folder, version);
     hashes['npm/' + file] = digest(archive);
   }
   assert.equal(readdirSync(packages).length, 3);
+  return hashes;
+}
+
+export function pack(destination: string) {
+  assert.ok(isAbsolute(destination));
+  const version = verifyProducts();
+  const packages = join(destination, 'npm');
+  mkdirSync(destination, {recursive: true});
+  assert.equal(readdirSync(destination).length, 0);
+  const hashes = packPackages(packages, version);
   const vsix = 'ts7-lit-extension-' + version + '.vsix';
   const file = join(destination, vsix);
   execFileSync('pnpm', ['run', 'package:vsix', '--out', file], {

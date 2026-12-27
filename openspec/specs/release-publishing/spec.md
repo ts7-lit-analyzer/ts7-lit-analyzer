@@ -65,7 +65,7 @@ One manual dispatch on `main` SHALL derive the version from the synchronized man
 #### Scenario: Verify a candidate
 
 - **WHEN** a writer starts the release without inputs
-- **THEN** one read-only preflight builds, packs, runs all functional and current performance checks and retains the candidate without publishing
+- **THEN** one read-only preflight builds, packs, runs all functional checks without benchmarking, and retains the candidate without publishing
 
 #### Scenario: Require two approvals
 
@@ -106,6 +106,13 @@ The release SHALL stage the same three npm tarballs validated in a clean consume
 
 - **WHEN** the ordinary offline consumer runs locally or the release candidate is assembled
 - **THEN** the local mode checks all four packed packages, while release mode accepts exactly three npm tarballs and validates the VSIX separately
+
+#### Scenario: Validate distribution files
+
+- **WHEN** preflight checks the archives
+- **THEN** each npm archive contains only its manifest, README, license, production JavaScript and declarations for the libraries or just the root declaration for the CLI
+- **AND** unexpected or missing output, source maps and references to omitted maps in the npm packages or VSIX fail validation
+- **AND** local builds retain their debugging maps
 
 #### Scenario: Reuse preflight
 

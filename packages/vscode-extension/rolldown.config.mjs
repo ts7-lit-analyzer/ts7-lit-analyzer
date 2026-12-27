@@ -93,7 +93,7 @@ export default {
     entryFileNames: 'index.js',
     format: 'esm',
     codeSplitting: false,
-    sourcemap: true,
+    sourcemap: 'hidden',
     cleanDir: true,
   },
   plugins: [

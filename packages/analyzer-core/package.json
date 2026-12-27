@@ -11,7 +11,8 @@
     "test:integration": "node ../../tests/prepare.ts --reference && vitest run --project integration"
   },
   "files": [
-    "dist"
+    "dist/**/*.js",
+    "dist/**/*.d.ts"
   ],
   "exports": {
     ".": {
