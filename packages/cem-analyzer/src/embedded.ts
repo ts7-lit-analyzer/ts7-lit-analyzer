@@ -17,6 +17,10 @@ export {
   type SuppliedProgram,
   type ObservedTransition,
 } from './session/project-context.js';
+export {
+  isGlobalRegistry,
+  registrationTag,
+} from './strategies/dom-registration.js';
 export {sourceCalls} from './strategies/abstract.js';
 export {mayConfigureMembers} from './strategies/index.js';
 export {documentedIdentifier} from './discovery/jsdoc.js';

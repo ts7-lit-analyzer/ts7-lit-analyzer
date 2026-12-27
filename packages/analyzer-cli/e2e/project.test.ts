@@ -1361,3 +1361,43 @@ test('CSS and configured SCSS share rule and flag precedence', async (t) => {
     /no-invalid-css/
   );
 });
+
+test('checks static DOM registrations at their original arguments in both profiles', async (t) => {
+  const view = 'views/register.ts';
+  const registration = [
+    'export class First extends HTMLElement {}',
+    "window.customElements.define('first-card', First);",
+    "const tag = 'second-card';",
+    'class Second extends HTMLElement {}',
+    'customElements.define(tag, Second);',
+    'class Third extends HTMLElement {}',
+    "customElements.define('third-card', Third);",
+    "declare global { interface HTMLElementTagNameMap { 'third-card': Third } }",
+  ].join('\n');
+  const cwd = fixture(t, {[view]: registration});
+  const flag = '--rules.no-missing-element-type-definition=warn';
+  for (const profile of [[], ['--strict']]) {
+    const args = [view, '--format', 'list', ...profile];
+    assert.doesNotMatch(check(cwd, 0, ...args), /warning  Declare/);
+    const report = check(cwd, 0, ...args, flag);
+    assert.match(report, /2:30–2:42  warning  Declare 'first-card'/);
+    assert.match(report, /5:23–5:26  warning  Declare 'second-card'/);
+    assert.match(report, /0 errors. 2 warnings/);
+  }
+  const first =
+    registration +
+    "\ndeclare global {interface HTMLElementTagNameMap {'first-card':First}}";
+  await writeFile(join(cwd, view), first);
+  const mixed = check(cwd, 0, view, '--format', 'list', flag);
+  assert.match(mixed, /Declare 'second-card'/);
+  assert.match(mixed, /0 errors. 1 warning/);
+  await writeFile(
+    join(cwd, view),
+    first +
+      "\ndeclare global {interface HTMLElementTagNameMap {'second-card':Second}}"
+  );
+  assert.doesNotMatch(
+    check(cwd, 0, view, '--format', 'list', flag),
+    /warning  Declare/
+  );
+});

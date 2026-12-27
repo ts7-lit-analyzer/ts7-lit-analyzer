@@ -431,7 +431,7 @@ The core SHALL diagnose proven declaration mistakes only in the requested eligib
 #### Scenario: Missing mapping for a generic class
 
 - **WHEN** a valid global TypeScript registration names an unambiguous class with its own type parameters, including defaulted parameters, and the available global map has no entry for the tag
-- **THEN** `no-missing-generic-element-type-definition` reports once at the original tag literal, even without templates, and explains that a global `HTMLElementTagNameMap` entry supplies the type arguments for property bindings
+- **THEN** `no-missing-generic-element-type-definition` reports once at the original tag literal or the supported local constant identifier at the call site, even without templates, and explains that a global `HTMLElementTagNameMap` entry supplies the type arguments for property bindings
 - **AND** the general registration rule never duplicates or takes over this missing-entry diagnostic, even when the generic rule is muted
 - **AND** muting or downgrading the rule does not change binding coverage or move the registration diagnostic to a consumer
 
@@ -729,3 +729,19 @@ Core SHALL check the whole write first. After an ordinary mismatch, it SHALL rec
 - **WHEN** an icon is edited from valid to invalid and back, followed by narrowing the target to exclude it
 - **THEN** the editor adds, removes and restores the one error at the current property name and the CLI agrees for the same saved inputs
 - **AND** disabling the property rule produces no substitute diagnostic and does not change listener, toggle or attribute behavior
+
+### Requirement: Global type diagnostics for static DOM calls
+
+The enabled global type registration rules SHALL use the supported DOM registry calls and local tag constants from discovery, preserving eligibility, conflict and map checks. They SHALL report the original UTF-16 range of the first call argument, including an identifier use when that supplies the tag.
+
+#### Scenario: Missing and present types
+
+- **WHEN** an eligible module registers two concrete classes through window with a literal and through the bare global with a local tag constant, with the missing-element-type-definition rule set to warning
+- **THEN** the CLI reports one warning per missing entry, including without templates
+- **AND** declaring either matching global map entry leaves only the other warning, and declaring both clears the warnings
+
+#### Scenario: Limits and profiles
+
+- **WHEN** the rule is disabled by the default or strict profile, or only shadowed or dynamic global candidates exist
+- **THEN** the CLI emits no missing-element-type-definition warning for those calls
+- **AND** explicit enablement works in either profile without changing ordinary literal behavior

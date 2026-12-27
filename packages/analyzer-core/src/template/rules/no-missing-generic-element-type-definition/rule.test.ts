@@ -28,6 +28,13 @@ customElements.define('x-list', Other);`,
   invalid: [
     {
       code: `${list}
+const tag = 'x-list';
+if (Math.random()) customElements.define([|'x-list'|], List);
+else window.customElements.define(tag, class extends HTMLElement {});`,
+      message,
+    },
+    {
+      code: `${list}
 customElements.define([|'x-list'|], List);`,
       message,
     },

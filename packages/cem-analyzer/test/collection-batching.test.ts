@@ -174,7 +174,8 @@ test('registration lookups can finish out of order and retry a failed lookup', a
         'index'
       );
     await assert.rejects(collect(), /registration failure/);
-    assert.deepEqual(finished, ['Second', 'First', 'First']);
+    const receivers = ['customElements', 'customElements', 'customElements'];
+    assert.deepEqual(finished, [...receivers, 'Second', 'First', 'First']);
     fail = false;
     const results = await collect();
     assert.deepEqual(
@@ -183,7 +184,13 @@ test('registration lookups can finish out of order and retry a failed lookup', a
       ),
       [['x-first', 'x-other'], ['x-second']]
     );
-    assert.deepEqual(finished, ['Second', 'First', 'First', 'Second']);
+    assert.deepEqual(finished, [
+      ...receivers,
+      'Second',
+      'First',
+      'First',
+      'Second',
+    ]);
   });
 });
 

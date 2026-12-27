@@ -1,4 +1,4 @@
-import {TypeFlags, SymbolFlags, type Type} from 'typescript/async';
+import {TypeFlags, type Type} from 'typescript/async';
 import {
   isClassDeclaration,
   isClassExpression,
@@ -20,7 +20,11 @@ import type {
   MemberConfiguration,
   WebComponentRecord,
 } from '@ts7-lit-analyzer/cem-analyzer';
-import {sourceCalls} from '@ts7-lit-analyzer/cem-analyzer/embedded';
+import {
+  isGlobalRegistry,
+  registrationTag,
+  sourceCalls,
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {declarationsIn} from './evidence.js';
 import {identity, nodeAt} from './nodes.js';
 import type {Targets} from './targets.js';
@@ -52,13 +56,26 @@ export interface Registration {
   tag: string;
   range: {start: number; end: number};
   global: boolean;
+  registrationRange: {start: number; end: number};
 }
 
 export function isGlobalTypeRegistration(
-  {tag, global}: Registration,
+  targets: Targets,
+  {tag, global, registrationRange}: Registration,
   fileName: string
 ) {
-  return global && /\.[cm]?tsx?$/.test(fileName) && validTag(tag);
+  if (!global || !/\.[cm]?tsx?$/.test(fileName) || !validTag(tag)) return false;
+  // A different call for the same tag may have an unresolved constructor.
+  return targets
+    .component(tag)
+    ?.registrations.some(
+      (entry) =>
+        entry.scope === 'global' &&
+        entry.tagName === tag &&
+        entry.fileName === fileName &&
+        entry.range.start === registrationRange.start &&
+        entry.range.end === registrationRange.end
+    );
 }
 
 // A lazy registration can be checked before member enrichment.
@@ -153,14 +170,22 @@ export async function resolveRegistration(
   call: CallExpression
 ) {
   const tag = call.arguments[0];
-  if (!tag || !isStringLiteralLikeNode(tag)) return;
-  const global = await registrationScope(targets, call, call.expression);
-  if (global === undefined) {
+  if (
+    !tag ||
+    (!isStringLiteralLikeNode(tag) &&
+      (!isIdentifier(tag) || isDecorator(call.parent)))
+  )
     return;
-  }
+  const global = await registrationScope(targets, call, call.expression);
+  if (global === undefined || (!global && !isStringLiteralLikeNode(tag)))
+    return;
+  const name = await registrationTag(targets.context.checks.checker, tag);
+  if (name === undefined) return;
 
+  const registration = isDecorator(call.parent) ? call.parent : call;
   return {
-    tag: tag.text,
+    registrationRange: {start: registration.getStart(), end: registration.end},
+    tag: name,
     range: {start: tag.getStart(), end: tag.end},
     global,
   };
@@ -189,13 +214,11 @@ export async function registrationScope(
     call.arguments[1]
   ) {
     const receiver = expression.expression;
-    const symbol = await checker.getSymbolAtLocation(receiver);
-    const registry = await checker.resolveName(
-      'customElements',
-      SymbolFlags.Value
+    global = await isGlobalRegistry(
+      checker,
+      targets.context.checks.program,
+      receiver
     );
-
-    global = !!symbol && registry?.id === symbol.id;
     if (!global) {
       const type = await checker.getTypeAtLocation(receiver);
       const registryType = await targets.global('CustomElementRegistry');

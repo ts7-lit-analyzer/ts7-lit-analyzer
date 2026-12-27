@@ -73,30 +73,35 @@ test('the built-in rule matrix stays exhaustive and session overrides are valida
 });
 
 for (const mode of ['lazy', 'eager'] as const) {
-  test(`${mode} reports the generic registration once at the configured level`, async (t) => {
-    const source =
-      imports +
-      `
+  for (const argument of ["'x-list'", 'tag']) {
+    test(`${mode} reports the generic registration once at ${argument} at the configured level`, async (t) => {
+      const source =
+        imports +
+        `
 class List<T = string> extends HTMLElement { items!: T[]; }
-customElements.define('x-list', List);
+const tag = 'x-list';
+customElements.define(${argument}, List);
 `;
-    const {analyze} = await project(t, source, mode);
-    const id = 'no-missing-generic-element-type-definition';
-    const general = 'no-missing-element-type-definition';
+      const {analyze} = await project(t, source, mode);
+      const id = 'no-missing-generic-element-type-definition';
+      const general = 'no-missing-element-type-definition';
 
-    for (const strict of [false, true]) {
-      const result = await analyze({strict});
-      assert.deepEqual(result.ids, [id]);
-      assert.deepEqual(result.names, ["'x-list'"]);
-      assert.equal(result.diagnostics[0].severity, 'error');
-    }
+      for (const strict of [false, true]) {
+        const result = await analyze({strict});
+        assert.deepEqual(result.ids, [id]);
+        assert.deepEqual(result.names, [argument]);
+        assert.equal(result.diagnostics[0].severity, 'error');
+      }
 
-    const warning = await analyze({rules: {[general]: 'error', [id]: 'warn'}});
-    assert.deepEqual(warning.ids, [id]);
-    assert.equal(warning.diagnostics[0].severity, 'warning');
-    const muted = await analyze({rules: {[general]: 'error', [id]: 'off'}});
-    assert.deepEqual(muted.ids, []);
-  });
+      const warning = await analyze({
+        rules: {[general]: 'error', [id]: 'warn'},
+      });
+      assert.deepEqual(warning.ids, [id]);
+      assert.equal(warning.diagnostics[0].severity, 'warning');
+      const muted = await analyze({rules: {[general]: 'error', [id]: 'off'}});
+      assert.deepEqual(muted.ids, []);
+    });
+  }
 
   test(
     mode +
@@ -868,7 +873,8 @@ test('decorators, state and cross-file tag maps use canonical symbols', async (t
       '@prop({type:Number}) text="";',
       '@prop({attribute:false}) private privateData=1;',
       '}',
-      'const name="unresolved";customElements.define(name,Local);',
+      'const name="invalid";customElements.define(name,Local);',
+      'const dynamic = String("unresolved");customElements.define(dynamic,Local);',
       'const fake={define(...args:unknown[]) {}};fake.define("bad",Local);',
     ].join('\n');
   const {analyze} = await project(
@@ -887,7 +893,8 @@ test('decorators, state and cross-file tag maps use canonical symbols', async (t
     rules: {'no-missing-element-type-definition': 'error'},
   });
 
-  assert.deepEqual(result.names, ['count', 'Number']);
+  assert.deepEqual(result.names, ['count', 'Number', 'name']);
+  assert.equal(result.ids.at(-1), 'no-invalid-tag-name');
 });
 
 test('local and type-only registration evidence and conflicting scopes stay separate', async (t) => {

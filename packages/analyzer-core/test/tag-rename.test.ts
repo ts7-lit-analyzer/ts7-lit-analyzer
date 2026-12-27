@@ -136,6 +136,8 @@ test('canonical decorator alias and all declarations of the real global map part
 });
 
 for (const [label, definition] of Object.entries({
+  window: 'window.' + registration,
+  constant: "const tag = 'x-card'; customElements.define(tag, Card);",
   conditional: 'if (true) ' + registration,
   shadow:
     'const customElements = {define(...args:unknown[]) {}}; ' + registration,

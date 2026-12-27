@@ -13,10 +13,7 @@ export const rule = defineRule({
     return {
       async registration(entry) {
         const {tag, range} = entry;
-        if (
-          !isGlobalTypeRegistration(entry, fileName) ||
-          targets.conflict(tag)
-        ) {
+        if (!isGlobalTypeRegistration(targets, entry, fileName)) {
           return;
         }
 
