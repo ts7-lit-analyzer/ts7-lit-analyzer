@@ -8,8 +8,8 @@ import {
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
-import {Artifacts} from '../../packages/cem-analyzer-ts7/dist/recovery/artifacts.js';
-import {readManifest} from '../../packages/cem-analyzer-ts7/dist/recovery/manifest.js';
+import {Artifacts} from '../../packages/cem-analyzer/dist/recovery/artifacts.js';
+import {readManifest} from '../../packages/cem-analyzer/dist/recovery/manifest.js';
 import {summarize} from './statistics.js';
 
 const source = realpathSync(

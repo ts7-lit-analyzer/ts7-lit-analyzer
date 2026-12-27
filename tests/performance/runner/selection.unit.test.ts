@@ -45,7 +45,7 @@ test('the registry preserves focused and optional workloads without historical d
 });
 
 test('direct product and shared changes reach their downstream workloads', () => {
-  for (const path of ['analyzer-core', 'cem-analyzer-ts7']) {
+  for (const path of ['analyzer-core', 'cem-analyzer', 'cem-analyzer-ts7']) {
     expect(affected('packages/' + path + '/src/index.ts')).toEqual(
       registry.map((item) => item.name)
     );

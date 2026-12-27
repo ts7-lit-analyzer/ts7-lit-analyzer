@@ -1,4 +1,4 @@
-import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer';
 import {createRegistrySession} from '../dist/index.js';
 export async function extractTemplates(templateSource: string): Promise<{
   records: TaggedTemplateRecord[];

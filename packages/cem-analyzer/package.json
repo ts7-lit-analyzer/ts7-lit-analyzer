@@ -1,5 +1,5 @@
 {
-  "name": "@ts7-lit-analyzer/cem-analyzer-ts7",
+  "name": "@ts7-lit-analyzer/cem-analyzer",
   "version": "0.0.0",
   "private": true,
   "type": "module",

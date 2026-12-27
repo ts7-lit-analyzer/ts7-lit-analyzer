@@ -107,13 +107,10 @@ test('each build loads its own discovery engine and cleans up on failure', async
       for (const trial of [base, head]) {
         const packages = resolve(dirname(trial), '../../packages');
         const core = resolve(packages, 'analyzer-core/dist/index.js');
-        const discovery = resolve(
-          packages,
-          'cem-analyzer-ts7/dist/embedded.js'
-        );
+        const discovery = resolve(packages, 'cem-analyzer/dist/embedded.js');
         const embedded = resolve(
           packages,
-          'analyzer-core/node_modules/@ts7-lit-analyzer/cem-analyzer-ts7/dist/embedded.js'
+          'analyzer-core/node_modules/@ts7-lit-analyzer/cem-analyzer/dist/embedded.js'
         );
         assert.equal(realpathSync(embedded), realpathSync(discovery));
         assert.ok(existsSync(core));

@@ -290,7 +290,7 @@ Both TS7 profiles accept `boolean | null | undefined` for a generic presence bin
 | A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.     |
 | A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Recognizes `aka` and warns about `typo` in both forms.        | Recognizes `aka`, warns about `typo` and checks the declared property type as for inline options.[^property-options] |
 
-[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#60](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/60) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer-ts7/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/21).
+[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#60](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/60) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/21).
 
 ### VS Code and styles
 
@@ -605,7 +605,7 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 | Component discovery, dependencies and manifests  | `tests/registry-integration.test.ts`, `tests/declaration-metadata.test.ts`                                                                                     |
 | Styles and editor diagnostics                    | `packages/analyzer-core/test/css.test.ts`, `tests/cli-vscode-parity.test.ts`                                                                                   |
 | Editor suggestions, navigation and unsaved edits | `packages/vscode-extension/e2e/markup.ts`, `packages/vscode-extension/e2e/providers.ts`                                                                        |
-| Project references                               | `packages/cem-analyzer-ts7/test/project-references.test.ts`                                                                                                    |
+| Project references                               | `packages/cem-analyzer/test/project-references.test.ts`                                                                                                        |
 
 </details>
 

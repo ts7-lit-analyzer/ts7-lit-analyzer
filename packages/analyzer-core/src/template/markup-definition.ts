@@ -3,7 +3,7 @@ import type {
   DocumentationEvidence,
   EventDispatchEvidence,
   WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 import {
   isInterfaceDeclaration,
   isClassDeclaration,

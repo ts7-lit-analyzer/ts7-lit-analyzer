@@ -22,7 +22,8 @@ function impact(path: string): Product | 'all' | 'none' {
     path.startsWith('tests/editor/')
   )
     return 'editor';
-  if (/^packages\/(analyzer-core|cem-analyzer-ts7)\//.test(path)) return 'core';
+  if (/^packages\/(analyzer-core|cem-analyzer(?:-ts7)?)\//.test(path))
+    return 'core';
   return 'all';
 }
 

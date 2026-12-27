@@ -6,7 +6,7 @@ import {
   withAnalyzerWork,
   type AnalyzerWork,
   type ManifestClassDocumentation,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {componentEntry} from '../dist/registry.js';
 import {declarationsIn, evidence} from '../dist/template/semantics/evidence.js';
 

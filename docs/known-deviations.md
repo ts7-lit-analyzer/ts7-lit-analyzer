@@ -8,7 +8,7 @@ These cases describe where the current implementation differs from the intended 
 
 | Package            | Proposed responsibility                                                                                                            |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `cem-analyzer-ts7` | Discover public component APIs, maintain the registry and expose framework-neutral views, lookups and coverage information.        |
+| `cem-analyzer`     | Discover public component APIs, maintain the registry and expose framework-neutral views, lookups and coverage information.        |
 | `analyzer-core`    | Coordinate project sessions, analyze Lit templates and bindings, provide shared language features and coordinate analysis tracing. |
 | `analyzer-cli`     | Parse command-line inputs, select files, apply overrides, evaluate command failure policy and report results.                      |
 | `vscode-extension` | Manage the editor connection, document lifetimes, scheduling and presentation.                                                     |
@@ -17,19 +17,19 @@ The purpose of a type check determines where it belongs. Discovery can use the c
 
 ## BD-1: Consumer template extraction lives in discovery
 
-**Today.** `DiscoverySession.extractTaggedTemplates` resolves tags, records static segments and expression ranges, and caches the result per snapshot. Core uses those records to build markup documents for HTML and SVG and stylesheet documents for CSS and SCSS. The [discovery session](../packages/cem-analyzer-ts7/src/session/session.ts) also registers expression nodes by source range during extraction. Without those registrations, a later lookup can trigger another traversal of the entire file.
+**Today.** `DiscoverySession.extractTaggedTemplates` resolves tags, records static segments and expression ranges, and caches the result per snapshot. Core uses those records to build markup documents for HTML and SVG and stylesheet documents for CSS and SCSS. The [discovery session](../packages/cem-analyzer/src/session/session.ts) also registers expression nodes by source range during extraction. Without those registrations, a later lookup can trigger another traversal of the entire file.
 
 **Proposed change.** Core would own extraction, its public types and its cache. A single traversal under the existing checker lease could resolve repeated tags once and register expression nodes at the same time. Reusing parsed documents across snapshots depends on preserving aliases, nested templates, raw and cooked segments and exact UTF-16 ranges.
 
 ## BD-2: Discovery classifies template edits
 
-**Today.** `observedBindingEdit` uses the previous and current checkers to establish whether a template edit can change the tag's result type. A safe edit can shift source ranges without rebuilding the project index. The [edit classifier](../packages/cem-analyzer-ts7/src/templates/method-edit.ts) needs access to both snapshots while the old one is still valid.
+**Today.** `observedBindingEdit` uses the previous and current checkers to establish whether a template edit can change the tag's result type. A safe edit can shift source ranges without rebuilding the project index. The [edit classifier](../packages/cem-analyzer/src/templates/method-edit.ts) needs access to both snapshots while the old one is still valid.
 
 **Proposed change.** Core would classify edits to static text and substitutions. Discovery could relocate records using verified ranges without inspecting tagged templates or call signatures. Nested templates and ambiguous signatures complicate that decision. An unsafe classification could leave the incremental index out of sync with fresh discovery.
 
 ## BD-3: Discovery exposes general-purpose type queries
 
-**Implemented in [#68](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/68).** The [registry session](../packages/analyzer-core/src/session.ts) selects consumer expressions by position or exact range under a [project read lease](../packages/cem-analyzer-ts7/src/session/project-context.ts). Discovery owns the shared node index and stores expression types separately from member references. An expression expires with its snapshot even when its type matches a retained member.
+**Implemented in [#68](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/68).** The [registry session](../packages/analyzer-core/src/session.ts) selects consumer expressions by position or exact range under a [project read lease](../packages/cem-analyzer/src/session/project-context.ts). Discovery owns the shared node index and stores expression types separately from member references. An expression expires with its snapshot even when its type matches a retained member.
 
 Three paths use assignability for different purposes.
 
@@ -37,13 +37,13 @@ Three paths use assignability for different purposes.
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------- |
 | [Registry query](../packages/analyzer-core/src/session.ts)                                                | Resolves both references in one read and compares them with the captured checker.                       | Core      |
 | [Lit property binding](../packages/analyzer-core/src/template/rules/no-incompatible-type-binding/rule.ts) | The rule already checks the expression against the write type directly with the captured checker.       | Core      |
-| [Installed mixin recovery](../packages/cem-analyzer-ts7/src/recovery/mixin.ts)                            | Checks whether the declared base satisfies the mixin's constraint as one part of verifying inheritance. | Discovery |
+| [Installed mixin recovery](../packages/cem-analyzer/src/recovery/mixin.ts)                                | Checks whether the declared base satisfies the mixin's constraint as one part of verifying inheritance. | Discovery |
 
-**Standalone compatibility.** The [discovery session](../packages/cem-analyzer-ts7/src/session/session.ts) still supports position and range queries, type display and comparisons without core. Installed mixin verification also runs independently of template analysis. These operations remain part of the [standalone contract](../openspec/specs/ts7-component-discovery/spec.md#requirement-generic-discovery-operations-after-binding-migration).
+**Standalone compatibility.** The [discovery session](../packages/cem-analyzer/src/session/session.ts) still supports position and range queries, type display and comparisons without core. Installed mixin verification also runs independently of template analysis. These operations remain part of the [standalone contract](../openspec/specs/ts7-component-discovery/spec.md#requirement-generic-discovery-operations-after-binding-migration).
 
 ## BD-4: Discovery owns analyzer-wide tracing
 
-**Today.** Discovery's [tracing module](../packages/cem-analyzer-ts7/src/work.ts) uses `AsyncLocalStorage` to attribute work across discovery, template analysis and editor callbacks. A batch can receive another request from a separate callback. Those reads still count toward the batch that owns the snapshot.
+**Today.** Discovery's [tracing module](../packages/cem-analyzer/src/work.ts) uses `AsyncLocalStorage` to attribute work across discovery, template analysis and editor callbacks. A batch can receive another request from a separate callback. Those reads still count toward the batch that owns the snapshot.
 
 **Proposed change.** Core or a shared instrumentation package would own tracing and callback binding. Standalone discovery would accept an optional observer. The main challenge is preserving attribution across nested, overlapping and cancelled operations without wrapping TypeScript program objects or changing their prototypes.
 
@@ -55,7 +55,7 @@ Three paths use assignability for different purposes.
 
 ## BD-6: Framework-neutral registry queries live in core
 
-**Resolved in [#71](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/71).** The [discovery view](../packages/cem-analyzer-ts7/src/registry/view.ts) indexes the records returned by discovery independently of its mutable registration index. [Standalone callers](component-registry.md#query-discovery-directly) can resolve tags, declarations, inherited members and optional metadata without loading core. Core re-exports the same public functions and types.
+**Resolved in [#71](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/71).** The [discovery view](../packages/cem-analyzer/src/registry/view.ts) indexes the records returned by discovery independently of its mutable registration index. [Standalone callers](component-registry.md#query-discovery-directly) can resolve tags, declarations, inherited members and optional metadata without loading core. Core re-exports the same public functions and types.
 
 The [registry session](../packages/analyzer-core/src/session.ts) in core coordinates the TypeScript context, scope, overlays and disposal. Its [presentation entries](../packages/analyzer-core/src/registry.ts) join provisional manifest documentation with current records. Only verified evidence can establish a binding target.
 

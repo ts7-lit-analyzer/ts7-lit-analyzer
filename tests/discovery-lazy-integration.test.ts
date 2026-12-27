@@ -8,7 +8,7 @@ import {
   AnalysisCapability,
   createDiscoverySession,
   type WebComponentRecord,
-} from '../packages/cem-analyzer-ts7/dist/index.js';
+} from '../packages/cem-analyzer/dist/index.js';
 
 const fixtureDirectory = createDiscoveryProject(afterAll);
 const configFileName = join(fixtureDirectory, 'tsconfig.json');

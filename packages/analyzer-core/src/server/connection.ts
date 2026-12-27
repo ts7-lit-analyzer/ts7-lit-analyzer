@@ -9,7 +9,7 @@ import {
   countWork,
   withAnalyzerWork,
   type SuppliedProgram,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {
   ServerProjectAssociation,
   ServerConnection,
@@ -27,7 +27,7 @@ import {
   captureInputs,
 } from './project.js';
 
-export type {AnalyzerWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+export type {AnalyzerWork} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 export type {TagRename} from '../template/tag-rename.js';
 export type {PreparedNames} from '../template/analysis.js';
 export {ServerSynchronizationError} from './types.js';

@@ -1,6 +1,6 @@
 # Web Component discovery and registry
 
-`cem-analyzer-ts7` is a standalone, framework-extensible Web Component discovery and registry engine powered by TypeScript 7.
+`cem-analyzer` is a standalone, framework-extensible Web Component discovery and registry engine powered by TypeScript 7.
 
 **What does the component expose, and what evidence supports it?** A tool such as a documentation generator must be able to answer this without loading the analyzer core, CLI or editor.
 
@@ -21,8 +21,8 @@
 
 ## Entry points and snapshot ownership
 
-- `@ts7-lit-analyzer/cem-analyzer-ts7` exposes `createDiscoverySession`, records, opaque references and [read-only registry views](../../docs/component-registry.md#query-discovery-directly). Standalone sessions own their TypeScript client and snapshots. Keep native objects out of the root API.
-- `@ts7-lit-analyzer/cem-analyzer-ts7/embedded` borrows the caller's project context. Detach on disposal and leave the caller's client open.
+- `@ts7-lit-analyzer/cem-analyzer` exposes `createDiscoverySession`, records, opaque references and [read-only registry views](../../docs/component-registry.md#query-discovery-directly). Standalone sessions own their TypeScript client and snapshots. Keep native objects out of the root API.
+- `@ts7-lit-analyzer/cem-analyzer/embedded` borrows the caller's project context. Detach on disposal and leave the caller's client open.
 - Share one final program and checker per snapshot. Keep expression references snapshot-local. Identify member references by owner, member and access role, even for identical native types.
 - Track dependencies, invalidate affected facts and reuse records only when their evidence remains valid. Discovery determines which member references and source ranges can carry forward.
 - Keep snapshot services, handle storage and neutral contracts independent of CEM, framework strategies and discovery logic, including type-only imports.
@@ -35,4 +35,4 @@ Keep [registry views](src/registry/view.ts) independent of mutable discovery ind
 
 ## Required checks
 
-From the workspace root, follow the [tooling guide](../../.agents/docs/tooling.md). For discovery changes run `pnpm --filter @ts7-lit-analyzer/cem-analyzer-ts7 test`. Compare eager and lazy results, then compare incremental updates with fresh discovery. For snapshot changes run `pnpm --filter @ts7-lit-analyzer/cem-analyzer-ts7 test:integration snapshot-semantics.test.ts`. Check shared contracts with `pnpm test:integration`. Use [paired measurements](../../.agents/docs/performance.md#compare-two-revisions) for runtime changes.
+From the workspace root, follow the [tooling guide](../../.agents/docs/tooling.md). For discovery changes run `pnpm --filter @ts7-lit-analyzer/cem-analyzer test`. Compare eager and lazy results, then compare incremental updates with fresh discovery. For snapshot changes run `pnpm --filter @ts7-lit-analyzer/cem-analyzer test:integration snapshot-semantics.test.ts`. Check shared contracts with `pnpm test:integration`. Use [paired measurements](../../.agents/docs/performance.md#compare-two-revisions) for runtime changes.

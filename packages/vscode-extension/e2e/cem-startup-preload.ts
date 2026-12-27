@@ -5,11 +5,11 @@ import {
   json,
   local,
   object,
-} from '../../cem-analyzer-ts7/dist/recovery/artifacts.js';
+} from '../../cem-analyzer/dist/recovery/artifacts.js';
 import {
   readManifest,
   type Manifest,
-} from '../../cem-analyzer-ts7/dist/recovery/manifest.js';
+} from '../../cem-analyzer/dist/recovery/manifest.js';
 
 export const runtimeWork = {reads: 0, bytes: 0, parses: 0, reused: 0};
 let pending: {manifest: NonNullable<Manifest>; expected: string} | undefined;

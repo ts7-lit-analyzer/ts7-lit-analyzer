@@ -1,13 +1,13 @@
 import {settleAll} from '../settle-all.js';
-import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {resolve} from 'node:path';
 import type {Type} from 'typescript/async';
-import type {SnapshotAccess} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import type {SnapshotAccess} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {
   DiscoveryOperationOptions,
   SemanticReference,
   SourceRange,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 export {settleAll} from '../settle-all.js';
 

@@ -3,7 +3,7 @@ import type {
   MemberTypeQuery,
   SemanticReference,
   WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 /** The registry session supplies member queries and checker comparisons. */
 export interface SemanticProvider {

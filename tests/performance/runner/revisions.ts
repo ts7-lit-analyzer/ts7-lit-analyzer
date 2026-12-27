@@ -16,10 +16,12 @@ import {
   buildTool,
   manifest,
   ownership,
-  packages,
+  productNames,
+  discoveryNames,
   productGraph,
 } from './dependencies.js';
 import {
+  discoveryAt,
   materialize,
   referenceContract,
   restoreWorkload,
@@ -77,6 +79,11 @@ export function linkDependencies(
   transfer: Ownership,
   checkout = '.'
 ) {
+  const installedFolder = discoveryNames.some(
+    (candidate) => folder === 'packages/' + candidate
+  )
+    ? discoveryAt(checkout).folder
+    : folder;
   const pkg = manifest(root, folder);
   const dependencies = {
     ...Object.fromEntries(
@@ -95,7 +102,8 @@ export function linkDependencies(
       assert.equal(manifest(target, '.').name, name);
       link(target, destination);
     } else {
-      const owner = transfer?.name === name ? transfer.installed : folder;
+      const owner =
+        transfer?.name === name ? transfer.installed : installedFolder;
       const source = installedPackage(checkout, owner, name, version, transfer);
       link(source, destination);
     }
@@ -128,7 +136,7 @@ function linkDrivers(
 function build(root: string, products: Product[], transfer: Ownership) {
   linkDependencies(root, '.', transfer);
   const compiler = join(root, 'node_modules/typescript/bin/tsc');
-  for (const name of packages) {
+  for (const name of productNames(discoveryAt(root).name)) {
     if (name === 'analyzer-cli' && !products.includes('cli')) continue;
     if (name === 'vscode-extension' && !products.includes('editor')) continue;
 

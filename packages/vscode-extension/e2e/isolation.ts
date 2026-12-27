@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import type {API} from 'typescript/async';
 import type {ServerProject} from '@ts7-lit-analyzer/analyzer-core/server';
-import type {ProjectContext} from '../../cem-analyzer-ts7/dist/embedded.js';
+import type {ProjectContext} from '../../cem-analyzer/dist/embedded.js';
 import type {TestHost} from '../test/helpers/host-api.js';
 import type {ProjectRuntime} from '../src/host/project-runtime.js';
 import {change, findings, until} from './providers.js';

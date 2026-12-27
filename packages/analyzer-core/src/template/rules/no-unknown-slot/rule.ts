@@ -1,5 +1,5 @@
 import {defineRule} from '../../rule-engine/context.js';
-import {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer';
 import {findSlot, optionalMetadataCoverage} from '../../../registry.js';
 
 export const rule = defineRule({

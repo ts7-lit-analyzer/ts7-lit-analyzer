@@ -1,11 +1,11 @@
-import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {
   SymbolFlags,
   TypeFlags,
   type Type,
   type Checker,
 } from 'typescript/async';
-import type {MemberConfiguration} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {MemberConfiguration} from '@ts7-lit-analyzer/cem-analyzer';
 import type {BindingContext} from '../binding-context.js';
 import {nodeAt} from './nodes.js';
 

@@ -1,8 +1,8 @@
 import type {
   RegistryView,
   WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
-import type {ManifestClassDocumentation} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer';
+import type {ManifestClassDocumentation} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 
 export {
   capabilityStatus,
@@ -19,7 +19,7 @@ export {
   type CapabilityStatus,
   type MetadataCoverage,
   type RegistryView,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 export type ComponentEntry =
   | {

@@ -4,7 +4,7 @@
 
 Trace a failing case from the declaration through the binding to the host. Find the first incorrect fact or decision and add a regression case at that layer. Follow the relevant package instructions for entry points, restrictions and checks.
 
-- **Missing or incorrect declaration evidence.** Start in [discovery](../../packages/cem-analyzer-ts7/AGENTS.md). Check the registration, inheritance and member access role. Never turn a consumer's use of a name into evidence that the component declares it.
+- **Missing or incorrect declaration evidence.** Start in [discovery](../../packages/cem-analyzer/AGENTS.md). Check the registration, inheritance and member access role. Never turn a consumer's use of a name into evidence that the component declares it.
 - **Correct declaration, wrong interpretation.** Start in [core](../../packages/analyzer-core/AGENTS.md). Inspect target selection and expression types before changing a rule. For example, if hover shows the right getter type but a property write fails, check whether the binding selected the setter.
 - **Correct shared result, wrong host behavior.** Check [CLI](../../packages/analyzer-cli/AGENTS.md) selection and reporting or [VS Code](../../packages/vscode-extension/AGENTS.md) scheduling and publication. Keep the binding decision independent of warning budgets, logging and editor settings.
 

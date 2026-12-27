@@ -25,7 +25,7 @@ import {
 import {
   readProgramSource,
   sourceCalls,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {
   resolveRegistration,
   registrationScope,

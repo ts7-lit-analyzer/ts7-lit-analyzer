@@ -45,12 +45,12 @@ Use `pnpm test:unit` directly after a frozen install. Import isolated modules di
 
 Each package owns its scripts and Vitest projects. Run `pnpm test` from the package directory to prepare its inputs and run its full suite. Use `pnpm test:unit` for isolated tests. The other available suites depend on the package.
 
-| Package configuration                                      | Additional coverage                                                 |
-| ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| [Discovery](../packages/cem-analyzer-ts7/vitest.config.ts) | Integration with TypeScript projects and sessions                   |
-| [Core](../packages/analyzer-core/vitest.config.ts)         | Integration and co-located Lit rules                                |
-| [CLI](../packages/analyzer-cli/vitest.config.ts)           | Filesystem integration and end-to-end checks of the built command   |
-| [VS Code](../packages/vscode-extension/vitest.config.ts)   | Vitest in the real host, native scenarios and installed VSIX checks |
+| Package configuration                                    | Additional coverage                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------- |
+| [Discovery](../packages/cem-analyzer/vitest.config.ts)   | Integration with TypeScript projects and sessions                   |
+| [Core](../packages/analyzer-core/vitest.config.ts)       | Integration and co-located Lit rules                                |
+| [CLI](../packages/analyzer-cli/vitest.config.ts)         | Filesystem integration and end-to-end checks of the built command   |
+| [VS Code](../packages/vscode-extension/vitest.config.ts) | Vitest in the real host, native scenarios and installed VSIX checks |
 
 The root `pnpm test` command builds the products and prepares the reference once. It then uses pnpm to start two queues together. Both queues use the same read-only outputs and their own temporary projects.
 
@@ -98,7 +98,7 @@ Pass a filename, test name or reporter option to the owning package. Use the wor
 
 ```sh
 pnpm --filter @ts7-lit-analyzer/analyzer-core test:unit semantics.unit.test.ts
-pnpm --filter @ts7-lit-analyzer/cem-analyzer-ts7 test:integration snapshot-semantics.test.ts
+pnpm --filter @ts7-lit-analyzer/cem-analyzer test:integration snapshot-semantics.test.ts
 pnpm --filter @ts7-lit-analyzer/analyzer-core test:integration no-unknown-slot/
 pnpm --filter @ts7-lit-analyzer/analyzer-cli test --reporter=default --reporter=junit --outputFile.junit=../../.test-dist/cli.xml
 pnpm -r --workspace-concurrency=1 exec vitest list --filesOnly
@@ -216,6 +216,6 @@ At `19fa680` the adapter failed that check with `TS2322`. The pinned `lit-analyz
 An older historical install may have redirected the TypeScript links in core and discovery into `tests/fixtures/legacy/node_modules`. With the root dependencies in the pnpm store, restore both links from the repository root. Clear the Vitest cache once if you ran tests with the old links. Its transformed modules can retain the historical paths even with `--no-cache`.
 
 ```sh
-pnpm --filter @ts7-lit-analyzer/analyzer-core --filter @ts7-lit-analyzer/cem-analyzer-ts7 install --offline --frozen-lockfile --force
+pnpm --filter @ts7-lit-analyzer/analyzer-core --filter @ts7-lit-analyzer/cem-analyzer install --offline --frozen-lockfile --force
 pnpm exec vitest --config tests/vitest.config.ts --clearCache
 ```

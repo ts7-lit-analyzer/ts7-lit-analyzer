@@ -10,7 +10,7 @@ import {
   createRegistrySession,
   resolveAttribute,
 } from '../packages/analyzer-core/dist/index.js';
-import {collectManifestDocumentation} from '../packages/cem-analyzer-ts7/dist/embedded.js';
+import {collectManifestDocumentation} from '../packages/cem-analyzer/dist/embedded.js';
 import {TemplateLanguages} from '../packages/analyzer-core/dist/template/language.js';
 import {StartupDocumentation} from '../packages/analyzer-core/dist/server/startup-documentation.js';
 import {TemplateAnalysisSessionImpl} from '../packages/analyzer-core/dist/template/analysis.js';

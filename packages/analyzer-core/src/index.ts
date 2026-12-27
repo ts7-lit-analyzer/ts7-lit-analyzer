@@ -8,7 +8,7 @@ export type {
   SourceRange,
 } from './contracts.js';
 
-export {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+export {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer';
 export type {
   AnalysisIssue,
   BindingEvidence,
@@ -43,7 +43,7 @@ export type {
   VirtualSourceFile,
   VirtualSymlink,
   WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 export {
   capabilityStatus,

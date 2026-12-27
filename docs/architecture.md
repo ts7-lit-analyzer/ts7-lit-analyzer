@@ -14,7 +14,7 @@ Arrows show workspace dependencies. Each host calls the core independently.
 
 ```text
 analyzer-cli     ──┐
-                   ├──▶ analyzer-core ──▶ cem-analyzer-ts7
+                   ├──▶ analyzer-core ──▶ cem-analyzer
 vscode-extension ──┘
 ```
 
@@ -85,7 +85,7 @@ A batch checks its files against one final generation. If a competing refresh re
 
 Lit accepts substitutions as `unknown`, so TypeScript can infer `string[]` for both `['back']` and `['typo']` in a template. For a property typed `('back' | 'search')[]`, the ordinary type comparison rejects both. After such a failure, the [property rule](../packages/analyzer-core/src/template/rules/no-incompatible-type-binding/rule.ts) can ask TypeScript to check the literal in an assignment context. An in-memory copy replaces just the substitution expression with a write such as `((null! as MyHeader).leftIcons = (['back']))`. The original expression keeps its lexical scope and narrowing. The assignment is never emitted or executed.
 
-This is the sole exception to checking every binding on the published program. After all file groups finish their rule passes, [core](../packages/analyzer-core/src/template/semantics/contextual-writes.ts) submits the eligible sites together. The embedded owner derives [one private layer](../packages/cem-analyzer-ts7/src/session/file-layer.ts) from the current final snapshot on its existing client. Both operands must resolve on the layer's checker. Core verifies the class and write declaration at their mapped UTF-16 locations and requires a positive assignability result with no compiler errors affecting the assignment. A rejected or unverifiable write keeps the original diagnostic. No generated locations, diagnostics or semantic references reach the host.
+This is the sole exception to checking every binding on the published program. After all file groups finish their rule passes, [core](../packages/analyzer-core/src/template/semantics/contextual-writes.ts) submits the eligible sites together. The embedded owner derives [one private layer](../packages/cem-analyzer/src/session/file-layer.ts) from the current final snapshot on its existing client. Both operands must resolve on the layer's checker. Core verifies the class and write declaration at their mapped UTF-16 locations and requires a positive assignability result with no compiler errors affecting the assignment. A rejected or unverifiable write keeps the original diagnostic. No generated locations, diagnostics or semantic references reach the host.
 
 Each owner serializes layer reads. An identical set of changed files and exact contents on the same base can reuse the child. Changing the selection or editing a consumer or its target can require another update. An edit that replaces the base retires the layer even if history retains that base. A superseded reader holds its leases until pending work settles and cannot publish an answer. If releasing the layer fails, the parent still follows the retention policy. Shutdown drains readers and attempts all remaining releases before closing the client. The [checker study](research/2026-12-26-contextual-property-checks.md) describes the cost of updating multiple files together and the SDK limitations.
 

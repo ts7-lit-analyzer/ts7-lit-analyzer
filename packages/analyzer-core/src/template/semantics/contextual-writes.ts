@@ -1,8 +1,8 @@
-import type {DiscoveryOperationOptions} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {DiscoveryOperationOptions} from '@ts7-lit-analyzer/cem-analyzer';
 import {
   readProgramSource,
   type SnapshotAccess,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {SymbolFlags, type Type} from 'typescript/async';
 import {
   getTokenAtPosition,

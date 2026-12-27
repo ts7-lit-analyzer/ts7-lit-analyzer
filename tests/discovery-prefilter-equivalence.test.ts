@@ -16,13 +16,13 @@ import {createFileSystemLayer} from 'typescript/fs';
 import type {
   DiscoveryResult,
   ProjectIdentity,
-} from '../packages/cem-analyzer-ts7/dist/contracts.js';
-import {createDiscoveryResult} from '../packages/cem-analyzer-ts7/dist/discovery/index.js';
+} from '../packages/cem-analyzer/dist/contracts.js';
+import {createDiscoveryResult} from '../packages/cem-analyzer/dist/discovery/index.js';
 import {
   buildModuleGraph,
   type ProjectSnapshot,
-} from '../packages/cem-analyzer-ts7/dist/graph/index.js';
-import {createSnapshotServices} from '../packages/cem-analyzer-ts7/dist/semantics/index.js';
+} from '../packages/cem-analyzer/dist/graph/index.js';
+import {createSnapshotServices} from '../packages/cem-analyzer/dist/semantics/index.js';
 
 const fixtureDirectory = createDiscoveryProject(afterAll);
 

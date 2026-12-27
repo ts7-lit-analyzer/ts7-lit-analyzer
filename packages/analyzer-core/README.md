@@ -1,6 +1,6 @@
 # analyzer-core
 
-`@ts7-lit-analyzer/analyzer-core` checks Lit templates for the CLI and VS Code. It builds a component registry with `cem-analyzer-ts7` and uses the TypeScript 7 checker to compare binding values with their targets in the same project and snapshot.
+`@ts7-lit-analyzer/analyzer-core` checks Lit templates for the CLI and VS Code. It builds a component registry with `cem-analyzer` and uses the TypeScript 7 checker to compare binding values with their targets in the same project and snapshot.
 
 ## Analyze a file
 

@@ -7,7 +7,7 @@ import {
   bindAnalyzerWork,
   type SnapshotAccess,
   type ManifestClassDocumentation,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {renameTag, type TagRename} from './tag-rename.js';
 import {automaticClose} from './markup-closing.js';
 import {formatHtml, type HtmlFormattingOptions} from './markup-formatting.js';
@@ -50,16 +50,16 @@ import type {RuleDefinition} from './rule-engine/context.js';
 import {declarationsIn, evidence} from './semantics/evidence.js';
 import {builtins} from './rules/builtins.js';
 import {runRules} from './rule-engine/runner.js';
-import {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer';
 import {
   currentSnapshotOnly,
   forEnrichment,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {
   AnalysisIssue,
   DeclarationEvidence,
   DiscoveryOperationOptions,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 import type {AnalyzerDiagnostic, SourceRange} from '../contracts.js';
 import type {LazyRegistrySession, RegistrySession} from '../session.js';

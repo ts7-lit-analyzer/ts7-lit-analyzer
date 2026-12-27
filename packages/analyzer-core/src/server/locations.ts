@@ -1,7 +1,7 @@
 import {
   readProgramSource,
   documentedIdentifier,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {API, Program} from 'typescript/async';
 import {
   getJSDocTags,

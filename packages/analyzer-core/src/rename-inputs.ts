@@ -15,7 +15,7 @@ import {
   countWork,
   readProgramSource,
   suppliedSourceNames,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {mapFiles} from './settle-all.js';
 
 type NativeResolver = Awaited<ReturnType<API<true>['createModuleResolver']>>;
