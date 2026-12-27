@@ -42,12 +42,26 @@ try {
   assert.equal(config.type, 'extensionHost');
   assert.equal(config.request, 'launch');
   const tasks: {
-    tasks: {label: string; type: string; command: string; args: string[]}[];
+    tasks: {
+      label: string;
+      type: string;
+      command: string;
+      args: string[];
+      dependsOn?: string;
+    }[];
   } = JSON.parse(
     await readFile(join(repository, '.vscode/tasks.json'), 'utf8')
   );
   const task = tasks.tasks.find((item) => item.label === config.preLaunchTask);
   assert.ok(task);
+  // The PR build exercises both modes. Keep the shared test artifacts intact.
+  assert.ok(task.dependsOn, 'F5 must build the extension before launch');
+  const build = tasks.tasks.find((item) => item.label === task.dependsOn);
+  assert.ok(build, 'Missing F5 build task');
+  assert.equal(build.type, 'process');
+  assert.equal(build.command, 'pnpm');
+  assert.deepEqual(build.args, ['build:dev']);
+
   assert.equal(task.type, 'process');
   assert.equal(task.command, 'node');
   assert.deepEqual(task.args, ['tests/editor/prepare-reference-profile.ts']);

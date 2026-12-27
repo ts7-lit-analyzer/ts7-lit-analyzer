@@ -38,7 +38,7 @@ LIT_RELEASE_DIR="$candidate" pnpm test
 cat "$candidate/SHA256SUMS"
 ```
 
-This tests the three npm archives and installed VSIX. Keep the archives, checksums, `hashes.json` and `notes.md` together.
+`pnpm build` prepares distribution files. After debugging with F5 or `pnpm build:dev`, run `pnpm build` again before packing. The release script runs `pnpm pack` using each package’s `files` list. Keep the archives, checksums, `hashes.json` and `notes.md` together.
 
 </details>
 

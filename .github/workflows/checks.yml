@@ -72,7 +72,10 @@ jobs:
         if: &full needs.scope.outputs.mode == 'full'
         run: |
           pnpm change check
+          pnpm build:dev
+          node tests/ci/build-maps.ts dev
           pnpm build
+          node tests/ci/build-maps.ts distribution
           pnpm typecheck
           pnpm lint
       - run: pnpm format:check

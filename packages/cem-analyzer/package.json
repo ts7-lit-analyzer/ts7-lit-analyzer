@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:dev": "tsc -p tsconfig.build.json --sourceMap --inlineSources --declarationMap",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node ../../tests/prepare.ts && vitest run",
     "test:unit": "vitest run --project unit",

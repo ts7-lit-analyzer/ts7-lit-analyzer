@@ -2,7 +2,15 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Build for debugging",
+      "type": "process",
+      "command": "pnpm",
+      "args": ["build:dev"],
+      "problemMatcher": []
+    },
+    {
       "label": "Prepare reference profile",
+      "dependsOn": "Build for debugging",
       "type": "process",
       "command": "node",
       "args": ["tests/editor/prepare-reference-profile.ts"],

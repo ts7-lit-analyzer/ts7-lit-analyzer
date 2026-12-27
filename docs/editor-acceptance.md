@@ -22,7 +22,7 @@ Keep the copied workspace settings for the short pass. They enable `onType`, aut
 
 ### Reference workspace
 
-After `pnpm fixtures:reference`, open [the checked-in workspace](../tests/fixtures/reference/README.md) directly and select its SDK in Native Preview. For an Extension Development Host, build the extension and launch **Reference workspace** with F5 from the repository root. The [launch task](../.vscode/tasks.json) prepares an isolated profile using the workspace's relative SDK path. Verify that Native Preview uses the local SDK in either case.
+After `pnpm fixtures:reference`, open [the checked-in workspace](../tests/fixtures/reference/README.md) directly and select its SDK in Native Preview. For an Extension Development Host, launch **Reference workspace** with F5 from the repository root. The [launch task](../.vscode/tasks.json) runs `pnpm build:dev` with source maps and prepares an isolated profile using the workspace's relative SDK path. Verify that Native Preview uses the local SDK in either case.
 
 Inspect the compiled action in `packages/ui` and its project-reference consumer in `apps/references`. For a local preview run `pnpm --dir tests/fixtures/reference dev`. Select a card in each app and open and close the Offers dialog.
 

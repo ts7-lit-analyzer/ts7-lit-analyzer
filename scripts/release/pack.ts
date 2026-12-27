@@ -2,17 +2,13 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {
-  copyFileSync,
   globSync,
-  mkdtempDisposableSync,
   mkdirSync,
   readFileSync,
   readdirSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import {tmpdir} from 'node:os';
-import {dirname, isAbsolute, join, resolve} from 'node:path';
+import {isAbsolute, join, resolve} from 'node:path';
 import {notes, products, verifyProducts} from './version.js';
 
 export function digest(path: string) {
@@ -53,33 +49,6 @@ function distributionFiles(folder: string, sources: string[]) {
     }
   }
   return files.sort();
-}
-
-function packNpm(folder: string, destination: string) {
-  const root = resolve('packages', folder);
-  using staging = mkdtempDisposableSync(join(tmpdir(), 'lit-pack-'));
-  for (const name of ['package.json', 'README.md']) {
-    copyFileSync(join(root, name), join(staging.path, name));
-  }
-  copyFileSync('LICENSE', join(staging.path, 'LICENSE'));
-  // Let pnpm resolve workspace:* against the installed packages.
-  symlinkSync(
-    join(root, 'node_modules'),
-    join(staging.path, 'node_modules'),
-    'junction'
-  );
-  for (const file of globSync('dist/**/*.{js,d.ts}', {cwd: root})) {
-    const target = join(staging.path, file);
-    mkdirSync(dirname(target), {recursive: true});
-    const code = readFileSync(join(root, file), 'utf8');
-    writeFileSync(
-      target,
-      code.replace(/\n\/\/# sourceMappingURL=[^\r\n]+\.map\s*$/, '\n')
-    );
-  }
-  execFileSync('pnpm', ['pack', '--pack-destination', destination], {
-    cwd: staging.path,
-  });
 }
 
 export function inspectDistribution(path: string, folder: string) {
@@ -164,9 +133,13 @@ export function inspectArchive(path: string, folder: string, version: string) {
 export function packPackages(packages: string, version: string) {
   mkdirSync(packages, {recursive: true});
   assert.equal(readdirSync(packages).length, 0);
+  execFileSync(
+    'pnpm',
+    ['--filter', '@ts7-lit-analyzer/*', 'pack', '--pack-destination', packages],
+    {stdio: 'inherit'}
+  );
   const hashes: Record<string, string> = {};
   for (const folder of products.slice(0, 3)) {
-    packNpm(folder, packages);
     const file = 'ts7-lit-analyzer-' + folder + '-' + version + '.tgz';
     const archive = join(packages, file);
     inspectArchive(archive, folder, version);

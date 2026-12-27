@@ -195,6 +195,7 @@
   "main": "./dist/index.js",
   "scripts": {
     "build": "rolldown -c && tsc -p tsconfig.build.json",
+    "build:dev": "rolldown -c --sourcemap && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json --noEmit",
     "test": "node ../../tests/prepare.ts --reference && tsx test/helpers/desktop-driver.ts test/integration.ts && vitest run --no-file-parallelism",
     "test:unit": "vitest run --project unit",
