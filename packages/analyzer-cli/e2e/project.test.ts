@@ -1401,3 +1401,30 @@ test('checks static DOM registrations at their original arguments in both profil
     /warning  Declare/
   );
 });
+
+test('explicit unknown property writes and child coverage have independent exit policies', async (t) => {
+  const declaration = tag + 'declare const raw: unknown;\n';
+  const property = 'views/property.ts';
+  const child = 'views/child.ts';
+  const cwd = fixture(t, {
+    [property]:
+      declaration + 'html`<counter-element .count=${raw}></counter-element>`;',
+    [child]: declaration + 'html`<div>${raw}</div>`;',
+  });
+  for (const profile of [[], ['--strict']]) {
+    for (const fail of [false, true]) {
+      const args = ['--format', 'list', ...profile];
+      if (fail) args.push('--fail-on-incomplete');
+      const report = check(cwd, 1, property, ...args);
+      assert.match(
+        report,
+        /4:24–4:29  error  Type 'unknown' is not assignable to 'number'.  \(no-incompatible-type-binding\)/
+      );
+      assert.match(report, /Checked 1 file\. 1 error\./);
+      assert.doesNotMatch(report, /Incomplete coverage/);
+      const control = check(cwd, fail ? 1 : 0, child, ...args);
+      assert.match(control, /binding-type-unavailable/);
+      assert.doesNotMatch(control, /no-incompatible-type-binding/);
+    }
+  }
+});

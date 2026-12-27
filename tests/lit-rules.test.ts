@@ -73,6 +73,108 @@ test('the built-in rule matrix stays exhaustive and session overrides are valida
 });
 
 for (const mode of ['lazy', 'eager'] as const) {
+  test(`${mode} checks only direct explicit unknown property values`, async (t) => {
+    const source =
+      imports +
+      [
+        "import {live} from 'lit/directives/live.js';",
+        "import {repeat} from 'lit/directives/repeat.js';",
+        'type Action = { img: unknown };',
+        'declare const config: Record<string, Action>, key: string, action: Action;',
+        'const {img} = config[key];',
+        'declare const raw: unknown, bad: Missing;',
+        'declare function infer<T>(): T;',
+        'const copy = raw;',
+        'class Field extends HTMLElement {',
+        '  field: unknown; accepted: unknown; loose: any;',
+        '  get open(): number { return 1 } set open(v: unknown) {}',
+        '  get narrow(): unknown { return 1 } set narrow(v: number) {}',
+        '  get fixed() { return 1 }',
+        '}',
+        'customElements.define("x-field", Field);',
+        'declare const obj: Field;',
+        markup(
+          '<img .src=${action.img}><img .src=${img}><img .src=${obj.field}>'
+        ),
+        markup(
+          '<x-field .accepted=${raw} .loose=${raw} .open=${raw} .narrow=${(raw)}></x-field>'
+        ),
+        'function show(input: unknown) {',
+        markup('<input .value=${input}>'),
+        'if (typeof input === "string") {',
+        markup('<input .value=${input}>'),
+        '}}',
+        markup('<img .src=${live(42)}><img .src=${repeat([],()=>1)}>'),
+        markup(
+          '<img .src=${live(raw)}><input .value=${infer()}><div .title=${copy}></div>'
+        ),
+        markup('<input .checked=${bad}><x-field .fixed=${raw}></x-field>'),
+        markup('<div>${raw}</div>'),
+      ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    for (const level of ['error', 'warn', 'off'] as const) {
+      const result = await analyze({rules: {[mismatch]: level}});
+      const rejected =
+        level === 'off' ? [] : ['src', 'src', 'src', 'narrow', 'value', 'src'];
+      assert.deepEqual(result.names, [...rejected, 'src']);
+      assert.deepEqual(result.ids, [...rejected.map(() => mismatch), invalid]);
+      assert.deepEqual(
+        result.diagnostics.slice(0, -1).map((d) => d.severity),
+        rejected.map(() => (level === 'warn' ? 'warning' : 'error'))
+      );
+      assert.deepEqual(result.codes, Array(6).fill('binding-type-unavailable'));
+    }
+  });
+
+  test(`${mode} resolves imported and destructured explicit unknown inputs`, async (t) => {
+    const source =
+      imports +
+      [
+        "import {raw as imported} from './source.js';",
+        'type Action = {img: unknown};',
+        'declare const config: Record<string, Action>, key: string;',
+        'const {img: value}: Action = config[key];',
+        'const {img: fallback = "ok"} = config[key];',
+        'const copy = imported;',
+        markup('<img .src=${imported}><input .value=${value}>'),
+        markup('<div .title=${copy} .id=${fallback}></div>'),
+      ].join('\n');
+    const {analyze} = await project(t, source, mode, {
+      'source.ts': 'export declare const raw: unknown;',
+    });
+    const result = await analyze();
+    assert.deepEqual(result.names, ['src', 'value']);
+    assert.deepEqual(result.ids, [mismatch, mismatch]);
+    assert.deepEqual(
+      result.issues.map(({code, range}) => {
+        assert.ok(range);
+        return [code, source.slice(range.start, range.end)];
+      }),
+      [
+        ['binding-type-unavailable', 'title'],
+        ['binding-type-unavailable', 'id'],
+      ]
+    );
+  });
+
+  test(`${mode} checks explicit unknown against the current snapshot`, async (t) => {
+    const input = (type: string) =>
+      imports +
+      `declare const raw: ${type};\n` +
+      markup('<input .value=${raw}>');
+    const {registry} = await project(t, input('unknown'), mode);
+    const session = createTemplateAnalysisSession(registry);
+    for (const type of ['unknown', 'string', 'unknown']) {
+      const text = input(type);
+      await registry.update([{fileName, text}]);
+      const current = await session.analyzeFile(fileName);
+      const fresh = await (await project(t, text, mode)).analyze();
+      assert.deepEqual(current.diagnostics, fresh.diagnostics);
+      assert.deepEqual(current.issues, []);
+      assert.deepEqual(fresh.ids, type === 'unknown' ? [mismatch] : []);
+    }
+  });
+
   for (const argument of ["'x-list'", 'tag']) {
     test(`${mode} reports the generic registration once at ${argument} at the configured level`, async (t) => {
       const source =

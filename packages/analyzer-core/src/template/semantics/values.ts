@@ -1,6 +1,15 @@
 import {TypeFlags, type Type} from 'typescript/async';
 import {
+  isBindingElement,
   isCallExpression,
+  isIdentifier,
+  isObjectBindingPattern,
+  isParameterDeclaration,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isVariableDeclaration,
+  SyntaxKind,
   isSpreadElement,
   isParenthesizedExpression,
   type Node,
@@ -8,6 +17,7 @@ import {
 import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
+import {identity} from './nodes.js';
 import {directiveExport} from './lit-exports.js';
 import {conditionalChild} from './conditional.js';
 import {directiveInstance, renderingChildren} from './rendering.js';
@@ -31,7 +41,76 @@ export async function outcomes(
   const range = binding.expressionRanges[index];
   const node = await checks.expressionNode(range);
   const source = await checks.expression(range);
+  // Only a direct write has this contract. Recursive outcomes can come
+  // from directive arguments or callbacks with lost contextual types.
+  if (
+    source &&
+    source.flags & TypeFlags.Unknown &&
+    binding.kind === 'property' &&
+    binding.shape === 'expression-only' &&
+    binding.expressionRanges.length === 1 &&
+    node &&
+    (await explicitUnknown(checks, node))
+  ) {
+    return [source];
+  }
   return resolve(checks, binding, checkDirective, source, node, new Set());
+}
+
+async function explicitUnknown(checks: BindingContext, node: Node) {
+  while (isParenthesizedExpression(node)) node = node.expression;
+  if (!isIdentifier(node) && !isPropertyAccessExpression(node)) return false;
+
+  const reference = await identity(
+    checks.checker,
+    isIdentifier(node) ? node : node.name
+  );
+  if (reference?.symbol.declarations.length !== 1) return false;
+  const {declaration} = reference;
+  if (!isBindingElement(declaration)) {
+    return (
+      (isVariableDeclaration(declaration) ||
+        isParameterDeclaration(declaration) ||
+        isPropertyDeclaration(declaration) ||
+        isPropertySignatureDeclaration(declaration)) &&
+      declaration.type?.kind === SyntaxKind.UnknownKeyword
+    );
+  }
+
+  const pattern = declaration.parent;
+  const name = declaration.propertyName ?? declaration.name;
+  if (
+    !name ||
+    !isIdentifier(name) ||
+    declaration.dotDotDotToken ||
+    declaration.initializer ||
+    !isObjectBindingPattern(pattern) ||
+    !isVariableDeclaration(pattern.parent) ||
+    !pattern.parent.initializer
+  )
+    return false;
+
+  const {initializer, type} = pattern.parent;
+  const {checker} = checks;
+  if (
+    type &&
+    !(await unknownField(await checker.getTypeFromTypeNode(type), name.text))
+  )
+    return false;
+  return unknownField(await checker.getTypeAtLocation(initializer), name.text);
+}
+
+async function unknownField(object: Type, name: string) {
+  if (object.isErrorType()) return false;
+  const field = await object.getProperty(name);
+  if (field?.declarations.length !== 1) return false;
+  const declaration = await field.declarations[0].resolve();
+  return (
+    !!declaration &&
+    (isPropertyDeclaration(declaration) ||
+      isPropertySignatureDeclaration(declaration)) &&
+    declaration.type?.kind === SyntaxKind.UnknownKeyword
+  );
 }
 
 async function resolve(
