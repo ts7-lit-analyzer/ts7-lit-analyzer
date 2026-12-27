@@ -1,14 +1,14 @@
 # Review: selective-editor-invalidation
 
 - Date: 2026-12-16
-- Base: `9d1d86a`
-- Issue: [#71](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/71)
+- Base: `de361ff`
+- Issue: [#34](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/34)
 - Specification review: **Pass — no open findings**
 - Implementation review: **Pass — previous merge blocker resolved**
 
 ## Specification review
 
-Reviewed the proposal, design, tasks and all three deltas against issue #71, the accepted `vscode-lit-analysis`, `component-registry` and `editor-host-orchestration` requirements, the active #70 synchronization contracts, and the legacy parity baseline.
+Reviewed the proposal, design, tasks and all three deltas against issue #34, the accepted `vscode-lit-analysis`, `component-registry` and `editor-host-orchestration` requirements, the active #33 synchronization contracts, and the legacy parity baseline.
 
 The requirements cover both reported failures without weakening existing trigger, publication or residency guarantees:
 
@@ -75,6 +75,6 @@ The following also passed: `pnpm --filter @ts7-lit-analyzer/analyzer-core test:s
 
 After the resolution, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and the complete `pnpm test:e2e` passed again on 2026-12-17. The Extension Host suite reported 89 passing tests, including the new controlled regression. The real-host selective run passed `registration already listed by another project`, its deletion, and all pre-existing selective scenarios. The first E2E attempt stopped before running tests because `NATIVE_PREVIEW_VSIX` was unset; rerunning with the digest-verified pinned archive from the local VS Code cache passed.
 
-`pnpm perf:compare --base 9d1d86a1be12794d532f778fe04917b216ca8140 template edit large` completed six alternating pairs without correctness failures or threshold crossings. Request and transfer counters were stable. The largest ordinary operation change was `editAndAnalyze`: +0.561 ms (+4.23%). `large.firstAnalysis` had +8.390 ms paired median but only +1.43%, below the investigation threshold; its head MAD was 30.621 ms.
+`pnpm perf:compare --base de361ffe84fe77ae7c82c507e8e39c20b48aa3cf template edit large` completed six alternating pairs without correctness failures or threshold crossings. Request and transfer counters were stable. The largest ordinary operation change was `editAndAnalyze`: +0.561 ms (+4.23%). `large.firstAnalysis` had +8.390 ms paired median but only +1.43%, below the investigation threshold; its head MAD was 30.621 ms.
 
 `pnpm exec openspec validate --all --strict` passed all 11 items. The intentional failing probe above is not a pre-existing test failure and is confined to the isolated review worktree.

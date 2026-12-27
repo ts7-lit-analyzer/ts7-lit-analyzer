@@ -2,7 +2,7 @@
 
 ## Context
 
-The current renderer groups all findings by path, loads source before applying quiet mode, then repeats the path and severity per finding. #131 already supplies totals, structured reasons and status. The workspace CLI/editor comparisons and performance scenarios consume list output. The installed consumer also exercises the default report.
+The current renderer groups all findings by path, loads source before applying quiet mode, then repeats the path and severity per finding. #74 already supplies totals, structured reasons and status. The workspace CLI/editor comparisons and performance scenarios consume list output. The installed consumer also exercises the default report.
 
 ## Goals / Non-Goals
 

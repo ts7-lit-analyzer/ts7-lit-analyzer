@@ -2,7 +2,7 @@
 
 A bare opening delimiter followed by whitespace leaves the scanner in an ambiguous state. A fast edit can supersede the only automatic completion request before the user sees any results.
 
-[Issue #90](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/90)
+[Issue #42](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/42)
 
 ## What Changes
 

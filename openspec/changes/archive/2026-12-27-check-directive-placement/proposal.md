@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #115](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/115) separates Lit placement and receiving-part checks from TypeScript call validation. The current analyzer rejects valid `ref()` calls, misses misplaced `cache` calls and skips what `repeat` renders.
+[Issue #62](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/62) separates Lit placement and receiving-part checks from TypeScript call validation. The current analyzer rejects valid `ref()` calls, misses misplaced `cache` calls and skips what `repeat` renders.
 
 ## What Changes
 

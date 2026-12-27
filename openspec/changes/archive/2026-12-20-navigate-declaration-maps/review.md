@@ -1,19 +1,19 @@
 # Review: navigate-declaration-maps
 
 Date: 2026-12-20
-Specification base: `86ad3fb`
-Implementation base: `0a857f6` plus the reviewed working-tree artifacts
-Issue: [#62](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/62)
+Specification base: `0b83763`
+Implementation base: `f879529` plus the reviewed working-tree artifacts
+Issue: [#30](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/30)
 Stage: specification and implementation review
 
 ## Overall verdict
 
-**No blocking findings remain in the reviewed specifications or implementation.** The proposal, design, tasks and four capability deltas cover the Go to Definition portion of #62 and preserve the completed metadata-recovery contract. The implementation follows those requirements, and the focused suites, full workspace suite, real Native Preview host and installed VSIX checks pass on the reviewed working tree. Performance measurements were not repeated, so this review makes no before/after timing claim.
+**No blocking findings remain in the reviewed specifications or implementation.** The proposal, design, tasks and four capability deltas cover the Go to Definition portion of #30 and preserve the completed metadata-recovery contract. The implementation follows those requirements, and the focused suites, full workspace suite, real Native Preview host and installed VSIX checks pass on the reviewed working tree. Performance measurements were not repeated, so this review makes no before/after timing claim.
 
 ## Correctness and target authority
 
 - Mapping starts from the existing validated declaration link and exact generated identifier, rather than inferring a binding or searching replacement text. This preserves the current target selection in `packages/analyzer-core/src/template/markup-definition.ts:92-148` and the origin/range handling in `packages/vscode-extension/src/host/providers.ts:208-268`.
-- The requirements distinguish a verified source location from installed runtime metadata. An unbuilt alias cannot acquire a binding through a map, while an unchanged field can still provide a useful navigation target. This matches #62 and the completed recovery change.
+- The requirements distinguish a verified source location from installed runtime metadata. An unbuilt alias cannot acquire a binding through a map, while an unchanged field can still provide a useful navigation target. This matches #30 and the completed recovery change.
 - Inherited fields, re-exports, constructor intersections, aliases, methods, named documentation and multiple targets have explicit scenarios. Fallback is per target; direct source and dispatch links remain intact, final locations are deduplicated, and an unmapped gap or ambiguous owner cannot be replaced by a nearby segment or equal spelling.
 - The isolated syntax operation returns only serializable spans and cannot add source files to the consumer program, create a dependency project, alter registry evidence or manufacture semantic references. Cancellation, disposal and final request-ownership checks apply to both mapped and fallback responses.
 
@@ -30,7 +30,7 @@ The pinned legacy plugin translates the analyzer's existing node or range direct
 ## Validation
 
 - `pnpm exec openspec validate navigate-declaration-maps --strict` — passed.
-- Compared all four deltas with issue #62, the accepted `vscode-lit-analysis`, `component-registry`, `editor-host-orchestration` and `package-testing` requirements, the completed metadata-recovery change, current provider/core boundaries and the pinned legacy definition path.
+- Compared all four deltas with issue #30, the accepted `vscode-lit-analysis`, `component-registry`, `editor-host-orchestration` and `package-testing` requirements, the completed metadata-recovery change, current provider/core boundaries and the pinned legacy definition path.
 
 ## Implementation review
 

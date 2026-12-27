@@ -25,6 +25,6 @@ None.
 
 ## Impact
 
-The core consumes existing neutral TS7 records and the captured program. [#4](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/4) shipped in [#56](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/pull/56). Once the core proves a static element name, it uses the same registry metadata and binding checks as for a tag written directly in HTML, including original property names and effective attribute aliases.
+The core consumes existing neutral TS7 records and the captured program. [#4](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/4) shipped in [7f2f3b3](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/7f2f3b37f0394be5ad76d5966b03ae5bc8c9798e). Once the core proves a static element name, it uses the same registry metadata and binding checks as for a tag written directly in HTML, including original property names and effective attribute aliases.
 
 Discovery, registry, CLI options and editor settings retain their existing responsibilities. No new parser dependency is planned. Public configuration delivery belongs to [#7](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/7) and the editor work. CSS services and colors belong to [#9](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/9). Formatting and code action providers belong to [#10](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10).

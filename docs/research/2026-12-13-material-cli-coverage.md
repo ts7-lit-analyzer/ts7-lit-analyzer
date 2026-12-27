@@ -1,11 +1,11 @@
 # Material Web binding coverage in the TS7 and legacy CLIs
 
 **Date:** 2026-12-13
-**Status:** The historical sections record the original [#24](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/24) run at [`25ce097`](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/25ce097c3191411a03a235a304d6c440e4b5eb85). The 2026-12-14 update reports the results after the registry and template changes.
+**Status:** The historical sections record the original [#15](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/15) run at `25ce097`. The 2026-12-14 update reports the results after the registry and template changes.
 
 ## Rerun on December 22, 2026
 
-At [aa34e57](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/aa34e57a7816d5d106a8fa9af207faa4dffb506c), TS7 caught all **696** injected consumer errors. Inside Material Web, both CLIs caught **143 of 166** mutations. The earlier DOM gaps closed. Both still missed every tested binding on interpolated tags.
+At 9caa01e, TS7 caught all **696** injected consumer errors. Inside Material Web, both CLIs caught **143 of 166** mutations. The earlier DOM gaps closed. Both still missed every tested binding on interpolated tags.
 
 | Matched errors                             |         TS7 |      Legacy | Legacy strict |
 | ------------------------------------------ | ----------: | ----------: | ------------: |
@@ -39,13 +39,13 @@ The counts cover selected binding kinds. The [companion import study](./2026-12-
 
 ### Update (2026-12-14)
 
-At [`a98eccc`](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/a98eccc), TS7 caught **642/642** invalid Material bindings and click handlers. It now diagnoses `?readonly` on both text fields. The isolated case exited 1 with `no-incompatible-type-binding`. All 54 remaining misses were inherited `.popover` properties, bringing the total to **642/696**. Legacy stayed at **563/696**. Both CLIs still reported zero errors on the valid controls.
+At `42556bf`, TS7 caught **642/642** invalid Material bindings and click handlers. It now diagnoses `?readonly` on both text fields. The isolated case exited 1 with `no-incompatible-type-binding`. All 54 remaining misses were inherited `.popover` properties, bringing the total to **642/696**. Legacy stayed at **563/696**. Both CLIs still reported zero errors on the valid controls.
 
 The rerun used identical consumer cases and valid and invalid fixture files. Library results stayed at **114/166** for TS7 and **143/166** for legacy, including zero hits on the 23 interpolated positions for both.
 
 ## Probe environment and method
 
-The [web components fixture](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/28dedc6afb9ec99aab8378118e9e84b9dde51411/tests/fixtures/webcomponents/package.json) used Material Web 2.5.0 and Lit 3.3.2. The CLI under test used TypeScript 7.1.0-beta. The [legacy fixture](../../tests/fixtures/legacy/package.json) used lit-analyzer 2.0.3 with TypeScript 5.2.2.
+The web components fixture used Material Web 2.5.0 and Lit 3.3.2. The CLI under test used TypeScript 7.1.0-beta. The [legacy fixture](../../tests/fixtures/legacy/package.json) used lit-analyzer 2.0.3 with TypeScript 5.2.2.
 
 [run.mjs](./2026-12-13-material-cli-coverage-probes/run.mjs) runs the full comparison in five steps.
 
@@ -75,7 +75,7 @@ The separate `popover` row counts one DOM property on every tag. Material augmen
 
 Both CLIs returned zero errors on all 696 valid controls. TS7 reported 56 unknown members on both the valid and invalid sets. Legacy strict mode produced the same errors as default mode and 133 additional warnings per set.
 
-The generator isolates `?readonly=${12345}` on `md-filled-text-field` to check the CLI exit code. At the measured revision, TS7 reported `unknown-template-member` and exited 0. Legacy reported a type error and exited 1. The outlined field had the same gap. Both CLIs diagnosed the control cases `?readOnly` and `.readOnly`. Lit lowercases the default attribute name for `readOnly`, while the registry at that revision stored `readOnly` and [matched names exactly](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/25ce097c3191411a03a235a304d6c440e4b5eb85/packages/analyzer-core/src/registry.ts#L94).
+The generator isolates `?readonly=${12345}` on `md-filled-text-field` to check the CLI exit code. At the measured revision, TS7 reported `unknown-template-member` and exited 0. Legacy reported a type error and exited 1. The outlined field had the same gap. Both CLIs diagnosed the control cases `?readOnly` and `.readOnly`. Lit lowercases the default attribute name for `readOnly`, while the registry at that revision stored `readOnly` and matched names exactly.
 
 ## Templates inside Material Web (2026-12-13)
 
@@ -108,7 +108,7 @@ The wider 328-file set includes extra modules and test infrastructure with missi
 
 ## Reproduce
 
-Run from the repository root with Node 26 (tested on 26.12.1), pnpm 12.14.0 and Git. The [current probe](./2026-12-13-material-cli-coverage-probes/) uses Material Web from the reference project and TypeScript 5 from the optional historical project. Both installations use pinned lockfiles. To reproduce the historical run, use the measured revision with the [original probe directory](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/tree/28dedc6afb9ec99aab8378118e9e84b9dde51411/docs/research/2026-12-13-material-cli-coverage-probes) copied to the same relative path. In that checkout use `pnpm perf:setup` for the original fixtures. Running the probes on another revision measures that checkout and replaces the local output.
+Run from the repository root with Node 26 (tested on 26.12.1), pnpm 12.14.0 and Git. The [current probe](./2026-12-13-material-cli-coverage-probes/) uses Material Web from the reference project and TypeScript 5 from the optional historical project. Both installations use pinned lockfiles. To reproduce the historical run, use the measured revision with the original probe directory copied to the same relative path. In that checkout use `pnpm perf:setup` for the original fixtures. Running the probes on another revision measures that checkout and replaces the local output.
 
 ```sh
 pnpm install --frozen-lockfile

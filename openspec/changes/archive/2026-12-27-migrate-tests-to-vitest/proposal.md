@@ -1,6 +1,6 @@
 ## Why
 
-[#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38) needs reproducible suites for contributors and CI. The current workflow duplicates builds, compiles selected helpers separately and mixes historical comparisons with project regressions.
+[#23](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/23) needs reproducible suites for contributors and CI. The current workflow duplicates builds, compiles selected helpers separately and mixes historical comparisons with project regressions.
 
 ## What Changes
 

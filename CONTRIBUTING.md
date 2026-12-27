@@ -113,7 +113,7 @@ For runtime changes, use `pnpm perf:compare --base main --affected --list` to ch
 
 ## Required pull request checks
 
-The [protected-main ruleset](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/rules/26948700) requires four checks from GitHub Actions on the default branch.
+The [protected-main ruleset](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/rules/30639344) requires four checks from GitHub Actions on the default branch.
 
 - **PR / Change scope**
 - **PR / Build, types, lint and formatting**

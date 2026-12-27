@@ -2,7 +2,7 @@
 
 ## Context
 
-[Issue #49](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/49) covers one project at a time. The CLI already calls `collectScope` for the selection. Each subsequent `analyzeFile` can enrich a different component and publish its own generation. In VS Code, `analyzeScope` rechecks earlier files whose generation no longer matches. Concurrent single-file calls would still compete for publication.
+[Issue #26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26) covers one project at a time. The CLI already calls `collectScope` for the selection. Each subsequent `analyzeFile` can enrich a different component and publish its own generation. In VS Code, `analyzeScope` rechecks earlier files whose generation no longer matches. Concurrent single-file calls would still compete for publication.
 
 ## Goals / Non-Goals
 
@@ -34,14 +34,14 @@ Recheck cancellation and view identity at asynchronous boundaries. Stop dispatch
 
 The CLI passes its ordered selection once and flattens results in that order. Preserve the existing issue filename fallback, reporting and disposal in `finally`. Let the core own scope admission. Adapt `test/observe-session.ts` to observe a real batch and inject a late failure without running a substitute single-file loop.
 
-For the editor use an isolated Extension Development Host driver with Native Preview and the public server session. Compare the existing sequential check plus final-view retries with one batch on equivalent independent projects. Record actual rule invocations and the generation seen by each one, separately from client RPC. Hold the input set fixed per snapshot. Coordinate with #70 before final integration, using the same acquisition or refresh path for both comparison arms. Leave the production `analyzeScope` switch and its provider-triggered rechecks to #8.
+For the editor use an isolated Extension Development Host driver with Native Preview and the public server session. Compare the existing sequential check plus final-view retries with one batch on equivalent independent projects. Record actual rule invocations and the generation seen by each one, separately from client RPC. Hold the input set fixed per snapshot. Coordinate with #33 before final integration, using the same acquisition or refresh path for both comparison arms. Leave the production `analyzeScope` switch and its provider-triggered rechecks to #8.
 
 ## Risks / Trade-offs
 
 - Later enrichment changes evidence available to earlier files → compare against independent sequential runs on the same scope, rechecking stale results on the final view. Require unchanged CLI output as a separate oracle.
 - Stale content can leak through caches or projected edits → pause one file after another finishes, cancel or replace the view, and test the next live call and retained reader cleanup.
 - A large selection can increase memory or flood TS7 → stress more files than the internal limit, count peak active work and compare cold, warm and single-file controls.
-- #70 changes server ownership and benchmark fixtures → isolate the driver, recheck integration after rebase and repeat the baseline if the measurement conditions change.
+- #33 changes server ownership and benchmark fixtures → isolate the driver, recheck integration after rebase and repeat the baseline if the measurement conditions change.
 
 ## Migration Plan
 

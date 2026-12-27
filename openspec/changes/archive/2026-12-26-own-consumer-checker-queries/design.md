@@ -6,7 +6,7 @@
 
 ## Goals / Non-Goals
 
-Preserve relative paths, deepest-node position semantics, whole-expression ranges and existing eager and lazy API results. Keep extraction and its node index in place until #123. No contextual retyping, display-type reconstruction, new projects or changes to mixin constraints belong here.
+Preserve relative paths, deepest-node position semantics, whole-expression ranges and existing eager and lazy API results. Keep extraction and its node index in place until #66. No contextual retyping, display-type reconstruction, new projects or changes to mixin constraints belong here.
 
 ## Decisions
 

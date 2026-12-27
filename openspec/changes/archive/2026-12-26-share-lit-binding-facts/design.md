@@ -16,12 +16,12 @@ All these paths receive one `SemanticInput` tied to the current registry view an
 - Reuse one indexed HTML vocabulary for rules and markup features without importing VS Code APIs or changing discovery contracts.
 - Return enough target identity for each caller to make its own conversion, hover, navigation and completion decisions.
 - Preserve getter read types, setter write types, coverage reporting and snapshot/generation validation.
-- Deliver the shared HTML lookup in a form that lets #112 change native acceptance without another editor lookup migration.
+- Deliver the shared HTML lookup in a form that lets #59 change native acceptance without another editor lookup migration.
 
 **Non-Goals:**
 
-- Expanding accepted native attributes or fixing the `datetime`, `srcset` and `datetim` outcomes owned by #112.
-- Changing hover's getter-based presentation (#100), generic receiver instantiation (#107), or presence-binding policy (#108).
+- Expanding accepted native attributes or fixing the `datetime`, `srcset` and `datetim` outcomes owned by #59.
+- Changing hover's getter-based presentation (#49), generic receiver instantiation (#54), or presence-binding policy (#55).
 - Moving registry operations out of core, adding a public semantic-handle API, or exposing checker objects in host-facing results.
 - Executing converters, directives or event metadata to obtain answers.
 
@@ -40,7 +40,7 @@ An attribute evidence record will distinguish:
 
 `Targets` will compose this built-in evidence with the session's immutable `HtmlVocabulary`. Existing precedence remains: explicit component mappings first, stronger platform/component value semantics before custom data, SVG data only in the SVG namespace, and no property-to-attribute inference. Dynamic `data-*` and supported ARIA handling stay in target resolution. Legacy conversion and reflected-property evidence are derived independently of optional generated descriptions. Attribute-list caching is limited to finite built-in tag scopes; all unknown tags share one frozen global list. Session-only tags supplement built-in completion without erasing native descriptions, and component presentation retains its existing priority.
 
-For this change, native _recognition_ retains the existing acceptance gate so #112 owns the behavior correction. The shared vocabulary already supplies the metadata and reflection model needed by that fix; #112 can replace the gate without changing completion, hover or definition call sites. This is preferable to fixing #112 implicitly during an architectural migration or maintaining two new parallel metadata indexes.
+For this change, native _recognition_ retains the existing acceptance gate so #59 owns the behavior correction. The shared vocabulary already supplies the metadata and reflection model needed by that fix; #59 can replace the gate without changing completion, hover or definition call sites. This is preferable to fixing #59 implicitly during an architectural migration or maintaining two new parallel metadata indexes.
 
 ### 2. Make `AttributeTarget` carry identity as well as conversion
 
@@ -93,7 +93,7 @@ Run focused baseline tests before editing, then compare eager/lazy results and f
 
 ## Risks / Trade-offs
 
-- [Using shared native metadata accidentally fixes #112 or accepts arbitrary DOM properties] → Keep the existing native recognition gate in this change, add baseline controls for `datetime`, `srcset`, `datetim`, wrong-element names, SVG and custom data, and leave the behavior-changing assertions to #112.
+- [Using shared native metadata accidentally fixes #59 or accepts arbitrary DOM properties] → Keep the existing native recognition gate in this change, add baseline controls for `datetime`, `srcset`, `datetim`, wrong-element names, SVG and custom data, and leave the behavior-changing assertions to #59.
 - [A richer attribute target tempts hover to display its write type] → Keep read-type lookup explicit and add asymmetric accessor assertions for setter-based writes, getter-based hover and common definition targets.
 - [Tri-state events introduce new warnings or coverage noise] → Test known, proven-absent and incompletely documented events in both profiles, with `no-unknown-event` on and off, and assert exact issue codes and ranges.
 - [Removing the documentation rejection callback revives stale manifest names] → Retain `documentation.current()` and `isMarkupDocumentationCurrent` checks and repeat the existing manifest-race tests with both rule levels.
@@ -103,7 +103,7 @@ Run focused baseline tests before editing, then compare eager/lazy results and f
 ## Migration Plan
 
 1. Record the starting SHA, run focused baseline regressions and capture the applicable performance baseline.
-2. Land the shared HTML vocabulary and migrate target/feature consumers with native acceptance unchanged; this is the handoff point that unblocks #112.
+2. Land the shared HTML vocabulary and migrate target/feature consumers with native acceptance unchanged; this is the handoff point that unblocks #59.
 3. Migrate component aliases and write-target consumers, then replace event Boolean resolution and remove the policy callback.
 4. Run focused and cross-host regressions, real Extension Development Host and installed-VSIX checks, and paired performance comparisons.
 5. Update the BD-7 design history only after the replacement is verified. Rollback is a normal revert of the uncommitted or reverted core change; no data migration, dependency change or public DTO migration is required.

@@ -1,6 +1,6 @@
 # Custom Elements Manifest and first editor feedback
 
-[#83](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/83) measured what a Custom Elements Manifest can supply before TypeScript finishes initializing.
+[#39](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/39) measured what a Custom Elements Manifest can supply before TypeScript finishes initializing.
 
 ## Findings
 
@@ -11,7 +11,7 @@
 
 ## Method
 
-The baseline is `8211c88`. The editor used VS Code 1.140.0, Native Preview 1.0.2 and TypeScript 7.1.0-beta. Six alternating pairs per workload exercised a small control and Material Web with direct and barrel imports. Each project included an unused dependency. The driver verified completion text, replacement ranges and Problems, then checked a second consumer, an edit and warm completion.
+The baseline is `b28cb98`. The editor used VS Code 1.140.0, Native Preview 1.0.2 and TypeScript 7.1.0-beta. Six alternating pairs per workload exercised a small control and Material Web with direct and barrel imports. Each project included an unused dependency. The driver verified completion text, replacement ranges and Problems, then checked a second consumer, an edit and warm completion.
 
 The preload probe receives a known package directory and measures reading that manifest. Package selection is outside the measurement. It records preliminary candidates separately from verified editor answers. The independent memory probe uses twelve fresh processes per arm with a warm filesystem cache and forced GC. These samples do not establish peak Extension Host memory.
 

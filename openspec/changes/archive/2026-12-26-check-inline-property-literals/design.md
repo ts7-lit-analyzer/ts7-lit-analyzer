@@ -1,6 +1,6 @@
 ## Context
 
-The [native checker API review](../../../../docs/research/2026-12-26-contextual-checker-api.md) found no public operation that introduces a contextual target at an arbitrary expression. Comparing two already inferred types cannot distinguish the valid and invalid widened arrays in [#105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105). The [matrix and lifetime study](../../../../docs/research/2026-12-26-contextual-property-checks.md) matched all 19 direct assignments using one file layer and verified a server snapshot with unsaved edits. This change explicitly permits that narrow exception to the one-program contract. Each individual comparison still uses one project and checker.
+The [native checker API review](../../../../docs/research/2026-12-26-contextual-checker-api.md) found no public operation that introduces a contextual target at an arbitrary expression. Comparing two already inferred types cannot distinguish the valid and invalid widened arrays in [#52](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/52). The [matrix and lifetime study](../../../../docs/research/2026-12-26-contextual-property-checks.md) matched all 19 direct assignments using one file layer and verified a server snapshot with unsaved edits. This change explicitly permits that narrow exception to the one-program contract. Each individual comparison still uses one project and checker.
 
 ## Goals / Non-Goals
 

@@ -2,7 +2,7 @@
 
 ## Why
 
-In the grouped report from [#106](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/106), a wrapped or abbreviated heading can prevent VS Code from resolving a location. The severity of a finding can also scroll out of sight with its section heading.
+In the grouped report from [#53](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/53), a wrapped or abbreviated heading can prevent VS Code from resolving a location. The severity of a finding can also scroll out of sight with its section heading.
 
 ## What Changes
 

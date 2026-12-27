@@ -1,6 +1,6 @@
 # What Lit renders for map, cache, keyed and until
 
-Does the checker expose enough information to prove the child values in [#115](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/115)? **Yes, for these four direct calls.** The checker retains the callback result for `map`, the value passed to `cache` and `keyed`, and the possible placeholder and fulfilled values for `until`. A bare `Generator<unknown>` or an opaque `DirectiveResult` lacks that evidence.
+Does the checker expose enough information to prove the child values in [#62](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/62)? **Yes, for these four direct calls.** The checker retains the callback result for `map`, the value passed to `cache` and `keyed`, and the possible placeholder and fulfilled values for `until`. A bare `Generator<unknown>` or an opaque `DirectiveResult` lacks that evidence.
 
 ## What reaches a child part
 
@@ -37,7 +37,7 @@ pnpm --dir tests/fixtures/reference dev
 The [Node probe](./2026-12-26-rendering-helpers-probes/run.mjs) checks the installed generator for laziness, value order, indices and an undefined input. It then supplies two in-memory sources alongside the saved issue file to a single TypeScript 7.1.0-beta program. One source contains the direct calls and controls, the other re-exports all four helpers. Only those calls are inspected. No TypeScript input executes.
 
 - The checker resolved direct calls and re-exports to the same four Lit declarations. All four local names resolved to the consumer file.
-- The inline callback in #115 had a single call signature returning `TemplateResult<1>`. The named callback declared to return `unknown` kept that type. The namespace call used an identity callback returning `number`. All three generators had the same public yield type, `unknown`.
+- The inline callback in #62 had a single call signature returning `TemplateResult<1>`. The named callback declared to return `unknown` kept that type. The namespace call used an identity callback returning `number`. All three generators had the same public yield type, `unknown`.
 - The cache wrapper erased the argument type. The keyed constructor produced `Keyed<TemplateResult<1>>`. The until constructor produced `UntilDirective<string | Promise<TemplateResult<1>>>`. Calling the checker's `getAwaitedType` on each original argument yielded `TemplateResult<1>` and the literal `"Loading"`. A `Promise<unknown>` control yielded `unknown`.
 - In a generic function, awaiting `Promise<T>` produced `Awaited<T>`. The checker identified this result as an unresolved conditional type. It cannot establish that the fulfilled value renders.
 - The constructor of `CacheDirective` retained its own symbol. The instantiated constructors of `Keyed` and `UntilDirective` had synthetic symbols. In all three cases, the single construct signature returned an instance whose class symbol matched the original module export after alias resolution.
@@ -79,7 +79,7 @@ root=$PWD
 )
 ```
 
-With TypeScript 5.2.2, `lit-analyzer` 2.0.3 reported zero problems and exited 0. Its CLI offers no corresponding coverage report. At `9dfc3b6`, TS7 reported four incomplete checks and zero errors. The generator's unknown yield produced `binding-type-unavailable` at 8:13–8:48. The wrappers for `cache`, `keyed` and `until` each produced `unsupported-lit-binding-value` at 9:13–9:24, 10:13–10:27 and 11:13–11:52 respectively. The array passed. The exit status changed from 0 to 1 with `--fail-on-incomplete`.
+With TypeScript 5.2.2, `lit-analyzer` 2.0.3 reported zero problems and exited 0. Its CLI offers no corresponding coverage report. At `d78f3cd`, TS7 reported four incomplete checks and zero errors. The generator's unknown yield produced `binding-type-unavailable` at 8:13–8:48. The wrappers for `cache`, `keyed` and `until` each produced `unsupported-lit-binding-value` at 9:13–9:24, 10:13–10:27 and 11:13–11:52 respectively. The array passed. The exit status changed from 0 to 1 with `--fail-on-incomplete`.
 
 ## Scope
 
@@ -94,7 +94,7 @@ The [ordinary iterator lookup](../../packages/analyzer-core/src/template/semanti
 
 ## Analyzer checks
 
-With #115 the exact saved source above reported zero errors and no coverage gaps. Both invocations exited 0. The [eager and lazy regressions](../../tests/rendering-helpers.test.ts) exercise aliases, borrowed signatures, nested directives, uncertain alternatives, rule overrides and edits to a shared result. For example, `until(Promise.resolve(mystery), ref(createRef()))` with `mystery: unknown` keeps both the incomplete fulfillment and the misplaced placeholder on the original child range.
+With #62 the exact saved source above reported zero errors and no coverage gaps. Both invocations exited 0. The [eager and lazy regressions](../../tests/rendering-helpers.test.ts) exercise aliases, borrowed signatures, nested directives, uncertain alternatives, rule overrides and edits to a shared result. For example, `until(Promise.resolve(mystery), ref(createRef()))` with `mystery: unknown` keeps both the incomplete fulfillment and the misplaced placeholder on the original child range.
 
 The [CLI checks](../../packages/analyzer-cli/e2e/playground.test.ts) select the [five examples](../../tests/fixtures/reference/apps/playground/examples/rendering.ts) as one exported array in the reference project. Default and strict profiles passed under both exit policies. The [unknown results](../../tests/fixtures/reference/apps/playground/examples/rendering-unknown.ts) produced two `binding-type-unavailable` issues at 7:15–7:41 and 8:15–8:57 with zero errors. Only `--fail-on-incomplete` changed the status from 0 to 1.
 

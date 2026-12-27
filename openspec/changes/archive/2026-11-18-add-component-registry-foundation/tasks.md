@@ -46,7 +46,7 @@
 ## Workflow follow-up
 
 - After user approval, dispatch through Code Factory in an isolated worktree per `.agents/docs/code-factory.md` and the agent prompt.
-- Review and accept per commit and pull-request requirements; update issue #21 with the topology and rename decisions and its acceptance checkboxes, and update the project-board status.
-- Rescope issue #22 to engine host-policy extensions (project references, cancellation, timing) plus core orchestration, keeping its blocked-by relationship with #21.
-- Record in issue #25 that runtime VSIX dependency packaging (deploy-based pipeline compatible with pnpm, native-preview reliance for the TS7 native server) remains follow-up work; the placeholder VSIX is structurally valid but not runtime-complete.
+- Review and accept per commit and pull-request requirements; update issue #12 with the topology and rename decisions and its acceptance checkboxes, and update the project-board status.
+- Rescope issue #13 to engine host-policy extensions (project references, cancellation, timing) plus core orchestration, keeping its blocked-by relationship with #12.
+- Record in issue #16 that runtime VSIX dependency packaging (deploy-based pipeline compatible with pnpm, native-preview reliance for the TS7 native server) remains follow-up work; the placeholder VSIX is structurally valid but not runtime-complete.
 - Sync and archive the change only after implementation and validation are accepted; update PR links to the main specs and archived change.

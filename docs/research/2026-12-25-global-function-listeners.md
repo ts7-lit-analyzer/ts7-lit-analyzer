@@ -1,16 +1,16 @@
 # Event listeners typed as Function
 
-Does Lit accept a handler annotated with TypeScript's global `Function`? **The legacy CLI and the corrected TS7 CLI both accept it.** They also accept a function with an explicit signature and an object with a callable `handleEvent`. Both retain the error on `42`. This [#116](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/116) comparison supplies listener evidence for [#11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11).
+Does Lit accept a handler annotated with TypeScript's global `Function`? **The legacy CLI and the corrected TS7 CLI both accept it.** They also accept a function with an explicit signature and an object with a callable `handleEvent`. Both retain the error on `42`. This [#63](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/63) comparison supplies listener evidence for [#11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11).
 
 ## CLI and editor results
 
-On 2026-12-25 both tools analyzed the exact source from #116. The selected file `src/listeners.ts` was the project's only source root. The program also used strict TypeScript, DOM declarations and the dependencies imported through `lit` 3.3.2. The two rule profiles produced identical results for each build.
+On 2026-12-25 both tools analyzed the exact source from #63. The selected file `src/listeners.ts` was the project's only source root. The program also used strict TypeScript, DOM declarations and the dependencies imported through `lit` 3.3.2. The two rule profiles produced identical results for each build.
 
 | Analyzer                                    | Default and strict errors | Event names               |
 | ------------------------------------------- | ------------------------: | ------------------------- |
 | Legacy 2.0.3 with TypeScript 5.2.2          |                         1 | `click` on line 10        |
 | TS7 at `fc54e90` with TypeScript 7.1.0-beta |                         2 | `click` on lines 7 and 10 |
-| TS7 with #116 and the same compiler         |                         1 | `click` on line 10        |
+| TS7 with #63 and the same compiler          |                         1 | `click` on line 10        |
 
 All six runs exited 1. The legacy list starts at `10:14` with a zero-based column. TS7 reports `10:15–10:20` with one-based columns and an exclusive end. The [reference example](../../tests/fixtures/reference/apps/playground/examples/listeners.ts) exports the same four templates as an array. This moves the remaining error to `11:17–11:22` in TS7 and `11:16` in legacy. The [CLI checks](../../packages/analyzer-cli/e2e/playground.test.ts) also verify that disabling the rule removes the error and returns 0. In a VS Code 1.140.0 Extension Development Host, the [edit test](../../tests/editor/shared-card-driver.ts) changed the first annotation to `number` and restored `Function` without saving. The error on `8:17–8:22` appeared and cleared, leaving the line 11 error in place.
 

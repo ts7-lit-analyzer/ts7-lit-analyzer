@@ -2,7 +2,7 @@
 
 ## Context
 
-The [#83 experiment](../../../../docs/research/2026-12-22-cem-startup.md) started with a known package directory. It found 54 candidate tags in Material Web 2.5.0, including an inherited `href` on `md-filled-button`. Reusing a parse still required reading current input for comparison. The experiment established neither automatic package selection nor a faster verified result.
+The [#39 experiment](../../../../docs/research/2026-12-22-cem-startup.md) started with a known package directory. It found 54 candidate tags in Material Web 2.5.0, including an inherited `href` on `md-filled-button`. Reusing a parse still required reading current input for comparison. The experiment established neither automatic package selection nor a faster verified result.
 
 Today `Recovery` reads selected declaration-backed packages, associates installed modules with declarations and applies manifest facts alongside installed JavaScript. The engine's lazy `ComponentRegistry` holds indexed and enriched records. Core's `RegistrySessionImpl` derives an immutable `RegistryView` from the committed result on first access. `WebComponentRecord` requires a project and declaration evidence. A CEM alone cannot supply either. The editor registers providers before connecting, but creates its coordinator and document tracker after native initialization.
 

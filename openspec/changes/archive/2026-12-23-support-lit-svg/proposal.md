@@ -2,7 +2,7 @@
 
 ## Why
 
-Strict analysis of 219 Material Web files produces 27 false unknown-element warnings for inline SVG. [Issue #94](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/94) also calls for usable editor support when an icon is split across Lit templates.
+Strict analysis of 219 Material Web files produces 27 false unknown-element warnings for inline SVG. [Issue #45](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/45) also calls for usable editor support when an icon is split across Lit templates.
 
 ## What Changes
 

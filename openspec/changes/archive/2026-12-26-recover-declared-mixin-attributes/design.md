@@ -2,7 +2,7 @@
 
 ## Context
 
-The #113 reproduction emits a private constructor intersection and a local function with one parameter. That function declares a class extending the parameter and returns that class. Its signature is absent from the declaration file. The existing mixin verifier follows imported signatures and therefore cannot establish this route. The installed JavaScript program already has a verified heritage path for forwarding a base.
+The #60 reproduction emits a private constructor intersection and a local function with one parameter. That function declares a class extending the parameter and returns that class. Its signature is absent from the declaration file. The existing mixin verifier follows imported signatures and therefore cannot establish this route. The installed JavaScript program already has a verified heritage path for forwarding a base.
 
 ## Goals / Non-Goals
 

@@ -1,16 +1,16 @@
 # Review: vscode-core-lit-support
 
 - Date: 2026-12-17
-- Base: `5391917`
+- Base: `1196168`
 - Issue: [#8](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/8)
 - Specification review: **Pass — both previous findings resolved**
 - Implementation review: **Pass — previous merge blockers resolved**
 
 ## Scope and compatibility
 
-Reviewed the proposal, design, tasks and all six deltas against every acceptance criterion in issue #8, the accepted `vscode-lit-analysis`, `lit-template-analysis`, `ts7-component-discovery`, `component-registry`, `editor-host-orchestration` and `package-testing` requirements, the active #70 and #71 deltas, and the pinned legacy completion implementation.
+Reviewed the proposal, design, tasks and all six deltas against every acceptance criterion in issue #8, the accepted `vscode-lit-analysis`, `lit-template-analysis`, `ts7-component-discovery`, `component-registry`, `editor-host-orchestration` and `package-testing` requirements, the active #33 and #34 deltas, and the pinned legacy completion implementation.
 
-The plan otherwise covers the milestone coherently: installed HTML/CSS grammars with attribution, TypeScript expression coexistence, all completion families, exact hover signatures and bounded alias expansion, identifier-only definition selections, CLI/Problems parity, ordered #49 batches, bounded warm per-file reuse, and final-generation publication under #70/#71 freshness and cancellation rules. Package boundaries remain correct, native handles stay out of public results, offline data and documentation are treated as untrusted, and production performance controls distinguish real checks from wrappers and retries.
+The plan otherwise covers the milestone coherently: installed HTML/CSS grammars with attribution, TypeScript expression coexistence, all completion families, exact hover signatures and bounded alias expansion, identifier-only definition selections, CLI/Problems parity, ordered #26 batches, bounded warm per-file reuse, and final-generation publication under #33/#34 freshness and cancellation rules. Package boundaries remain correct, native handles stay out of public results, offline data and documentation are treated as untrusted, and production performance controls distinguish real checks from wrappers and retries.
 
 The native `PointerEvent` distinction, lexical highlighting limits, lack of declaration-map navigation and bounded cache are documented. No implementation claims were reviewed.
 
@@ -92,7 +92,7 @@ The&nbsp;button&nbsp;element&nbsp;represents&nbsp;a&nbsp;button&nbsp;labeled&nbs
 
 ### Performance
 
-`pnpm perf:compare --base 5391917c289bfc1b7568cc04cc89677602476785 template edit large large-edit large-member` completed six alternating pairs without correctness failures or counter growth. `large-member.updateAndQuery` changed by +2.884 ms (+1.51%); `large.firstAnalysis` by +1.432 ms (+0.29%). The small `template.hover` change of +0.0004 ms is below the 0.1 ms investigation threshold and its head p95 decreased.
+`pnpm perf:compare --base 1196168fd6e7623da75847353ebad572b2dc5e50 template edit large large-edit large-member` completed six alternating pairs without correctness failures or counter growth. `large-member.updateAndQuery` changed by +2.884 ms (+1.51%); `large.firstAnalysis` by +1.432 ms (+0.29%). The small `template.hover` change of +0.0004 ms is below the 0.1 ms investigation threshold and its head p95 decreased.
 
 The same production driver ran on an isolated base checkout and the candidate. Three-profile medians were:
 
@@ -105,11 +105,11 @@ For four consumers the initial sequential path made seven rule passes on generat
 
 Final revalidation passed: `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `git diff --check`, 26 focused core markup/batch tests, and the complete `pnpm test`, including smoke, baseline (162 legacy passes and three established skips), discovery, registry, packaging with the installed VSIX, and E2E. The visible markup driver and both functional matrices also passed. `pnpm exec openspec validate --all --strict` passed all 12 items and Prettier passed for this report.
 
-After the event-evidence fix, a fresh six-pair `pnpm perf:compare --base 5391917c289bfc1b7568cc04cc89677602476785 template` completed without correctness failures or counter growth. `firstAnalysis` changed by -0.740 ms (-1.62%); the +0.0005 ms hover observation remained below the 0.1 ms investigation threshold. No further memory benchmark was run because the cache contract and its bounded eviction tests passed and the review found no retained-memory regression signal.
+After the event-evidence fix, a fresh six-pair `pnpm perf:compare --base 1196168fd6e7623da75847353ebad572b2dc5e50 template` completed without correctness failures or counter growth. `firstAnalysis` changed by -0.740 ms (-1.62%); the +0.0005 ms hover observation remained below the 0.1 ms investigation threshold. No further memory benchmark was run because the cache contract and its bounded eviction tests passed and the review found no retained-memory regression signal.
 
 ## Follow-up implementation review — 2026-12-17
 
-Verdict: **Pass — no new findings**. PR #80 remained at reviewed commit `31619f2` on GitHub; this review covers the subsequent uncommitted working-tree changes.
+Verdict: **Pass — no new findings**. bf96b59 remained at reviewed commit `31619f2` on GitHub; this review covers the subsequent uncommitted working-tree changes.
 
 ### Scope and results
 

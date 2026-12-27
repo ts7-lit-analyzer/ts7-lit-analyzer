@@ -22,7 +22,7 @@ The [CLI](../packages/analyzer-cli/README.md) checks saved files in a configured
 
 The discovery engine can run on its own. It describes the public API of a component from registrations, declarations and metadata. Core uses that evidence to check a template. This separation is what lets the analyzer flag a misspelled property even when many templates use the same spelling.
 
-Some responsibilities still overlap. For example, discovery extracts tagged templates and the editor scans text while the project starts up. The [known deviations](known-deviations.md) explain why these paths exist and which changes [#91](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91) proposes.
+Some responsibilities still overlap. For example, discovery extracts tagged templates and the editor scans text while the project starts up. The [known deviations](known-deviations.md) explain why these paths exist and which changes [#43](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/43) proposes.
 
 ## Shared semantics in analyzer core
 
@@ -66,7 +66,7 @@ Discovery can find a component registered in another file even if the template n
 
 Suppose `<x-counter>` has a `count` setter that accepts `number | string` and a getter that returns `number`. The binding `.count=${"42"}` passes because the setter accepts strings. Hover over `.count` currently shows only `number`, the getter's return type.
 
-[Issue #100](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/100) proposes showing the write type (`number | string` here) on property bindings. If the write type is unavailable, hover would fall back to the read type when known. That fallback is for display only. The analyzer still reports incomplete coverage when it cannot check the write.
+[Issue #49](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/49) proposes showing the write type (`number | string` here) on property bindings. If the write type is unavailable, hover would fall back to the read type when known. That fallback is for display only. The analyzer still reports incomplete coverage when it cannot check the write.
 
 ## Project and snapshot ownership
 

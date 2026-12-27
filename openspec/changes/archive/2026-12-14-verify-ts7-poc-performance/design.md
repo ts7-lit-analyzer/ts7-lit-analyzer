@@ -1,6 +1,6 @@
 ## Context
 
-The measurements for [#26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26) build on the root parity test and isolated Native Preview drivers. The existing runner measures standalone and consumer core sessions and includes a synthetic Material Web dashboard.
+The measurements for [#17](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/17) build on the root parity test and isolated Native Preview drivers. The existing runner measures standalone and consumer core sessions and includes a synthetic Material Web dashboard.
 
 ## Goals / Non-Goals
 
@@ -15,4 +15,4 @@ Provide a repeatable local evidence path. Keep baselines out of the checkout, ke
 
 ## Risks / Trade-offs
 
-The pinned editor archive is platform-specific. Shared native preview memory and server timings can be unavailable. A missing result or an invalid trial must fail explicitly. Multiple fresh profiles cost time, so plain `pnpm perf` keeps its existing scope. Keep run-specific evidence and limits in #26.
+The pinned editor archive is platform-specific. Shared native preview memory and server timings can be unavailable. A missing result or an invalid trial must fail explicitly. Multiple fresh profiles cost time, so plain `pnpm perf` keeps its existing scope. Keep run-specific evidence and limits in #17.

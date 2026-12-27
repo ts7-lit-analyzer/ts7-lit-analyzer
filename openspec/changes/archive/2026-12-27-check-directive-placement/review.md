@@ -1,6 +1,6 @@
 # Review of directive placement and repeat coverage
 
-[Issue #115](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/115) · Working changes on `2aad97f`. R1 is fixed locally. R2 through R4 are tracked for beta. Keep argument diagnostics in TypeScript, strict receiving-property checks in core and a separate incomplete-coverage policy.
+[Issue #62](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/62) · Working changes on `5203d27`. R1 is fixed locally. R2 through R4 are tracked for beta. Keep argument diagnostics in TypeScript, strict receiving-property checks in core and a separate incomplete-coverage policy.
 
 The [second review](#second-review) below supersedes the original disposition. The first review is retained for comparison.
 
@@ -123,13 +123,13 @@ The [editor scenario](../../../../tests/editor/shared-card-driver.ts#L532) check
 
 ## Verification
 
-- Compared the built working CLI with the build at `94a1d29`. The core and CLI package trees match `2aad97f`. The example projects passed TypeScript checking.
+- Compared the built working CLI with the build at `d465260`. The core and CLI package trees match `5203d27`. The example projects passed TypeScript checking.
 - The focused Lit rules, conditional children and rendering helper suites passed all 106 tests. The new edge cases above were checked separately with the CLI.
 - The earlier full workspace and editor runs and paired template, edit and Catalog measurements cover the same implementation. This review did not rerun them.
 
 ## Second review
 
-All original reproductions now behave as requested. The following findings apply to the revised working tree on `2aad97f`, including the new `lit-exports.ts`. The base CLI comparison uses the same package trees as in the first review. The maintainer deferred R2, R3 and R4 to `1.0.0-beta`.
+All original reproductions now behave as requested. The following findings apply to the revised working tree on `5203d27`, including the new `lit-exports.ts`. The base CLI comparison uses the same package trees as in the first review. The maintainer deferred R2, R3 and R4 to `1.0.0-beta`.
 
 ### R1. P1. Genuine namespace aliases silently lose entire templates
 
@@ -166,9 +166,9 @@ The directive case degrades to incomplete coverage. Unwrap transparent receiver 
 
 **Fixed locally.** [Receiver verification](../../../../packages/analyzer-core/src/template/semantics/lit-exports.ts#L40) now traces the value back to its module. All three CLI reproductions match the base output exactly with three, two and three errors respectively. Each exits 1 with no coverage gaps. [Core tests](../../../../tests/rendering-helpers.test.ts) exercise both discovery modes and [CLI tests](../../../../packages/analyzer-cli/e2e/configuration.test.ts) check the original ranges.
 
-### R2. Deferred to beta in [#141](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/141)
+### R2. Deferred to beta in [#79](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/79)
 
-An optional third renderer can hide an invalid fallback. This case is outside the merge criteria for #115.
+An optional third renderer can hide an invalid fallback. This case is outside the merge criteria for #62.
 
 [Renderer selection](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L71) considers only an absent or definitely undefined third argument when selecting the second callback. With strict null checks, [the union guard](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L302) then abandons the entire call.
 
@@ -192,7 +192,7 @@ Check both reachable outcomes when the third argument can be undefined. Preserve
 
 ### R3. P2. A changed callback contract passes the overload check
 
-Deferred to beta in [#142](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/142).
+Deferred to beta in [#80](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/80).
 
 [repeatSignature](../../../../packages/analyzer-core/src/template/semantics/rendering.ts#L211) compares the names of generic references. In an isolated package fixture, keep the three supported overload declarations and change only the callback alias.
 
@@ -214,7 +214,7 @@ TypeScript accepts both callbacks even with library checking enabled. A void cal
 
 ### R4. P2. An unrelated package installed under the expected directory gains Lit semantics
 
-Deferred to beta in [#143](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/143).
+Deferred to beta in [#81](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/81).
 
 [litModule](../../../../packages/analyzer-core/src/template/semantics/lit-exports.ts#L114) extracts the package name from the path. The metadata check confirms the manifest directory. It does not check the declared name. In a separate fixture with real Lit installed in an ancestor and a local package under `node_modules/lit-html`, use the following files.
 

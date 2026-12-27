@@ -2,14 +2,14 @@
 
 The first study measured the cost of collecting component metadata eagerly and loading it on demand. A cached collection needed no new TypeScript requests in either mode. The later studies cover template analysis and editor queries. Each result applies to its original revision and fixture. For current changes, use the [performance guide](../performance.md).
 
-This document records a small, reproducible baseline for the host policies in [#22](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/22). See the [cross-host evidence in #26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26#issuecomment-7684032762).
+This document records a small, reproducible baseline for the host policies in [#13](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/13). See the [cross-host evidence in #17](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/17#issuecomment-8124161163).
 
 ## Reproduce
 
-Use the [pre-migration checkout](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/tree/28dedc6afb9ec99aab8378118e9e84b9dde51411) for both archived probes. This checkout retains the original projects and commands. The measured revisions are recorded separately below. For routine work use the [current performance checks](../performance.md).
+Use the pre-migration checkout for both archived probes. This checkout retains the original projects and commands. The measured revisions are recorded separately below. For routine work use the [current performance checks](../performance.md).
 
 ```sh
-git worktree add --detach .worktrees/registry-study 28dedc6afb9ec99aab8378118e9e84b9dde51411
+git worktree add --detach .worktrees/registry-study ce4da9709af627e3ec005e5772a66cb5dbe9628f
 cd .worktrees/registry-study
 pnpm install --frozen-lockfile
 ```
@@ -35,7 +35,7 @@ The measurements below come from three consecutive runs on 2026-11-18 UTC:
 
 - Node.js `v26.12.1`, TypeScript `7.1.0-beta`.
 - macOS on arm64, Apple M4 Pro, 14 logical CPUs, 48 GiB RAM.
-- `tests/fixtures/webcomponents` at revision `3e6989e8e1bee8d6ad38401dccbf016c9b09fc8a`, with a clean fixture working tree.
+- `tests/fixtures/webcomponents` at revision `e74f30ac9543a1523fe38715e4ae5b5cc2c5b85d`, with a clean fixture working tree.
 - One retained snapshot, one session at a time, no concurrent benchmark operations.
 - The overlay changes `src/current-lit-element.ts` in memory and then removes it; the fixture on disk is not edited.
 
@@ -120,7 +120,7 @@ These budgets are deliberately loose regression-detection targets for this exact
 | Overlay update, either mode         |           250 ms |                1,200 |                5 MiB |
 | Overlay removal, either mode        |           350 ms |                1,600 |                7 MiB |
 
-For this fixture, use 100 MB whole-probe heap after cold collection and 256 MB aggregate matching native RSS after any measured operation as preliminary memory observation budgets. These values are intentionally above the observed spread and are not per-registry limits. The newer host measurements in #26 use separate process attribution. Adaptive residency remains an open question.
+For this fixture, use 100 MB whole-probe heap after cold collection and 256 MB aggregate matching native RSS after any measured operation as preliminary memory observation budgets. These values are intentionally above the observed spread and are not per-registry limits. The newer host measurements in #17 use separate process attribution. Adaptive residency remains an open question.
 
 ## Template-analysis probe
 

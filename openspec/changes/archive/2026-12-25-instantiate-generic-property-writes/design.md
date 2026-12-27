@@ -6,7 +6,7 @@ The registry's write reference belongs to a class declaration. Two tags may name
 
 ## Goals / Non-Goals
 
-Match direct TS7 assignments for the verified component in [#107](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/107). Keep registration checks, attributes, hover and write access separate. Contextual typing, inference from a binding value and reconstructing the origin of a checker type are out of scope.
+Match direct TS7 assignments for the verified component in [#54](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/54). Keep registration checks, attributes, hover and write access separate. Contextual typing, inference from a binding value and reconstructing the origin of a checker type are out of scope.
 
 ## Decisions
 

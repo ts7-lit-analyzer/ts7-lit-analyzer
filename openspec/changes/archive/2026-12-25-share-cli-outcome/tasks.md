@@ -2,10 +2,10 @@
 
 ## 1. Preserve command behavior
 
-- [x] 1.1 Extend the A/B/C fixture and run built CLI tests on aa3b226 before runtime edits. Verify both stop points, quiet totals, combined reasons, a clean run, disabled settings, streams, files and protected inputs.
+- [x] 1.1 Extend the A/B/C fixture and run built CLI tests on a819a1b before runtime edits. Verify both stop points, quiet totals, combined reasons, a clean run, disabled settings, streams, files and protected inputs.
 - [x] 1.2 Exercise a failed stdout write with a policy failure and record the original process status.
 
-On aa3b226 the eight selected compatibility tests passed. Closing the reader of the Playground CLI report returned 1 and left stderr empty. The regression test requires 2 and a stdout error message.
+On a819a1b the eight selected compatibility tests passed. Closing the reader of the Playground CLI report returned 1 and left stderr empty. The regression test requires 2 and a stdout error message.
 
 ## 2. Share the policy result
 
@@ -16,7 +16,7 @@ On aa3b226 the eight selected compatibility tests passed. Closing the reader of 
 ## 3. Integration
 
 - [x] 3.1 Run the CLI suite, build, typecheck, lint, formatting and strict OpenSpec validation. Verify compatibility with the workspace tests.
-- [x] 3.2 Compare affected scenarios against aa3b226 with paired measurements and review latency, memory and work counters. Confirm the performance replay uses unchanged measurement boundaries.
+- [x] 3.2 Compare affected scenarios against a819a1b with paired measurements and review latency, memory and work counters. Confirm the performance replay uses unchanged measurement boundaries.
 - [x] 3.3 Resolve verified independent review findings and recheck affected scenarios.
 
 ## Workflow follow-up

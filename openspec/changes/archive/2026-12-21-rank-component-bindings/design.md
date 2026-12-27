@@ -10,4 +10,4 @@ Order the three groups by proximity and then alphabetically within each group. P
 
 ## Verification
 
-Record the current event order and template and editor controls on 8d9aa0e. Check eager and lazy views, the real Extension Development Host and a packaged build. Compare paired template measurements after the change.
+Record the current event order and template and editor controls on 5f56967. Check eager and lazy views, the real Extension Development Host and a packaged build. Compare paired template measurements after the change.

@@ -2,7 +2,7 @@
 
 ## Why
 
-The registry and editor-host foundations are implemented, but the analyzer still cannot inspect Lit templates or produce binding results. Issue #23 is the next critical-path step toward the first end-to-end POC: focused binding diagnostics and host-neutral completion, hover, and definition data backed by the same TypeScript 7 snapshot.
+The registry and editor-host foundations are implemented, but the analyzer still cannot inspect Lit templates or produce binding results. Issue #14 is the next critical-path step toward the first end-to-end POC: focused binding diagnostics and host-neutral completion, hover, and definition data backed by the same TypeScript 7 snapshot.
 
 ## What Changes
 
@@ -38,4 +38,4 @@ The change deliberately does not add CLI or VS Code providers, a delivery transp
 - `packages/analyzer-core` owns virtual documents, Lit template analysis, property features, and registry publication of committed discovery results. Parsing uses a pinned parse5 dependency.
 - `tests/fixtures/legacy`, `tests/fixtures/webcomponents`, and package/root integration tests: focused property-binding, source-mapping, eager/lazy, overlay, and project-reference evidence.
 - `docs/parity.md`, package guides, and the TypeScript 7 research record: verified scope, limitations, and any measured extraction/request costs.
-- Issues: implements #23 and contributes to parent #2; CLI and editor exposure remain #24 and #25.
+- Issues: implements #14 and contributes to parent #2; CLI and editor exposure remain #15 and #16.

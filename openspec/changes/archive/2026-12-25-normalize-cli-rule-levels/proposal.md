@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #130](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/130) tracks BD-8 in [#91](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91). The shared project validator accepts command-line strings through a host switch. Only the CLI has command-line input.
+[Issue #73](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/73) tracks BD-8 in [#43](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/43). The shared project validator accepts command-line strings through a host switch. Only the CLI has command-line input.
 
 ## What Changes
 

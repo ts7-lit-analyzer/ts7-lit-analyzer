@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #107](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/107) reproduces four property errors for a list whose registered instance uses the default `string` argument. Direct TypeScript assignments reject only the two number cases. The registry describes the class declaration, so the binding checker currently sees `T[]` and `() => T[]` even when the project fixes the argument for this tag.
+[Issue #54](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/54) reproduces four property errors for a list whose registered instance uses the default `string` argument. Direct TypeScript assignments reject only the two number cases. The registry describes the class declaration, so the binding checker currently sees `T[]` and `() => T[]` even when the project fixes the argument for this tag.
 
 ## What Changes
 

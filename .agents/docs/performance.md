@@ -84,7 +84,7 @@ Only the sixth profile loads a temporary copy of the bundled extension with obse
 
 Keep the hooks aligned with the bundled class names. They use weak identity sets between checkpoints. Memory includes the shared Extension Host and instrumentation overhead. No production code, installed VSIX or timed bundle is modified.
 
-Repeat the series to check whether changes persist. Keep results in [#26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26). Run `pnpm test:e2e` separately for saved cross-host ranges, referenced unsaved changes and cancellation.
+Repeat the series to check whether changes persist. Keep results in [#17](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/17). Run `pnpm test:e2e` separately for saved cross-host ranges, referenced unsaved changes and cancellation.
 
 ### Editing a large project
 

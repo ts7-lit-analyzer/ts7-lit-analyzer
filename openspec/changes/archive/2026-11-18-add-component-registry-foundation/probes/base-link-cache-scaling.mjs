@@ -15,7 +15,7 @@
 //      A merged-subtree cache would instead evict all N entries (O(N)).
 //
 // Synthetic in-memory project; indicative single runs, not performance budgets.
-// Feeds the base-doc caching decision under #26 (performance) / #34 (transport).
+// Feeds the base-doc caching decision under #17 (performance) / #22 (transport).
 // Run from the repository root after `pnpm build`:
 //   node openspec/changes/add-component-registry-foundation/probes/base-link-cache-scaling.mjs
 import {join} from 'node:path';

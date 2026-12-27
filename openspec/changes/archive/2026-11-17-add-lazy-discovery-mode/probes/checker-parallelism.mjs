@@ -2,7 +2,7 @@
 // native type computation or only saves transport round-trips. Compares a
 // sequential for-await loop against Promise.all on distinct cold methods of
 // one snapshot, using API server timing to separate server work from transport.
-// Indicative single runs, not performance budgets; feeds issue #34.
+// Indicative single runs, not performance budgets; feeds issue #22.
 // Run from the repository root after `pnpm build`:
 //   node openspec/changes/add-lazy-discovery-mode/probes/checker-parallelism.mjs
 import {performance} from 'node:perf_hooks';

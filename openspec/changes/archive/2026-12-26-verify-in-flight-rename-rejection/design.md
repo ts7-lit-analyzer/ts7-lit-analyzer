@@ -2,7 +2,7 @@
 
 ## Context
 
-The third rejection in the Linux run at `94a1d29` received a two-file edit. A full initial Lit edit has four files. The stack points to the new-consumer case. Neither the participants nor the point at which the request became stale were recorded. A previous write to a closed file and its immediate restoration can leave an outstanding notification. The current readiness check uses the opening tag and only drains work already known to the host. A request at the map key can reach Native Preview if the Lit provider cannot claim it.
+The third rejection in the Linux run at `d465260` received a two-file edit. A full initial Lit edit has four files. The stack points to the new-consumer case. Neither the participants nor the point at which the request became stale were recorded. A previous write to a closed file and its immediate restoration can leave an outstanding notification. The current readiness check uses the opening tag and only drains work already known to the host. A request at the map key can reach Native Preview if the Lit provider cannot claim it.
 
 ## Goals / Non-Goals
 

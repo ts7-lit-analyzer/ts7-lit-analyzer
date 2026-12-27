@@ -44,7 +44,7 @@ for (const [file, count] of [
   assert.ok(controls.every((result) => result.ok));
 }
 const header = [
-  '# Runner measurements for #38',
+  '# Runner measurements for #23',
   '',
   'Matched 414 unique test names per runner. Six fresh processes per cell in balanced order. Times in milliseconds include runner startup. Packages were built before measurement.',
   '',

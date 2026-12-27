@@ -3,7 +3,7 @@
 ## 1. Locate the failed assertion
 
 - [x] 1.1 Match the Linux failure to the provider test, the earlier disk mutation and the current rename contract. Record what the log did and did not establish.
-  - At `94a1d29`, [Linux job 160813190132](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/actions/runs/52010999853/job/160813190132) reported two files instead of zero at the third `reject()` in `e2e/rename.ts` (new consumer). A delayed notification after restoring `second.ts` could interrupt the map-key claim. The log identified neither the provider nor the participants and did not establish a claim or a completed mutation. A partial edit after a claim would violate the rename contract.
+  - At `d465260`, Linux job 160813190132 reported two files instead of zero at the third `reject()` in `e2e/rename.ts` (new consumer). A delayed notification after restoring `second.ts` could interrupt the map-key claim. The log identified neither the provider nor the participants and did not establish a claim or a completed mutation. A partial edit after a claim would violate the rename contract.
 - [x] 1.2 In the extension test only, establish the preconditions for each case with current project ownership, accepted prior disk reconciliation and an exact Lit map-key claim.
 
 ## 2. Verify the in-flight failures
@@ -16,4 +16,4 @@
 
 - [x] 3.1 Complete independent implementation and package-boundary review, run the focused real-host and relevant static checks, and distinguish the post-push Linux gate in the release evidence.
 
-After publication, record the updated head SHA and the [Linux editor run](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/pull/139/checks) separately from the local results. A failed Linux rerun remains a release blocker.
+After publication, record the updated head SHA and the [Linux editor run](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/a260ec6c44d80504fe9c33cd43dbd2cd93643cc6) separately from the local results. A failed Linux rerun remains a release blocker.

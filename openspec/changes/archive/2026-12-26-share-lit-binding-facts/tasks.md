@@ -2,16 +2,16 @@
 
 ## 1. Baseline and regression controls
 
-- [x] 1.1 Record the starting SHA and run the existing unknown-name, accessor, markup-feature, declaration-metadata and manifest-race suites before runtime edits; confirm the current `datetime`, `srcset` and `datetim` outputs as controls for #112.
+- [x] 1.1 Record the starting SHA and run the existing unknown-name, accessor, markup-feature, declaration-metadata and manifest-race suites before runtime edits; confirm the current `datetime`, `srcset` and `datetim` outputs as controls for #59.
 - [x] 1.2 Capture the clean product inputs with `pnpm perf:compare --capture --json`, record the snapshot reference, and run the selected `template`, `edit` and `metadata` baseline workloads serially with their correctness assertions enabled.
 - [x] 1.3 Add focused failing regression fixtures for an inherited alias, asymmetric accessors, a generic member, documented/absent/incomplete events and a `data-*` presence binding; run them on the baseline to distinguish existing behavior from the BD-7 changes.
 
 ## 2. Shared HTML vocabulary and namespace lookup
 
 - [x] 2.1 Add semantic HTML vocabulary unit cases for tag/global scope, HTML casing, `on*` events, reflected property names, conversion, keywords, custom-data merging, `data-*`, ARIA and HTML/SVG isolation; run the owning core unit selection.
-- [x] 2.2 Implement the immutable built-in index and compose it with session-local data in `Targets`, preserving the existing native recognition gate for #112; verify the vocabulary and existing `no-unknown-attribute` suites in eager and lazy modes.
+- [x] 2.2 Implement the immutable built-in index and compose it with session-local data in `Targets`, preserving the existing native recognition gate for #59; verify the vocabulary and existing `no-unknown-attribute` suites in eager and lazy modes.
 - [x] 2.3 Pass `htmlData` into ordinary and prepared markup query inputs and migrate completion, hover and value choices to the shared vocabulary without changing native acceptance; verify diagnostics, coverage, completion, hover and original ranges for native controls, wrong-element attributes, custom HTML data and SVG, including two sessions with different vocabularies on one registry.
-- [x] 2.4 Document the shared lookup and its #112 acceptance handoff in the BD-7 design history, and verify the documentation accurately names the remaining native behavior gap.
+- [x] 2.4 Document the shared lookup and its #59 acceptance handoff in the BD-7 design history, and verify the documentation accurately names the remaining native behavior gap.
 
 ## 3. Shared aliases and member write evidence
 
@@ -38,7 +38,7 @@
 ## 6. Review rework
 
 - [x] 6.1 Reproduce all review findings on the current tree, compare the affected native and event controls with the base, and capture the pre-rework product state and applicable performance measurements.
-- [x] 6.2 Restore legacy native conversion and reflected-property evidence independently of generated descriptions; cover `inert`, `autofocus` and `playsinline` in both profiles without changing the #112 controls.
+- [x] 6.2 Restore legacy native conversion and reflected-property evidence independently of generated descriptions; cover `inert`, `autofocus` and `playsinline` in both profiles without changing the #59 controls.
 - [x] 6.3 Resolve native event-name existence independently of payload validity; cover an erroneous payload, an absent neighbor, an unavailable map and hover presentation.
 - [x] 6.4 Preserve native enumerated value choices independently of diagnostic recognition, with the four reported scopes, a wrong-element control and authoritative component conversion.
 - [x] 6.5 Filter session HTML attribute completion by effective positive targets so displaced and disabled component names stay hidden while independent ordinary and Boolean names remain eligible with both rule levels.
@@ -55,5 +55,5 @@
 
 ## Workflow follow-up
 
-- Remove the #129 dependency blocking #112 once the shared HTML lookup is validated, and update the issue 129 acceptance evidence.
+- Remove the #72 dependency blocking #59 once the shared HTML lookup is validated, and update the issue 129 acceptance evidence.
 - Sync the verified deltas and archive the change through the OpenSpec archive workflow after review requirements are satisfied.

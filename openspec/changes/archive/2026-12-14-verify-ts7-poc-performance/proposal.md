@@ -1,6 +1,6 @@
 ## Why
 
-[Issue #26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26) needs reproducible evidence for the eight [#2](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/2) scenarios. The local benchmarks describe core calls. A single selected file can still involve a large configured project, and the interactive path also includes scheduling and synchronization.
+[Issue #17](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/17) needs reproducible evidence for the eight [#2](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/2) scenarios. The local benchmarks describe core calls. A single selected file can still involve a large configured project, and the interactive path also includes scheduling and synchronization.
 
 ## What Changes
 
@@ -20,4 +20,4 @@ None.
 
 ## Impact
 
-Root tests, VS Code test drivers and local instructions only. Keep host runtime contracts, default logging, package boundaries and the default nine scenarios intact. Publish measurements and preliminary budgets in #26. CLI batching belongs to #49.
+Root tests, VS Code test drivers and local instructions only. Keep host runtime contracts, default logging, package boundaries and the default nine scenarios intact. Publish measurements and preliminary budgets in #17. CLI batching belongs to #26.

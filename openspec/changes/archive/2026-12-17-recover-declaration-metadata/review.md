@@ -1,8 +1,8 @@
 # Review: recover-declaration-metadata
 
 Date: 2026-12-17
-Base: `0e54f73` plus the reviewed working-tree artifacts
-Issues: [#81](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/81), [#6](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/6), [#62](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/62)
+Base: `f93cce3` plus the reviewed working-tree artifacts
+Issues: [#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38), [#6](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/6), [#30](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/30)
 
 ## Overall verdict
 
@@ -32,7 +32,7 @@ This branch will be common for unsupported decorator transforms, opaque bundles,
 
 ### [P2] Add recovered implicit-name acceptance coverage
 
-Issue #62 explicitly includes default names. The recovered-decorator scenario in `specs/ts7-component-discovery/spec.md:38-42` checks an "effective name" without distinguishing an explicit alias from Lit's implicit lowercase name, and task 3.2 names aliases but no default-name case. The research correctly rejects guessing a lowercase name from a declaration alone; that makes proof of the implicit-name branch in supplementary JS especially important.
+Issue #30 explicitly includes default names. The recovered-decorator scenario in `specs/ts7-component-discovery/spec.md:38-42` checks an "effective name" without distinguishing an explicit alias from Lit's implicit lowercase name, and task 3.2 names aliases but no default-name case. The research correctly rejects guessing a lowercase name from a declaration alone; that makes proof of the implicit-name branch in supplementary JS especially important.
 
 **Fix:** Add a supplementary-JS scenario for a verified `@property() readOnly` and `@property({attribute: true})` that produces exactly `readonly`, never `readOnly`, while retaining the declared property spelling and type. Reference it from task 3.2 and include the negative declaration-only control.
 
@@ -47,7 +47,7 @@ Issue #62 explicitly includes default names. The recovered-decorator scenario in
 ## Specification validation
 
 - `pnpm exec openspec validate recover-declaration-metadata --strict` — passed on the reviewed revision; schema validation does not resolve behavioral gaps.
-- Compared the proposal and all eight capability deltas with the accepted specifications, issues #81/#6/#62 and pinned legacy source at `a518bf7c84ac338a7e8ab3db9dad006c06144426`.
+- Compared the proposal and all eight capability deltas with the accepted specifications, issues #38/#6/#30 and pinned legacy source at `a518bf7c84ac338a7e8ab3db9dad006c06144426`.
 - The intentional legacy difference is documented in `docs/parity.md:105-110` and the recovery study: a declaration property alone supplies no HTML attribute. No legacy editor session was claimed or repeated for this specification review.
 
 ## Implementation blockers
@@ -58,7 +58,7 @@ Issue #62 explicitly includes default names. The recovered-decorator scenario in
 
 A paired probe used the same declaration-backed package with an actual JS `@property({type: String, attribute: 'appearance'})` decorator:
 
-- Base `0e54f73`: attributes `['appearance']`, configurations `['variant']`, no issues.
+- Base `f93cce3`: attributes `['appearance']`, configurations `['variant']`, no issues.
 - Candidate: attributes `[]`, no recovered configuration and no issue.
 
 This is a regression, not an intentional unsupported supplementary-transform case. It also invalidates the interpretation of lower checker cost in the performance comparison as a pure improvement.
@@ -229,7 +229,7 @@ Passed on the revised working tree:
 - `node --test tests/declaration-metadata.test.mjs` — 39 tests passed, including all seven blocker regressions and the imported built-in alias control.
 - `node --test packages/cem-analyzer-ts7/test/recovery.test.ts packages/cem-analyzer-ts7/test/snapshot-semantics.test.ts` — 5 tests passed, covering neutral recovery imports, custom strategies, disposal and neutral snapshot semantics.
 - Full `pnpm test` with the pinned Native Preview archive — all workspace, baseline, discovery, registry, packaging and end-to-end checks passed, including installed VSIX and both metadata host matrices. The latest host run verified the shadowed static-block converter, source decorators, JS-only renames, disabled mappings, restoration and declaration-only consumer membership. The legacy baseline retained its three established skips.
-- `pnpm perf:compare --base 0e54f73 template edit eager lazy large large-edit large-member` — completed with the revised results summarized above. After the converter fix, `pnpm perf:compare --base 0e54f73 eager lazy large` and `node tests/performance/metadata.mjs` also passed with the results summarized above.
+- `pnpm perf:compare --base f93cce3 template edit eager lazy large large-edit large-member` — completed with the revised results summarized above. After the converter fix, `pnpm perf:compare --base f93cce3 eager lazy large` and `node tests/performance/metadata.mjs` also passed with the results summarized above.
 - `node tests/performance/metadata.mjs --resources <temporary-json>` — correctness, Program/client counts, disposal and warm-counter assertions passed; the temporary output was removed after review.
 - `node tests/performance/manifest.mjs --pairs 12 --json` — all first-completion/full-index correctness and counter assertions passed for installed JS and declarations alone; results are summarized above and raw output was kept outside Git.
 

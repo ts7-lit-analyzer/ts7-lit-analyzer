@@ -93,5 +93,5 @@
 
 ## Workflow follow-up
 
-- Review the proposal, design, delta spec, and implementation evidence with issue #23 before acceptance.
+- Review the proposal, design, delta spec, and implementation evidence with issue #14 before acceptance.
 - Sync and archive the change only after implementation and validation are accepted.

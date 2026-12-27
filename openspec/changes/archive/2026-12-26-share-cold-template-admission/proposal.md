@@ -1,6 +1,6 @@
 ## Why
 
-[BD-5, #127](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/127) identifies a TypeScript token scanner in the VS Code host. A restored document can receive its first request before Native Preview has a usable program. Other hosts need the same inexpensive distinction between plausible template text and ordinary TypeScript. Only verified evidence can supply a feature.
+[BD-5, #70](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/70) identifies a TypeScript token scanner in the VS Code host. A restored document can receive its first request before Native Preview has a usable program. Other hosts need the same inexpensive distinction between plausible template text and ordinary TypeScript. Only verified evidence can supply a feature.
 
 ## What Changes
 
@@ -21,4 +21,4 @@ None.
 
 ## Impact
 
-Core gains one additive host-neutral export. The extension consumes it during admission. This preserves current provisional documentation and navigation requirements in `vscode-lit-analysis`, existing packaging and restored window checks in `package-testing`, and the CLI, registry and standalone discovery contracts. The architecture and evidence follow [#91](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91).
+Core gains one additive host-neutral export. The extension consumes it during admission. This preserves current provisional documentation and navigation requirements in `vscode-lit-analysis`, existing packaging and restored window checks in `package-testing`, and the CLI, registry and standalone discovery contracts. The architecture and evidence follow [#43](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/43).

@@ -2,7 +2,7 @@
 
 ## Why
 
-[The first calibration](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/actions/runs/51697203481) compared the same commit twice. Bursts in one editor session per series produced a confirmed keypress regression. A pooled percentile can concentrate several slow observations from the same process.
+The first calibration compared the same commit twice. Bursts in one editor session per series produced a confirmed keypress regression. A pooled percentile can concentrate several slow observations from the same process.
 
 ## What Changes
 
@@ -19,4 +19,4 @@
 
 ## Impact
 
-Part of [#95](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/95). Only comparison, reporting and verification tools change. Existing report data stays readable. The analyzer, CLI product, extension and workloads are unaffected.
+Part of [#46](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/46). Only comparison, reporting and verification tools change. Existing report data stays readable. The analyzer, CLI product, extension and workloads are unaffected.

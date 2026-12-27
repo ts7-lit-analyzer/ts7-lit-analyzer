@@ -2,7 +2,7 @@
 
 ## 1. Establish controls before runtime changes
 
-- [x] 1.1 Orchestrator — record the starting SHA, branch, outstanding changes and pinned Native Preview archive. Confirm that the base contains #69, #70 and #49, including active deltas awaiting archival. Verify the isolated fixtures and current SDK selection.
+- [x] 1.1 Orchestrator — record the starting SHA, branch, outstanding changes and pinned Native Preview archive. Confirm that the base contains #32, #33 and #26, including active deltas awaiting archival. Verify the isolated fixtures and current SDK selection.
 - [x] 1.2 Agent — add repeatable independent and referenced A/B cases to the Native Preview fixtures, with a binding error, numeric binding and separate completion position. Record per-project analysis starts, actual template checks, accepted publications and Problems changes. Reproduce the baseline failures under both trigger policies without altering production code.
 - [x] 1.3 Agent — edit and revert a contributor on disk without a tab. Use successive fresh canonical reads to distinguish server lag from a stale host view, releasing every lease. Repeat without probing or requesting providers. Document commands, observations and bounded completion conditions, then hand the fixtures to the orchestrator.
 - [x] 1.4 Orchestrator — run the controls, `pnpm perf editor editor-discovery` and `pnpm perf:compare --base <starting-sha> --pairs 2 template` serially without competing jobs. Save per-project counts, timings, variation, transfers and resource observations outside version control before releasing implementation.
@@ -36,7 +36,7 @@
 
 - [x] 6.1 Reproduce the missed creation from review finding 1 with two residents. Revalidate structural events independently for each resident and verify in the Extension Development Host that a new registration already listed by another project refreshes Problems and hover without editing the consumer. Preserve independent edit counts.
 
-The base at `9d1d86a` missed the creation. Before the fix, the controlled scheduler and the Native Preview fixture both kept the consumer current after delivery of the creation event. The scheduler now invalidates it. The server test rejects a lagging root list while allowing an unrelated path. The real host verifies automatic Problems and hover updates on creation and deletion with the original consumer version.
+The base at `de361ff` missed the creation. Before the fix, the controlled scheduler and the Native Preview fixture both kept the consumer current after delivery of the creation event. The scheduler now invalidates it. The server test rejects a lagging root list while allowing an unrelated path. The real host verifies automatic Problems and hover updates on creation and deletion with the original consumer version.
 
 ## Workflow follow-up
 

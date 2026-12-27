@@ -2,7 +2,7 @@
 
 ## Why
 
-The Linux editor run for [PR #139](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/pull/139) observed edits for two files when the local tag rename test expected none. The failure occurred at the case that adds a consumer. The output cannot show whether the Lit provider reached the intended mutation or which files the editor returned. This leaves a gap in the release evidence for [#11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11) and the rename contract of [#10](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10).
+The Linux editor run for [a260ec6](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/a260ec6c44d80504fe9c33cd43dbd2cd93643cc6) observed edits for two files when the local tag rename test expected none. The failure occurred at the case that adds a consumer. The output cannot show whether the Lit provider reached the intended mutation or which files the editor returned. This leaves a gap in the release evidence for [#11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11) and the rename contract of [#10](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10).
 
 ## What Changes
 

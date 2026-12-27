@@ -2,7 +2,7 @@
 
 Cancelled native work may still hold its lease. The global queue blocks otherwise current requests and due analyses for independent resident projects.
 
-[Issue #73](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/73)
+[Issue #36](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/36)
 
 ## What Changes
 

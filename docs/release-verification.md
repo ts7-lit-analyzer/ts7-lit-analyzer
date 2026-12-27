@@ -1,6 +1,6 @@
 # Try and verify a release candidate
 
-This assessment covers product revision `41f9dbbeed0bf22344670c57e7a44385433360e2` and the saved parity checks through `94a1d293837ecb4cf66162331ce3d11f2ae14fa1`. The [in-flight rename check](../packages/vscode-extension/e2e/rename.ts) at `5ae583e491ed88096a92a87bb67cefe2d15f0ba3` also distinguishes the Lit provider's response from the combined editor command. The open items below prevent a claim of full parity. A maintainer reviews the candidate and supporting evidence before deciding whether to publish. [Release verification issue](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11)
+This assessment covers product revision `5e7ed7b8baff6d4558c4519cfb36f797d33cdd64` and the saved parity checks through `d46526066539e1b7d3ccfc66b74ee4f05006b223`. The [in-flight rename check](../packages/vscode-extension/e2e/rename.ts) at `5ae583e491ed88096a92a87bb67cefe2d15f0ba3` also distinguishes the Lit provider's response from the combined editor command. The open items below prevent a claim of full parity. A maintainer reviews the candidate and supporting evidence before deciding whether to publish. [Release verification issue](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11)
 
 ## Install and identify the trial build
 
@@ -102,18 +102,18 @@ The local-link rollback restored the previous report and exit status in a dispos
 
 The invalidation checks cover these different lifetimes.
 
-- Opening consumers with shared or distinct receivers uses the current project generation. The batch controls compare actual rule passes, and the discovery workload distinguishes indexing a new file from checking an edit. [Batch #49](../tests/performance/batch.ts), [initial work #54](../tests/performance/editor/discovery.ts), [incremental graph #70](../packages/cem-analyzer-ts7/test/module-graph-incremental.test.ts)
-- The selective host test changes a contributor and verifies that the dependent document updates without changing the independent project's publication. The held-analysis control observes the successor reaching its deadline before the preceding analysis finishes. Cancellation tests keep a second project active while the first caller is cancelled. [Deadline #69](../packages/vscode-extension/src/test/scheduling.test.ts), [independence #71](../packages/vscode-extension/e2e/selective.ts), [cancellation #73](../packages/vscode-extension/e2e/isolation.ts)
-- Coverage history distinguishes closing the last affected file from repairing the underlying issue. The host checks reopening, eviction and restart. Documentation refresh controls exercise changed manifests and edited inputs. [Coverage #72](../packages/vscode-extension/e2e/providers.ts), [documentation #119](../packages/cem-analyzer-ts7/test/supplied.test.ts)
+- Opening consumers with shared or distinct receivers uses the current project generation. The batch controls compare actual rule passes, and the discovery workload distinguishes indexing a new file from checking an edit. [Batch #26](../tests/performance/batch.ts), [initial work #27](../tests/performance/editor/discovery.ts), [incremental graph #33](../packages/cem-analyzer-ts7/test/module-graph-incremental.test.ts)
+- The selective host test changes a contributor and verifies that the dependent document updates without changing the independent project's publication. The held-analysis control observes the successor reaching its deadline before the preceding analysis finishes. Cancellation tests keep a second project active while the first caller is cancelled. [Deadline #32](../packages/vscode-extension/src/test/scheduling.test.ts), [independence #34](../packages/vscode-extension/e2e/selective.ts), [cancellation #36](../packages/vscode-extension/e2e/isolation.ts)
+- Coverage history distinguishes closing the last affected file from repairing the underlying issue. The host checks reopening, eviction and restart. Documentation refresh controls exercise changed manifests and edited inputs. [Coverage #35](../packages/vscode-extension/e2e/providers.ts), [documentation #65](../packages/cem-analyzer-ts7/test/supplied.test.ts)
 
 ### Paired measurements
 
-Prepare the [performance workspace](performance.md#prepare-the-workspace) from the candidate checkout. Compare the original base `e0e8dcde846058f26678311430bf77a237760728` with the exact candidate commit. The runtime changes end at `41f9dbbeed0bf22344670c57e7a44385433360e2`. The following command uses the current checkout's drivers and committed product inputs for both endpoints. Record the resolved head SHA in the review bundle.
+Prepare the [performance workspace](performance.md#prepare-the-workspace) from the candidate checkout. Compare the original base `19fa680b006b44ddc9c982a7ca905bcb40de33a5` with the exact candidate commit. The runtime changes end at `5e7ed7b8baff6d4558c4519cfb36f797d33cdd64`. The following command uses the current checkout's drivers and committed product inputs for both endpoints. Record the resolved head SHA in the review bundle.
 
 ```sh
 mkdir -p .test-dist
 pnpm perf:compare \
-  --base e0e8dcde846058f26678311430bf77a237760728 \
+  --base 19fa680b006b44ddc9c982a7ca905bcb40de33a5 \
   --head HEAD --all --format json > .test-dist/release-comparison.json
 pnpm perf:report .test-dist/release-comparison.json --format markdown
 ```
@@ -122,20 +122,20 @@ Check the [comparison inputs](performance.md#check-the-comparison-inputs) before
 
 #### Results for the reviewed revisions
 
-The [Linux run on `2aad97f`](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/actions/runs/52022000455) passed the package and editor tests and all six measurement groups. The independent assessment classified 15 scenarios as stable and nine as inconclusive. Each scenario ran for [one series of six pairs](performance.md#pull-request-measurements). Within `cli-reference`, the `catalog.after` operation showed a regression signal. The scenario remained inconclusive because the run had no confirmation series.
+The Linux run on `5203d27` passed the package and editor tests and all six measurement groups. The independent assessment classified 15 scenarios as stable and nine as inconclusive. Each scenario ran for [one series of six pairs](performance.md#pull-request-measurements). Within `cli-reference`, the `catalog.after` operation showed a regression signal. The scenario remained inconclusive because the run had no confirmation series.
 
-The local macOS comparison of the same commits confirmed a slowdown in `cli-reference`. Both `catalog.before` and `catalog.after` slowed down in the initial and confirmation series. Twenty scenarios were stable. The results for `metadata`, `editor-typing` and `editor-consumers` remained inconclusive. The maintainer accepted the cold CLI cost isolated in [#105](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/105). The full comparison includes other changes and still requires human review.
+The local macOS comparison of the same commits confirmed a slowdown in `cli-reference`. Both `catalog.before` and `catalog.after` slowed down in the initial and confirmation series. Twenty scenarios were stable. The results for `metadata`, `editor-typing` and `editor-consumers` remained inconclusive. The maintainer accepted the cold CLI cost isolated in [#52](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/52). The full comparison includes other changes and still requires human review.
 
-The supplemental editor checks compared `e0e8dcd` with product revision `41f9dbb`. All nine size and project combinations completed with each revision's original manifest. The restored-window checks used each revision's own VSIX for passive startup and immediate requests. The overlapping disk changes used the aligned base capture described below. The editor discarded stale answers and kept the independent project current during those changes. The [watcher and compiled reference limits](#open-limits-and-dependencies) still apply.
+The supplemental editor checks compared `19fa680` with product revision `5e7ed7b`. All nine size and project combinations completed with each revision's original manifest. The restored-window checks used each revision's own VSIX for passive startup and immediate requests. The overlapping disk changes used the aligned base capture described below. The editor discarded stale answers and kept the independent project current during those changes. The [watcher and compiled reference limits](#open-limits-and-dependencies) still apply.
 
 #### Earlier comparison and reproduction limits
 
-All six CI groups on the initial pull request revision `94a1d293837ecb4cf66162331ce3d11f2ae14fa1` rejected the codec ownership change before collecting measurements. Aligning the dependency declarations alone would leave the older CLI results incompatible with that revision's current-only assertions. The original verifier also rejected flat navigation counter names during a separate local replay. The revised runner retains the original commits and records the expected answers and navigation work in the formats described above.
+All six CI groups on the initial pull request revision `d46526066539e1b7d3ccfc66b74ee4f05006b223` rejected the codec ownership change before collecting measurements. Aligning the dependency declarations alone would leave the older CLI results incompatible with that revision's current-only assertions. The original verifier also rejected flat navigation counter names during a separate local replay. The revised runner retains the original commits and records the expected answers and navigation work in the formats described above.
 
 The first local comparison used an aligned base capture and a separate CLI driver. The local bundle identifies these two inputs so a reviewer can distinguish that experiment from the current procedure.
 
 - `aligned-133.patch` (SHA-256 `cf8e9ef54ff5324ca2929ddef8582ace1981b8062024f7b665a52fb93d768cb8`) aligned the two codec declarations and lockfile importers to the candidate without changing product sources. Its base capture was `55b11e676a1b26480eff54a90f2c2f3938df43d99b47c15b235b6471abec7ac6`.
-- `cli-reference-release.patch` (SHA-256 `61621e3018345cb5569a12c7015ea665bf6e8543d28f3603defeb069d213affe`) provided one frozen driver with distinct results for the two endpoints. That comparison used `--base snapshot:<capture>`, the original product commit `41f9dbb` as head and `--all`.
+- `cli-reference-release.patch` (SHA-256 `61621e3018345cb5569a12c7015ea665bf6e8543d28f3603defeb069d213affe`) provided one frozen driver with distinct results for the two endpoints. That comparison used `--base snapshot:<capture>`, the original product commit `5e7ed7b` as head and `--all`.
 
 #### What to inspect
 
@@ -153,11 +153,11 @@ The maintainer checks both sides' validity, records missing or invalid observati
 
 - In the [Catalog input](../tests/fixtures/reference/apps/catalog/src/main.ts), the direct array bound to `leftIcons` needs a contextual write to avoid a false positive. [Core](../packages/analyzer-core/src/template/semantics/contextual-writes.ts) groups eligible writes and submits the projected files together. The [discovery file layer](../packages/cem-analyzer-ts7/src/session/file-layer.ts) manages a private child snapshot. Core uses its checker for both operands and requests semantic diagnostics for each projected file. The measured cost of this example cannot be applied to every literal or to a warm editor request. Keep this trade-off visible when reviewing `cli-reference`. [Contextual API study](research/2026-12-26-contextual-checker-api.md)
 - During watcher setup on both revisions, the first notification for an existing closed dependency could look like a structural change and cause extra work in an independent project. The local replacement controls kept that project current after observation was established. The frequency difference during setup remains unexplained.
-- The [compiled reference example](#compiled-project-reference) fails on both revisions. The editor can also fail to recover when a referenced declaration output disappears. [Editor follow-up](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/138)
+- The [compiled reference example](#compiled-project-reference) fails on both revisions. The editor can also fail to recover when a referenced declaration output disappears. [Editor follow-up](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/77)
 - Strict mode can warn about a missing registration import. Applying that import still requires the developer. Markup fixes, static tag operations and HTML indentation have their own documented scope. [Editor guide](../packages/vscode-extension/MARKETPLACE.md), [editor parity issue](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10)
 - At the assessed revision, `repeat` checked nested templates but skipped the item callback result. The [current examples](parity.md#rendering-helpers-in-child-parts) cover direct calls with and without a key. The [placement checks](parity.md#directive-placement-and-call-signatures) leave call signatures to TypeScript. Recheck both changes on a new release candidate.
 - Dynamic names, unknown directive results, unknown converters and incomplete discovery can leave some checks unfinished. Projects written primarily in JavaScript and browser-hosted analysis are outside first-release scope. [Coverage limits](parity.md#ts7-coverage-limits)
-- Release assessment also depends on the editor parity, architecture and CI prerequisites. Their acceptance remains separate from the observed examples here. [Editor parity](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10), [architecture](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91), [CI and publishing](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/95)
+- Release assessment also depends on the editor parity, architecture and CI prerequisites. Their acceptance remains separate from the observed examples here. [Editor parity](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10), [architecture](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/43), [CI and publishing](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/46)
 
 ### Compiled project reference
 

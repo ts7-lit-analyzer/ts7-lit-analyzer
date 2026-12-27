@@ -2,7 +2,7 @@
 
 ## Why
 
-In [#72](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/72), closing B while A remains open can make Output announce that a missing import was repaired. The last two lists of issues alone cannot tell whether discovery still checked B.
+In [#35](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/35), closing B while A remains open can make Output announce that a missing import was repaired. The last two lists of issues alone cannot tell whether discovery still checked B.
 
 ## What Changes
 

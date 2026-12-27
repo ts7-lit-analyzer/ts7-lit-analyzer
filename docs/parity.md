@@ -69,7 +69,7 @@ We tested both CLIs on Material Web 2.5.0 with their default settings.[^material
 
 TS7 caught more property binding errors and flagged mistakes on Boolean attributes with hyphenated names. Inside the library, both CLIs missed the same 23 errors on tags with dynamic names.
 
-In a separate strict run on the [219 restored production files](research/2026-12-13-material-cli-coverage.md#reproduce), the HTML lookup in `41f57ef` reported 27 unknown tags. SVG-aware lookup cleared all 27 warnings, covering 10 `svg`, 6 `path`, 5 `circle`, 3 `rect`, 2 `polygon` and 1 `mask`. The 18 warnings about `for` on Material components remain. After [preparing the production files](research/2026-12-13-material-cli-coverage.md#reproduce), run this from the repository root.
+In a separate strict run on the [219 restored production files](research/2026-12-13-material-cli-coverage.md#reproduce), the HTML lookup in `2cfd3f1` reported 27 unknown tags. SVG-aware lookup cleared all 27 warnings, covering 10 `svg`, 6 `path`, 5 `circle`, 3 `rect`, 2 `polygon` and 1 `mask`. The 18 warnings about `for` on Material components remain. After [preparing the production files](research/2026-12-13-material-cli-coverage.md#reproduce), run this from the repository root.
 
 ```sh
 cli="$PWD/packages/analyzer-cli/dist/bin.js"
@@ -290,7 +290,7 @@ Both TS7 profiles accept `boolean | null | undefined` for a generic presence bin
 | A dependency declares a property in a `.d.ts` file                              | Can also expose the property name as an attribute by default. | Requires evidence of an attribute mapping. It can recover aliases from JavaScript or a Custom Elements Manifest.     |
 | A component uses `@property(options)` with `const options = {attribute: 'aka'}` | Recognizes `aka` and warns about `typo` in both forms.        | Recognizes `aka`, warns about `typo` and checks the declared property type as for inline options.[^property-options] |
 
-[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#113](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/113) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer-ts7/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/33).
+[Inherited attributes in installed components](component-registry.md#inherited-attributes-through-a-local-mixin) are covered by [#60](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/60) within the [discovery work in #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11). The [strict CLI case](../packages/analyzer-cli/e2e/declarations.test.ts) checks that the direct and mixed subclasses accept `name` and `?is-ready` and reject the same invalid `.ready` write. The [inheritance tests](../packages/cem-analyzer-ts7/test/metadata-inheritance.test.ts) cover linked and copied packages. Declarations alone do not establish these Lit mappings. Emitting standalone mixin declarations remains [separate work](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/21).
 
 ### VS Code and styles
 
@@ -494,7 +494,7 @@ Structural checks take priority over value checks. Specialized attribute checks 
 
 ### Native HTML attributes
 
-Only the last binding in the [#112 example](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/112) misspells the attribute name.
+Only the last binding in the [#59 example](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/59) misspells the attribute name.
 
 ```ts
 import {html} from 'lit';
@@ -621,13 +621,13 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 
 [^material]: [Material Web CLI results by binding type](research/2026-12-13-material-cli-coverage.md#rerun-on-december-22-2026).
 
-[^property-options]: The [strict CLI test](../packages/analyzer-cli/e2e/playground.test.ts) compares both forms in [the example for #99](../tests/fixtures/reference/apps/playground/examples/property-options.ts). TS7 requires an earlier same-file `const` object used only in verified property decorators. Imported, mutated or escaped objects leave attribute checks incomplete. The [registry tests](../tests/registry-integration.test.ts) cover inheritance, disabled attributes and installed JavaScript.
+[^property-options]: The [strict CLI test](../packages/analyzer-cli/e2e/playground.test.ts) compares both forms in [the example for #48](../tests/fixtures/reference/apps/playground/examples/property-options.ts). TS7 requires an earlier same-file `const` object used only in verified property decorators. Imported, mutated or escaped objects leave attribute checks incomplete. The [registry tests](../tests/registry-integration.test.ts) cover inheritance, disabled attributes and installed JavaScript.
 
 [^cli]: [Historical CLI](../tests/legacy-cli-baseline.test.ts), [current CLI](../packages/analyzer-cli/e2e/configuration.test.ts) and [TS7 project selection and exit policy](../packages/analyzer-cli/e2e/project.test.ts).
 
 [^migration]: [Migrate a project from lit-analyzer](cli-migration.md).
 
-[^property-hover]: [Issue #100 proposes showing the write type in hover when available](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/100).
+[^property-hover]: [Issue #49 proposes showing the write type in hover when available](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/49).
 
 [^boolean]: [Three skipped legacy scenarios](../tests/fixtures/legacy/src/test/rules/no-invalid-boolean-binding.test.ts) and [TS7 Boolean target tests](../packages/analyzer-core/src/template/rules/no-invalid-boolean-binding/rule.test.ts).
 

@@ -2,9 +2,9 @@
 
 Status: accepted.
 
-Base: `7180c5d51e1a3e6becf67b956c1273a4cda5018a`
+Base: `1fd603dbf82c728343576ce7d488f9f64afc6fa5`
 
-Issue: [#61](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/61)
+Issue: [#29](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/29)
 
 ## Findings
 
@@ -22,7 +22,7 @@ No open implementation findings.
 
 - Passed `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `git diff --check`, and `pnpm exec openspec validate --all --strict` (10 items).
 - Passed full `pnpm test` with the verified pinned Native Preview archive, including discovery, registry, packaging, the real Extension Development Host coverage scenarios, and CLI/Problems parity. The three established legacy skips remained skipped.
-- Passed `pnpm perf:compare --base 7180c5d51e1a3e6becf67b956c1273a4cda5018a checker eager lazy large large-edit large-member`. Six alternating pairs per scenario showed no threshold crossing or sustained RPC, byte, source-fetch, median-latency, or p95 regression.
+- Passed `pnpm perf:compare --base 1fd603dbf82c728343576ce7d488f9f64afc6fa5 checker eager lazy large large-edit large-member`. Six alternating pairs per scenario showed no threshold crossing or sustained RPC, byte, source-fetch, median-latency, or p95 regression.
 - Ran the editor benchmark against clean base worktrees and the implementation. Launch, edit, warm medians, and counters remained comparable; request count and source fetches stayed at 1,791 and 242. A definition-p95 investigation signal was examined with repeated and raw-sample runs. Raw samples showed isolated Extension Host outliers across hover, definition, and completion rather than a uniform per-call slowdown; the definition median in the raw comparison changed only from 0.519 to 0.546 ms. No sustained workload or counter regression was found.
 
 No implementation or specification files were changed during review; this report is the only review artifact written.

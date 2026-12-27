@@ -8,7 +8,7 @@ The [LSP probe](../../../docs/research/2026-11-13-typescript-7-api.md#notificati
 
 ## Goals / Non-Goals
 
-Deliver the four editor features in [#25](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/25) with shared semantics, live cross-document updates and reproducible installed execution. Preserve the existing host scheduler, observable settings, CLI, standalone discovery and project boundaries.
+Deliver the four editor features in [#16](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/16) with shared semantics, live cross-document updates and reproducible installed execution. Preserve the existing host scheduler, observable settings, CLI, standalone discovery and project boundaries.
 
 Defer full editor parity, new rules, inferred standalone JavaScript support beyond existing host coverage, editor-wide background indexing, CLI batching, content mappers and LSP middleware transformations. This change targets the desktop Node extension host.
 
@@ -92,8 +92,8 @@ Both extension drivers check the known saved binding directly against its expect
 
 Keep one active change through three sequential, independently passing PRs.
 
-1. **Connection and project boundary** (`Part of #25`). Gate runtime changes on the real compatibility probe. Introduce the shared client, program adoption, default routing, restart and ownership. Exercise the new path in isolation. Keep existing production orchestration working until synchronization is integrated.
-2. **Editor features** (`Part of #25`). Switch production routing and reconciliation to the verified path together. Verify the four providers, stale-result rejection, cross-document changes and recovery in the development host.
-3. **Runtime VSIX** (`Fixes #25`). Verify the deployment closure and installed execution before closing the issue and completing the change.
+1. **Connection and project boundary** (`Part of #16`). Gate runtime changes on the real compatibility probe. Introduce the shared client, program adoption, default routing, restart and ownership. Exercise the new path in isolation. Keep existing production orchestration working until synchronization is integrated.
+2. **Editor features** (`Part of #16`). Switch production routing and reconciliation to the verified path together. Verify the four providers, stale-result rejection, cross-document changes and recovery in the development host.
+3. **Runtime VSIX** (`Fixes #16`). Verify the deployment closure and installed execution before closing the issue and completing the change.
 
-If a gate fails, retain the previous working behavior, keep #25 open and capture the blocker. No automatic production fallback or user configuration migration is planned.
+If a gate fails, retain the previous working behavior, keep #16 open and capture the blocker. No automatic production fallback or user configuration migration is planned.

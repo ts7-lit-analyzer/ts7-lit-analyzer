@@ -1,6 +1,6 @@
 ## Why
 
-[Issue #111](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/111) reports that moving a conditional call into a local changes child coverage. On TS 7.1.0-beta the `unknown` context of an inline Lit substitution can enter the omitted fallback's type parameter. The call and its resolved signature both return `unknown`. The real callback still returns a checked template. A general replacement of missing type arguments with declaration defaults would hide other possible outcomes.
+[Issue #58](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/58) reports that moving a conditional call into a local changes child coverage. On TS 7.1.0-beta the `unknown` context of an inline Lit substitution can enter the omitted fallback's type parameter. The call and its resolved signature both return `unknown`. The real callback still returns a checked template. A general replacement of missing type arguments with declaration defaults would hide other possible outcomes.
 
 ## What Changes
 

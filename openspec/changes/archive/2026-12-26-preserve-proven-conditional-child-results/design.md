@@ -1,10 +1,10 @@
 ## Context
 
-The [reproduction](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/111) yields one incomplete check on line six of the original fixture, even though the direct callback result and the extracted call are known. With Node 26 and TS 7.1.0-beta the same overload returns `TemplateResult<1> | undefined` in the initializer and `unknown` inline. In both cases its instantiated true callback returns `TemplateResult<1>`. The missing false callback has inner return `undefined` or `unknown` respectively. A receiving annotation of `unknown` outside Lit reproduces this difference. The installed Lit implementation returns the true callback's value or the optional false callback's value, hence `undefined` when absent.
+The [reproduction](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/58) yields one incomplete check on line six of the original fixture, even though the direct callback result and the extracted call are known. With Node 26 and TS 7.1.0-beta the same overload returns `TemplateResult<1> | undefined` in the initializer and `unknown` inline. In both cases its instantiated true callback returns `TemplateResult<1>`. The missing false callback has inner return `undefined` or `unknown` respectively. A receiving annotation of `unknown` outside Lit reproduces this difference. The installed Lit implementation returns the true callback's value or the optional false callback's value, hence `undefined` when absent.
 
 ## Goals / Non-Goals
 
-Preserve proven child rendering, genuine uncertainty and ordinary checker results for unrelated calls. Avoid re-inference, type reconstruction, alternate snapshots and changes to Lit's declarations. Keep property writes (#105), other helper contracts (#115) and CLI or editor policy out of this change.
+Preserve proven child rendering, genuine uncertainty and ordinary checker results for unrelated calls. Avoid re-inference, type reconstruction, alternate snapshots and changes to Lit's declarations. Keep property writes (#52), other helper contracts (#62) and CLI or editor policy out of this change.
 
 ## Decisions
 
@@ -15,4 +15,4 @@ Preserve proven child rendering, genuine uncertainty and ordinary checker result
 
 ## Risks / Trade-offs
 
-Deeper inference can be tempting when a callback has a concrete body and a wider declared return. Trust only verified checker evidence. Do not recursively inspect callback syntax to reconstruct a return type. Preserve the supported scope when Lit declarations change. The previously independent catalog property diagnostic stays visible until #105.
+Deeper inference can be tempting when a callback has a concrete body and a wider declared return. Trust only verified checker evidence. Do not recursively inspect callback syntax to reconstruct a return type. Preserve the supported scope when Lit declarations change. The previously independent catalog property diagnostic stays visible until #52.

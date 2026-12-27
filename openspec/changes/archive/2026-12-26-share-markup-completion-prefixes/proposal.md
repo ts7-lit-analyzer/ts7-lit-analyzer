@@ -1,6 +1,6 @@
 ## Why
 
-[BD-10, #132](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/132) identifies two sources of Lit completion syntax. The host can restart an event as a property after an internal dot, miss a value after one quote or schedule a retry that core will reject if their recognition diverges. [#91](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/91) assigns shared language semantics to core.
+[BD-10, #75](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/75) identifies two sources of Lit completion syntax. The host can restart an event as a property after an internal dot, miss a value after one quote or schedule a retry that core will reject if their recognition diverges. [#43](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/43) assigns shared language semantics to core.
 
 ## What Changes
 
@@ -21,4 +21,4 @@ None.
 
 ## Impact
 
-Affects the public core entry point, completion syntax helpers, the VS Code host and public consumer and editor checks. Startup admission in #127, semantic candidates, replacement ranges, discovery, CLI reports and diagnostics keep their current contracts. No new dependency or server request is needed.
+Affects the public core entry point, completion syntax helpers, the VS Code host and public consumer and editor checks. Startup admission in #70, semantic candidates, replacement ranges, discovery, CLI reports and diagnostics keep their current contracts. No new dependency or server request is needed.

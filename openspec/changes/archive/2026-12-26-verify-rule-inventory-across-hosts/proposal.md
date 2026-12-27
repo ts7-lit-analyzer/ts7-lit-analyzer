@@ -9,7 +9,7 @@
 - Give the workspace suite one saved, self-contained selection that exercises all 23 legacy rule IDs and the TS7 generic registration rule through the current core, built CLI and real editor.
 - Check every result against explicit expected findings and the public inventory. Cover rules disabled by default, both severity levels and unambiguous original source locations.
 - Include the difference between nullable whole and mixed attributes and non-nullable fallback text.
-- Restore the optional historical fixture’s frozen installation after [#133](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/133). Keep its install from changing product package dependencies, preserve its original rule cases and check its adapter against the pinned legacy diagnostic type.
+- Restore the optional historical fixture’s frozen installation after [#76](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/76). Keep its install from changing product package dependencies, preserve its original rule cases and check its adapter against the pinned legacy diagnostic type.
 
 ## Capabilities
 

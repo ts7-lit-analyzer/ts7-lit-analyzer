@@ -23,22 +23,22 @@
 ## 4. Verify the shared server path
 
 - [x] 4.1 Exercise the public server session through the driver in the real Extension Development Host. Verify the pinned SDK and one pass each for A–D on the same final generation before and after a single edit. Compare actual file results with the sequential path after its necessary retries, including cancellation and a superseding update. Keep this functional check independent of timed runs.
-- [x] 4.2 Check the current base for #70 before final integration. If available, rebase and test the refreshed server lifetime in both arms. Otherwise verify independent opens on the existing API and record the remaining refresh check for #8. Document the driver and the distinction between core verification and production editor adoption.
+- [x] 4.2 Check the current base for #33 before final integration. If available, rebase and test the refreshed server lifetime in both arms. Otherwise verify independent opens on the existing API and record the remaining refresh check for #8. Document the driver and the distinction between core verification and production editor adoption.
 
 ## 5. Integration and measurement
 
 - [x] 5.1 Agent — run `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm exec openspec validate --all --strict` and `pnpm test` with Native Preview. Confirm real host, packaged CLI, installed VSIX and CLI parity checks ran. Report failures and skips separately and return the worktree for measurement.
 - [x] 5.2 Orchestrator — repeat the controls from 1.4 with the same harness and compare sequential and batch paths serially. Run `pnpm perf:compare --base <starting-sha> template edit large` and verify the reported SHA. If the harness or server lifecycle changed, remeasure a comparable base and identify both revisions. Report cold and warm deltas, variability, single-file regressions, rule passes, checker round trips, transfers and peak memory with attribution limits. Investigate threshold crossings before acceptance.
 
-## 6. Review after integrating #70
+## 6. Review after integrating #33
 
 - [x] 6.1 Reproduce a competing enrichment of every requested ID on a resident server project. Reject the losing batch before it can adopt another operation's generation. Assert no cache or result publication and a successful live retry.
 - [x] 6.2 Check the same race for property completion. Preserve the cancellation signal and earlier immutable analysis. A fresh request must see the winning enrichment.
 
 - [x] 6.3 Prevent repeated transfers of the same large declaration source during cold batch enrichment. Verify one enrichment, bounded parallelism, consistent final results and a functional regression that counts source requests.
 
-The refreshed baseline is `6ea6f35ee52ab1d86a7ded07e95b41011f0b7d58` including [#70](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/70). Compare both paths using the same resident lifecycle on this base in 5.2. The original independent-open measurements predate that change.
+The refreshed baseline is `da2749d3b9d4c1140d50a06e4d509915ac3380f1` including [#33](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/33). Compare both paths using the same resident lifecycle on this base in 5.2. The original independent-open measurements predate that change.
 
 ## Workflow follow-up
 
-- Coordinate production use in scheduled and provider-triggered editor checks under [#8](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/8) after [#70](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/70). Keep project refresh, version checks and accepted publication in the host.
+- Coordinate production use in scheduled and provider-triggered editor checks under [#8](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/8) after [#33](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/33). Keep project refresh, version checks and accepted publication in the host.

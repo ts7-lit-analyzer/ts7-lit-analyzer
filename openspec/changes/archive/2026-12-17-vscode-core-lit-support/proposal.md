@@ -10,7 +10,7 @@
 - Expose context-sensitive tag, property, attribute, boolean, event, literal and slot completion. Share target resolution with hover and definition. Preserve known components without a local import and the existing diagnostic policy.
 - Show binding syntax, checker types, bounded alias details and safe documentation, including built-in HTML data. Navigate to exact class and member identifiers while preserving full declaration ranges.
 - Navigate from HTML bindings, tag names and slot values to source-backed JSDoc when the corresponding code declaration is absent. Support event dispatch locations and multiple targets. CSS navigation remains in #9.
-- Use [#49](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/49) batches for scheduled and interactive refreshes. Retain bounded current results for alternating queries and preserve [#71](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/71) freshness across projects.
+- Use [#26](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/26) batches for scheduled and interactive refreshes. Retain bounded current results for alternating queries and preserve [#34](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/34) freshness across projects.
 - Keep verified Problems visible in VS Code when one diagnostic cannot be displayed. Resolve captured documents by URI, recover from model drift and reserve coverage transitions for complete publications. Keep CLI validation strict.
 
 ## Capabilities
@@ -30,4 +30,4 @@ None.
 
 ## Impact
 
-The change spans discovery, core, the desktop extension and root integration fixtures. It requires a reviewed offline source of HTML documentation and attributed grammar assets. Keep the existing single-file and property APIs, server ownership, SDK minimum and CLI behavior. Deliver in sequential PRs under #8. CSS language intelligence (#9), SVG highlighting and editing commands (#10), declaration maps (#62), coverage recovery (#72) and request queue isolation (#73) stay separate.
+The change spans discovery, core, the desktop extension and root integration fixtures. It requires a reviewed offline source of HTML documentation and attributed grammar assets. Keep the existing single-file and property APIs, server ownership, SDK minimum and CLI behavior. Deliver in sequential PRs under #8. CSS language intelligence (#9), SVG highlighting and editing commands (#10), declaration maps (#30), coverage recovery (#35) and request queue isolation (#36) stay separate.

@@ -1,6 +1,6 @@
 ## Context
 
-At `f922687` both CLI profiles reject `?data-loading` and `?type`, accepting `?disabled`. Pinned lit-analyzer 2.0.3 in strict mode rejects only `type`. A broader fixture shows it also rejects an explicit string alias but permits a generic data toggle with a string source and ordinary boolean text, both outside the desired source policy.
+At `d4234f6` both CLI profiles reject `?data-loading` and `?type`, accepting `?disabled`. Pinned lit-analyzer 2.0.3 in strict mode rejects only `type`. A broader fixture shows it also rejects an explicit string alias but permits a generic data toggle with a string source and ordinary boolean text, both outside the desired source policy.
 
 A local DOM fixture rendered identical Lit templates with lit-html 3.3.3 in a VS Code 1.140.0 Chromium webview. Repeated true and false toggles on a div, an autonomous custom element and an SVG group updated both `hasAttribute('data-loading')` and `matches('[data-loading]')`. True set an empty value and false removed it. Null removed the attribute. The string `"false"` set it because it is truthy. The disabled control reflected true and false, while the input's effective type stayed text.
 

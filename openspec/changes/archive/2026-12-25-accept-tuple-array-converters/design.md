@@ -6,7 +6,7 @@ The declaration rule resolves a built-in constructor from configuration evidence
 
 ## Goals / Non-Goals
 
-Accept both tuple forms for `Array` without losing evidence for genuine errors. Preserve other converter decisions, option identity and host projections. Exclude readonly property declarations ([#114](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/114)), decoding JSON values, tuple inference and any changes to assignability or the discovery API.
+Accept both tuple forms for `Array` without losing evidence for genuine errors. Preserve other converter decisions, option identity and host projections. Exclude readonly property declarations ([#61](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/61)), decoding JSON values, tuple inference and any changes to assignability or the discovery API.
 
 ## Decisions
 

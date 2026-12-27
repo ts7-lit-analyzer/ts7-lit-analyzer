@@ -52,7 +52,7 @@ Explicit event names use the spelling supplied by the caller because event dispa
 
 ### Keep the default batch and stop real work on request
 
-Preserve #49 for all ordinary invocations. With `--fail-fast`, validate the complete selection first, admit its shared scope, then check files in stable order through the existing single-file operation on the same session. Buffer serializable findings and stop at the first file that fails policy. Check equality with the full batch prefix, including later sources supplying registrations. Retain the full selection for metadata, never run later template checks. A successful early stop is a policy failure, distinguishable from a failed analysis. Keep the core's atomic batch contract unchanged.
+Preserve #26 for all ordinary invocations. With `--fail-fast`, validate the complete selection first, admit its shared scope, then check files in stable order through the existing single-file operation on the same session. Buffer serializable findings and stop at the first file that fails policy. Check equality with the full batch prefix, including later sources supplying registrations. Retain the full selection for metadata, never run later template checks. A successful early stop is a policy failure, distinguishable from a failed analysis. Keep the core's atomic batch contract unchanged.
 
 ### Decide status before rendering
 

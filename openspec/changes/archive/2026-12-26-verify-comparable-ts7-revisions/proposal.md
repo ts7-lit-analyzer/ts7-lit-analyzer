@@ -2,7 +2,7 @@
 
 ## Why
 
-[The first run of PR #139](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/actions/runs/52010999853) stopped all six benchmark groups before any measurement. A locked runtime library changed workspace owner. On the same saved examples, reviewed fixes also changed the correct CLI answers, and the base report verifier does not know two new work counter names. [Issue #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11) needs a reproducible comparison between the actual TS7 revisions. The shared measurement runner belongs to the testing work described in [#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38).
+The first run of the change stopped all six benchmark groups before any measurement. A locked runtime library changed workspace owner. On the same saved examples, reviewed fixes also changed the correct CLI answers, and the base report verifier does not know two new work counter names. [Issue #11](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/11) needs a reproducible comparison between the actual TS7 revisions. The shared measurement runner belongs to the testing work described in [#23](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/23).
 
 ## What Changes
 

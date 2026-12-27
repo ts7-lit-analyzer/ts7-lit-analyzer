@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #107](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/107) requires a verified instance for generic property bindings. When the global mapping is absent, repeated coverage issues give the user no fix at the registration.
+[Issue #54](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/54) requires a verified instance for generic property bindings. When the global mapping is absent, repeated coverage issues give the user no fix at the registration.
 
 ## What Changes
 

@@ -1,7 +1,7 @@
 # How Material Web imports its own components
 
 **Date:** 2026-12-14
-**Status:** Verified import structure for `@material/web@2.5.0` at [`25ce097`](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/commit/25ce097c3191411a03a235a304d6c440e4b5eb85). The proposed lookup strategy for [#54](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/54) remains unmeasured.
+**Status:** Verified import structure for `@material/web@2.5.0` at `25ce097`. The proposed lookup strategy for [#27](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/27) remains unmeasured.
 
 ## Purpose and conclusions
 
@@ -39,7 +39,7 @@ Starting at `button/internal/button.js`, add each layer of importers and follow 
 
 Five interpolated tag sites are separate from the 50 static sites. Three choose native HTML tags in list item, menu item and icon button. The two remaining templates use `this.fieldTag` in `select/internal/select.ts` and `textfield/internal/text-field.ts`. Each base class has two direct importers supplying different literals, `md-filled-field` and `md-outlined-field`. Each subclass directly imports its registration. The base module's forward graph contains neither target. Picking the first importer would invent a single answer for a polymorphic template.
 
-## Implications for #54
+## Implications for #27
 
 Explore automatic lookup without user-supplied roots. Keep the host program, its checker and project-wide discovery semantics. Try the consumer's forward graph first. For an unresolved **static** tag, evaluate whether existing reverse edges can cheaply identify candidates. Keep a project-wide fallback for missing or ambiguous evidence, including registrations outside the importer chain. An incomplete reverse graph cannot establish absence or uniqueness. Preserve conflicts and avoid results that depend on which file the user opened first. Keep dynamic tag resolution separate from module reachability.
 

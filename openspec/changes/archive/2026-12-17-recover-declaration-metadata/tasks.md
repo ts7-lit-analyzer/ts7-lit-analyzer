@@ -1,6 +1,6 @@
 # Tasks
 
-[#81](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/81) owns the [research and decision](../../../docs/research/2026-12-17-declaration-metadata-recovery.md). The following work is for [#6](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/6) and [#62](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/62) after approval. Keep declaration-map navigation independently deliverable. Only the orchestrator runs performance measurements, serially without competing builds or tests.
+[#38](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/38) owns the [research and decision](../../../docs/research/2026-12-17-declaration-metadata-recovery.md). The following work is for [#6](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/6) and [#30](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/30) after approval. Keep declaration-map navigation independently deliverable. Only the orchestrator runs performance measurements, serially without competing builds or tests.
 
 ## 1. Controlled baseline and shared evidence
 
@@ -16,7 +16,7 @@
 - [x] 2.4 Track manifest and resolution changes including misses. Verify replacement, removal and creation with byte-identical declarations against fresh discovery. Document fallback and include a clean packaged consumer without a manifest.
 - [x] 2.5 Compare cold time to the first attribute completion and full eager collection with and without a CEM for the same package. Verify hints, provenance, source precedence and artifact counters with installed JS and declarations alone. Keep timings outside Git.
 
-## 3. Targeted installed JS under #62
+## 3. Targeted installed JS under #30
 
 - [x] 3.1 Resolve matching runtime modules using package identity, active conditions and bounded export and owner paths. Test divergent types and runtime entries, nested versions, cycles, denied reads and shadow packages. Assert unchanged consumer membership and zero additional resident dependency projects.
 - [x] 3.2 Recognize supported compiled Lit decorators by import binding, helper, receiver and literal key. Reuse existing option semantics. Test named aliases, state, reflection, converters, shadowing, unrelated decorators and unsupported transforms. For [review P2](review.md), compile separate `readOnly` fixtures with `@property()`, `@property({attribute: true})`, `attribute: 'isReadOnly'` and no reactive evidence. Verify exact binding lookup and completion in eager and lazy modes, preserved spelling and boolean type, and no inferred alias in the negative control. Document supported forms and fallback.
@@ -25,7 +25,7 @@
 - [x] 3.5 Cover [review P1 on field documentation](review.md). Rebuild only JS from `appearance` to `variant-name` while retaining the field's old `@attr` and byte-identical declarations. Verify eager and lazy lookups in both orders, retained descriptions and ranges, disabled and state variants, and a standalone documented attribute control.
 - [x] 3.6 Cover [review P1 on CEM validation](review.md). Hold the declaration and manifest constant across absent JS, unsupported standard decorators, opaque or malformed output, denied reads, exhausted budgets and verified contradictions. Assert exact active names, preserved prose, conversion and coverage separately. Verify a known name with an unknown converter and recovery after restored access or replacement.
 
-## 4. Shared consumers and publication under #62
+## 4. Shared consumers and publication under #30
 
 - [x] 4.1 Integrate name, toggle, literal, hover and definition eligibility in core. Test both collection modes against the feature matrix, exact inherited selections, documented-only bindings, conversion uncertainty, collisions and visibility. Document the shared API.
 - [x] 4.2 Cover partial evidence, absence and incompatible writes in rule and CLI integration tests. Compare CLI and Problems ranges, suppression and severity. Exercise exit codes 0, 1 and 2, unchanged input selection and multiple consumers. Document the CLI's coverage behavior.

@@ -30,4 +30,4 @@
 
 The analysis session, diagnostic DTO, CLI renderer and editor provider change. Existing discovery and registry contracts supply evidence. They retain their current ownership and expose no new binding strategies. No second compiler, manifest, production dependency or project-selection mode is required.
 
-Host configuration loading, new CLI flags and editor settings belong to #7 and #8. CSS validation belongs to #9, code actions to #10 and project indexing optimization to #54. Event payload inference remains unclaimed.
+Host configuration loading, new CLI flags and editor settings belong to #7 and #8. CSS validation belongs to #9, code actions to #10 and project indexing optimization to #27. Event payload inference remains unclaimed.

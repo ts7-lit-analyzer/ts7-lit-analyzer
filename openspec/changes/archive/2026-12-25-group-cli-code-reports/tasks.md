@@ -2,7 +2,7 @@
 
 ## 1. Characterize visible output
 
-- [x] 1.1 Reproduce #106 on 7cefaeb before editing runtime code. Check two bad writes, a missing member, a warning in another file, quiet mode and repeated issues in built CLI tests. Exercise the reference Playground as well.
+- [x] 1.1 Reproduce #53 on 7cefaeb before editing runtime code. Check two bad writes, a missing member, a warning in another file, quiet mode and repeated issues in built CLI tests. Exercise the reference Playground as well.
 - [x] 1.2 Count renderer source reads with hidden warnings across formats, summarized issues, missing ranges, visible errors, mixed groups and detailed issues. Verify hidden reads fail the new expectations on the base.
 
 ## 2. Present completed results
