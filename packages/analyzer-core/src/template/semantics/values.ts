@@ -5,7 +5,7 @@ import {
   isParenthesizedExpression,
   type Node,
 } from 'typescript/ast';
-import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
 import {directiveExport} from './lit-exports.js';

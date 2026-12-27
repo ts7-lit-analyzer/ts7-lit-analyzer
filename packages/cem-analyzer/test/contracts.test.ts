@@ -19,7 +19,7 @@ import {
   type MemberConfiguration,
   type MemberOptionEvidence,
   type WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 const declaration: CustomElementDeclaration = {
   kind: 'class',

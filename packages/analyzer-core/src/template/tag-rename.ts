@@ -3,7 +3,7 @@ import {
   extractTaggedTemplates,
   findDeepestNodeAtPosition,
   type SnapshotAccess,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {
   isStringLiteral,
   isDecorator,

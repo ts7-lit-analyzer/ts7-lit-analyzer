@@ -24,7 +24,7 @@ test('the historical fixture resolves core types without owning the product SDKs
   const modules = join(fixtureDirectory, 'node_modules');
   const legacy = realpathSync(modules) + sep;
 
-  for (const name of ['analyzer-core', 'cem-analyzer-ts7']) {
+  for (const name of ['analyzer-core', 'cem-analyzer']) {
     const sdk = realpathSync(join(packages, name, 'node_modules/typescript'));
     assert.ok(
       !sdk.startsWith(legacy),

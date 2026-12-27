@@ -1,11 +1,11 @@
 import {svgAttributes} from './semantics/svg-data.js';
 import {bindingOrder} from './binding-order.js';
 import {SymbolFlags, TypeFlags, type Type} from 'typescript/async';
-import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer';
 import type {
   DocumentedName,
   ManifestClassDocumentation,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {SourceRange} from '../contracts.js';
 import {componentEntry, findMember} from '../registry.js';
 import {settleAll} from './binding-context.js';

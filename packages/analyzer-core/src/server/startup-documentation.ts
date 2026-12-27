@@ -6,7 +6,7 @@ import {
   forgetTaggedTemplateExtraction,
   ManifestReadBudget,
   type SuppliedProgram,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {canonicalLanguage} from '../template/semantics/lit-exports.js';
 import {TemplateLanguages} from '../template/language.js';
 import {

@@ -1,10 +1,10 @@
 # Lit analysis
 
-**Lit is the only template framework this package analyzes.** A Lit template can use Web Components built with any framework supported by `cem-analyzer-ts7`. Keep support for HTML, SVG, CSS and SCSS within the scope of Lit templates and related stylesheet features.
+**Lit is the only template framework this package analyzes.** A Lit template can use Web Components built with any framework supported by `cem-analyzer`. Keep support for HTML, SVG, CSS and SCSS within the scope of Lit templates and related stylesheet features.
 
 ## From component declarations to bindings
 
-- **Component discovery (`cem-analyzer-ts7`).** Use the registry to obtain registrations, public members, metadata and distinct read and write types. Fix missing declaration evidence in discovery. Never reconstruct a component's public API from its use in a template.
+- **Component discovery (`cem-analyzer`).** Use the registry to obtain registrations, public members, metadata and distinct read and write types. Fix missing declaration evidence in discovery. Never reconstruct a component's public API from its use in a template.
 - **Registry session (`analyzer-core`).** Coordinate embedded discovery, project scope, overlays and snapshot lifetime in one `RegistrySession` per TypeScript project. Use the published `RegistryView` for component lookups and `src/semantics.ts` for operations on opaque references. Keep Lit binding decisions out of the session.
 - **Template semantics (`analyzer-core/src/template/semantics/`).** Resolve the receiver, namespace, binding target and expression type. For a property write, request the component member's write type through the registry. Resolve native DOM targets through the project's checker. Never substitute a getter type for a missing write type.
 - **Documents and ranges.** Preserve mappings between virtual markup or stylesheet documents and the original UTF-16 source. Keep diagnostics, hover, navigation and edits aligned across expressions and escapes.

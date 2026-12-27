@@ -1,4 +1,4 @@
-import {countWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {countWork} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {SourceRange} from '../contracts.js';
 import type {RegistryView} from '../registry.js';
 import {deepFreeze} from '../template/deep-freeze.js';

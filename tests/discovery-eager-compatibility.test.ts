@@ -11,7 +11,7 @@ import {afterAll, test} from 'vitest';
 import {
   createDiscoverySession,
   type DiscoveryResult,
-} from '../packages/cem-analyzer-ts7/dist/index.js';
+} from '../packages/cem-analyzer/dist/index.js';
 
 const fixtureDirectory = createDiscoveryProject(afterAll);
 const baselineFile = fileURLToPath(

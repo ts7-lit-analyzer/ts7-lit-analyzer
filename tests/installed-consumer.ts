@@ -23,12 +23,12 @@ import type {
   DiscoverySession,
   DocumentationEvidence,
   RegistryView,
-} from '../packages/cem-analyzer-ts7/dist/index.js';
+} from '../packages/cem-analyzer/dist/index.js';
 
 const workspaceRoot = fileURLToPath(new URL('../', import.meta.url));
 const packageNames = [
   'analyzer-core',
-  'cem-analyzer-ts7',
+  'cem-analyzer',
   'analyzer-cli',
   'vscode-extension',
 ];
@@ -65,7 +65,7 @@ try {
   });
 
   const discoveryRequire = createRequire(
-    join(workspaceRoot, 'packages/cem-analyzer-ts7/package.json')
+    join(workspaceRoot, 'packages/cem-analyzer/package.json')
   );
   const coreRequire = createRequire(
     join(workspaceRoot, 'packages/analyzer-core/package.json')
@@ -185,8 +185,8 @@ try {
   const discoveryProbe = join(consumerDirectory, 'discovery.mts');
   await writeFile(
     discoveryProbe,
-    `import * as engine from '@ts7-lit-analyzer/cem-analyzer-ts7';
-export * from '@ts7-lit-analyzer/cem-analyzer-ts7';
+    `import * as engine from '@ts7-lit-analyzer/cem-analyzer';
+export * from '@ts7-lit-analyzer/cem-analyzer';
 
 export function query(result: engine.DiscoveryResult) {
   const view: engine.RegistryView = engine.createRegistryView(result);
@@ -349,7 +349,7 @@ html\`<packed-element .value=\${size("hello")}></packed-element>\`;`,
     )
   );
   assert.equal(
-    coreManifest.dependencies['@ts7-lit-analyzer/cem-analyzer-ts7'],
+    coreManifest.dependencies['@ts7-lit-analyzer/cem-analyzer'],
     '0.0.0'
   );
   assert.equal(coreManifest.dependencies['custom-elements-manifest'], '2.1.0');
@@ -391,7 +391,7 @@ export {ruleLevel};`
   await writeFile(
     coreProbe,
     `import * as core from '@ts7-lit-analyzer/analyzer-core';
-import * as engine from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import * as engine from '@ts7-lit-analyzer/cem-analyzer';
 export * from '@ts7-lit-analyzer/analyzer-core';
 
 export function folds(documents: readonly core.LitTemplateDocument[], text: string): readonly core.SourceRange[] {
@@ -564,7 +564,7 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
   const probe = join(consumerDirectory, 'embedded.mjs');
   await writeFile(
     probe,
-    "export * from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';"
+    "export * from '@ts7-lit-analyzer/cem-analyzer/embedded';"
   );
   const embedded = await import(pathToFileURL(probe).href);
   assert.equal(typeof embedded.createEmbeddedDiscovery, 'function');
@@ -591,7 +591,7 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
     await readFile(
       join(
         consumerDirectory,
-        'node_modules/@ts7-lit-analyzer/cem-analyzer-ts7/package.json'
+        'node_modules/@ts7-lit-analyzer/cem-analyzer/package.json'
       ),
       'utf8'
     )
@@ -808,8 +808,8 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
       'analyzer-core/dist/server/declaration-navigation',
       'analyzer-core/dist/server/types',
       'analyzer-core/dist/template/analysis',
-      'cem-analyzer-ts7/dist/index',
-      'cem-analyzer-ts7/dist/registry/view',
+      'cem-analyzer/dist/index',
+      'cem-analyzer/dist/registry/view',
     ]) {
       assert.doesNotMatch(
         await declarations(path),
@@ -817,7 +817,7 @@ export function replay(project: ServerProject, old: MarkupDefinition, host: Navi
       );
     }
     assert.doesNotMatch(
-      await declarations('cem-analyzer-ts7/dist/index'),
+      await declarations('cem-analyzer/dist/index'),
       /BindingCompatibility|EventListenerCompatibility|BindingValueClassification/
     );
     const packed = view.byTagName('packed-element');
@@ -1230,7 +1230,7 @@ function findPackageManifest(entryPoint: string): string {
   }
 }
 
-type Discovery = typeof import('../packages/cem-analyzer-ts7/dist/index.js');
+type Discovery = typeof import('../packages/cem-analyzer/dist/index.js');
 type Core = typeof import('../packages/analyzer-core/dist/index.js');
 
 /** Use only the package loaded by the temporary installation. */

@@ -6,7 +6,7 @@ import {
   type Node,
 } from 'typescript/ast';
 import {SymbolFlags, type Checker, type Symbol} from 'typescript/async';
-import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {BindingContext} from '../binding-context.js';
 
 export function nodeAt(

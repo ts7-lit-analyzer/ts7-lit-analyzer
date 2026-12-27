@@ -12,7 +12,7 @@ const guides = new Set([
   'packages/vscode-extension/syntaxes/NOTICE.md',
 ]);
 const packageGuide =
-  /^packages\/(?:analyzer-cli|analyzer-core|cem-analyzer-ts7|vscode-extension)\/(?:README|AGENTS)\.md$/;
+  /^packages\/(?:analyzer-cli|analyzer-core|cem-analyzer|vscode-extension)\/(?:README|AGENTS)\.md$/;
 const metadata = /^openspec\/changes\/(?:archive\/)?[^/]+\/\.openspec\.yaml$/;
 
 function fileScope(path: string) {

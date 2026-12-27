@@ -1,7 +1,7 @@
 import {
   isResolvedSetterType,
   readProgramSource,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {SymbolFlags, type Type} from 'typescript/async';
 import {
   isClassDeclaration,
@@ -12,9 +12,9 @@ import {
 import type {
   MemberConfiguration,
   WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 import type {Event as ComponentEvent} from 'custom-elements-manifest';
-import {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import {AnalysisCapability} from '@ts7-lit-analyzer/cem-analyzer';
 import {
   findEvent,
   findProperty,

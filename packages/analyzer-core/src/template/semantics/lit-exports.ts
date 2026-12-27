@@ -1,5 +1,5 @@
-import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
-import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
+import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer';
 import {
   getTokenAtPosition,
   isAwaitExpression,

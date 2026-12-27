@@ -5,7 +5,7 @@ import {RegistrySemantics, type SemanticProvider} from './semantics.js';
 import type {
   SemanticReference,
   WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 const source: SemanticReference = {
   id: 'semantic-1',

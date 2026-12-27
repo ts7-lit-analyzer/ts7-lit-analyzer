@@ -1,4 +1,4 @@
-import type {ProjectContext} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import type {ProjectContext} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {RegistrySession} from './session.js';
 
 /** Internal association, deliberately absent from the public session interface. */

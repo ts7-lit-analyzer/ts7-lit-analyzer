@@ -15,22 +15,30 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {dirname, isAbsolute, join, resolve, sep} from 'node:path';
-import {manifest, packages} from './dependencies.js';
+import {manifest, discoveryIdentity, productNames} from './dependencies.js';
 import type {ReferenceVersion} from '../../scenarios/reference-apps.js';
 
-const products = [
-  'tsconfig.base.json',
-  'package.json',
-  'pnpm-lock.yaml',
-  ...packages.flatMap((name) =>
-    ['package.json', 'tsconfig.json', 'tsconfig.build.json', 'src'].map(
-      (file) => 'packages/' + name + '/' + file
-    )
-  ),
-  'packages/vscode-extension/rolldown.config.mjs',
-  'packages/vscode-extension/licenses',
-  'packages/vscode-extension/syntaxes',
-];
+export function discoveryAt(root: string) {
+  return discoveryIdentity((path) =>
+    existsSync(join(root, path, 'package.json'))
+  );
+}
+
+function products(discovery: string) {
+  return [
+    'tsconfig.base.json',
+    'package.json',
+    'pnpm-lock.yaml',
+    ...productNames(discovery).flatMap((name) =>
+      ['package.json', 'tsconfig.json', 'tsconfig.build.json', 'src'].map(
+        (file) => 'packages/' + name + '/' + file
+      )
+    ),
+    'packages/vscode-extension/rolldown.config.mjs',
+    'packages/vscode-extension/licenses',
+    'packages/vscode-extension/syntaxes',
+  ];
+}
 const harness = [
   'tests/performance',
   'tests/helpers',
@@ -214,7 +222,11 @@ export function endpoint(ref?: string, store = defaultStore): Endpoint {
   if (ref === undefined) {
     const revisionId = revision('HEAD');
     const changes = edits();
-    const id = identity(revisionId, changes, entries('.', products));
+    const id = identity(
+      revisionId,
+      changes,
+      entries('.', products(discoveryAt('.').name))
+    );
     return {revision: revisionId, edits: changes, id, kind: 'working'};
   }
 
@@ -228,7 +240,11 @@ export function endpoint(ref?: string, store = defaultStore): Endpoint {
     assert.equal(snapshot.kind, 'snapshot');
     assert.match(snapshot.revision, /^[0-9a-f]{40,64}$/);
     assert.equal(
-      identity(snapshot.revision, snapshot.edits, entries(root, products)),
+      identity(
+        snapshot.revision,
+        snapshot.edits,
+        entries(root, products(discoveryAt(root).name))
+      ),
       id,
       'Snapshot was modified'
     );
@@ -246,16 +262,23 @@ export function materialize(
 ) {
   mkdirSync(root, {recursive: true});
   if (source.kind === 'commit') {
+    const paths = new Set(
+      git('ls-tree', '--name-only', source.revision + ':packages')
+        .trim()
+        .split('\n')
+        .map((name) => 'packages/' + name)
+    );
+    const discovery = discoveryIdentity((path) => paths.has(path));
     const archive = execFileSync(
       'git',
-      ['archive', source.revision, '--', ...products],
+      ['archive', source.revision, '--', ...products(discovery.name)],
       {maxBuffer: 64 * 1024 * 1024}
     );
     execFileSync('tar', ['-xf', '-', '-C', root], {input: archive});
-    entries(root, products);
+    entries(root, products(discoveryAt(root).name));
   } else {
     const path = source.kind === 'snapshot' ? join(store, source.id) : '.';
-    const files = entries(path, products, root);
+    const files = entries(path, products(discoveryAt(path).name), root);
     assert.equal(
       identity(source.revision, source.edits, files),
       source.id,

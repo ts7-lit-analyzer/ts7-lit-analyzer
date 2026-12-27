@@ -7,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 import {statSync} from 'node:fs';
 import {ServerSynchronizationError} from './types.js';
 import {parse, type ParseError} from 'jsonc-parser';
-import {countWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {countWork} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 
 function stamp(file: string) {
   countWork('configLookups');

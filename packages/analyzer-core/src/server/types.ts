@@ -1,7 +1,7 @@
 import type {
   ObservedTransition,
   AnalyzerWork,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {StylesheetPartResult} from '../template/css-metadata.js';
 import type {CssTemplateDocument} from '../template/css-document.js';
 import type {SourceRange} from '../contracts.js';

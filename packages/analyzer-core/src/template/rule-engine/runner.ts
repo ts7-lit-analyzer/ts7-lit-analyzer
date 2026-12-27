@@ -1,4 +1,4 @@
-import type {AnalysisIssue} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {AnalysisIssue} from '@ts7-lit-analyzer/cem-analyzer';
 import {settleAll} from '../binding-context.js';
 import type {LitBindingRecord, LitElementRecord} from '../lit-document.js';
 import {configurations, registrations} from '../semantics/declarations.js';

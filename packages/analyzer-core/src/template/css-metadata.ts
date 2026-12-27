@@ -1,7 +1,7 @@
 import {
   AnalysisCapability,
   type WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 import type {SourceRange} from '../contracts.js';
 import {capabilityStatus, type RegistryView} from '../registry.js';
 import {evidence} from './semantics/evidence.js';

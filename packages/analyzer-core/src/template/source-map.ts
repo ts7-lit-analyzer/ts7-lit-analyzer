@@ -3,7 +3,7 @@ import type {
   SourceRange,
   TaggedTemplateRecord,
   TaggedTemplateSegment,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 import {HtmlScanner} from './html-scanner.js';
 
 export type SourceMappingKind =

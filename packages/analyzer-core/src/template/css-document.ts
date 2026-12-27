@@ -3,7 +3,7 @@ import type {
   AnalysisIssue,
   SourceRange,
   TaggedTemplateRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 import {deepFreeze} from './deep-freeze.js';
 import {
   mapTemplate,

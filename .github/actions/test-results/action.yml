@@ -21,7 +21,7 @@ runs:
         expected = {
             "Workspace": {
                 "workspace": ["unit", "integration", "packaging"],
-                "cem-analyzer-ts7": ["unit", "integration"],
+                "cem-analyzer": ["unit", "integration"],
                 "analyzer-core": ["unit", "integration"],
                 "analyzer-cli": ["unit", "integration", "e2e"],
             },

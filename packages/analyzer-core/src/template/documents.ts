@@ -1,5 +1,5 @@
-import {countWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
-import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import {countWork} from '@ts7-lit-analyzer/cem-analyzer/embedded';
+import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer';
 import type {BindingContext} from './binding-context.js';
 import {cssTemplate, type CssTemplateDocument} from './css-document.js';
 import {

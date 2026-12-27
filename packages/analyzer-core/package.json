@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@jridgewell/sourcemap-codec": "1.6.0",
-    "@ts7-lit-analyzer/cem-analyzer-ts7": "workspace:*",
+    "@ts7-lit-analyzer/cem-analyzer": "workspace:*",
     "custom-elements-manifest": "2.1.0",
     "jsonc-parser": "3.3.1",
     "parse5": "8.0.1",

@@ -3,7 +3,7 @@ import {test, vi} from 'vitest';
 
 import {createRegistrySession, type RegistrySession} from '../dist/index.js';
 
-import type {SnapshotAccess} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import type {SnapshotAccess} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {Type} from 'typescript/async';
 import {contextFor} from '../dist/project-context.js';
 import {BindingContext} from '../dist/template/binding-context.js';

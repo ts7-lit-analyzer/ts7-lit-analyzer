@@ -4,12 +4,20 @@ import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {parseAllDocuments} from 'yaml';
 
-export const packages = [
-  'cem-analyzer-ts7',
-  'analyzer-core',
-  'analyzer-cli',
-  'vscode-extension',
-];
+export const discoveryNames = ['cem-analyzer', 'cem-analyzer-ts7'] as const;
+
+export function discoveryIdentity(hasFolder: (folder: string) => boolean) {
+  const matches = discoveryNames.filter((name) =>
+    hasFolder('packages/' + name)
+  );
+  assert.equal(matches.length, 1, 'Expected exactly one discovery package');
+  const name = matches[0];
+  return {name, folder: 'packages/' + name, id: '@ts7-lit-analyzer/' + name};
+}
+
+export function productNames(discovery: string) {
+  return [discovery, 'analyzer-core', 'analyzer-cli', 'vscode-extension'];
+}
 type Entry = {specifier: string; version: string};
 type Importer = {
   dependencies?: Record<string, Entry>;
@@ -70,8 +78,6 @@ const buildTools = new Set([
   '@commander-js/extra-typings',
 ]);
 
-const folders = ['.', ...packages.map((name) => 'packages/' + name)];
-
 export function buildTool(folder: string, name: string) {
   // The compiler gets VS Code types from the extension, not the root drivers.
   if (folder === '.') {
@@ -95,7 +101,7 @@ function transferable(
   const integrity = entry?.resolution?.integrity;
   if (
     owner === '.' ||
-    Object.keys(lock.importers).some((path) => !folders.includes(path)) ||
+    Object.keys(lock.importers).some((path) => !manifests.has(path)) ||
     buildTools.has(name) ||
     pin.specifier !== pin.version ||
     !/^\d+\.\d+\.\d+$/.test(pin.version) ||
@@ -134,7 +140,20 @@ function transferable(
 /** Compare the resolved product and compiler graph, including peer contexts and integrity. */
 export function graph(lock: Lock, read: (folder: string) => Manifest) {
   const {importers, packages: entries, snapshots, ...settings} = lock;
+  const discovery = discoveryIdentity((path) => Object.hasOwn(importers, path));
+  const packages = productNames(discovery.name);
+  const folders = ['.', ...packages.map((name) => 'packages/' + name)];
   const manifests = new Map(folders.map((path) => [path, read(path)]));
+  assert.equal(
+    manifests.get(discovery.folder)?.name,
+    discovery.id,
+    'Invalid discovery identity'
+  );
+  assert.equal(
+    manifests.get('packages/analyzer-core')?.dependencies?.[discovery.id],
+    'workspace:*',
+    'Invalid discovery dependency'
+  );
   const inputs: Record<string, unknown> = {settings};
   const leaves = new Map<string, Leaf>();
   const links = new Set<string>();
@@ -160,8 +179,9 @@ export function graph(lock: Lock, read: (folder: string) => Manifest) {
   for (const [path, pkg] of manifests) {
     const importer = importers[path];
     assert.ok(importer, 'Missing workspace importer ' + path);
-    inputs[path + '/packageManager'] = pkg.packageManager;
-    inputs[path + '/peerDependencies'] = pkg.peerDependencies;
+    const role = path === discovery.folder ? 'packages/cem-analyzer' : path;
+    inputs[role + '/packageManager'] = pkg.packageManager;
+    inputs[role + '/peerDependencies'] = pkg.peerDependencies;
     for (const section of [
       'dependencies',
       'optionalDependencies',
@@ -183,8 +203,22 @@ export function graph(lock: Lock, read: (folder: string) => Manifest) {
           entry && current[name] === entry.specifier,
           'Outdated lockfile for ' + path + ' ' + name
         );
-        const key = [path, section, name].join('/');
-        inputs[key] = entry;
+        const isDiscovery = name === discovery.id;
+        const key = [
+          role,
+          section,
+          isDiscovery ? '@ts7-lit-analyzer/cem-analyzer' : name,
+        ].join('/');
+        if (
+          discoveryNames.some(
+            (candidate) => name === '@ts7-lit-analyzer/' + candidate
+          )
+        ) {
+          assert.ok(
+            isDiscovery && entry.specifier === 'workspace:*',
+            'Unexpected discovery resolution'
+          );
+        }
         if (entry.specifier.startsWith('workspace:')) {
           const target = name.split('/').at(-1)!;
           assert.ok(
@@ -193,10 +227,14 @@ export function graph(lock: Lock, read: (folder: string) => Manifest) {
               manifests.get('packages/' + target)?.name === name,
             'Unexpected workspace resolution for ' + name
           );
+          inputs[key] = isDiscovery
+            ? {...entry, version: 'link:../cem-analyzer'}
+            : entry;
           if (section === 'dependencies') {
             links.add([path, 'packages/' + target].sort().join(':'));
           }
         } else {
+          inputs[key] = entry;
           visit(name + '@' + entry.version);
           if (
             section === 'dependencies' &&
@@ -209,7 +247,7 @@ export function graph(lock: Lock, read: (folder: string) => Manifest) {
     }
   }
 
-  return {inputs, leaves, links};
+  return {inputs, leaves, links, discovery};
 }
 
 export function productGraph(
@@ -241,6 +279,7 @@ export function requireCompatible(
   const to = actual.leaves.get(added);
   if (
     allowTransfer &&
+    expected.discovery.name === actual.discovery.name &&
     changed.length === 2 &&
     from &&
     to &&
@@ -267,6 +306,11 @@ export function ownership(
   base: ReturnType<typeof graph>,
   head: ReturnType<typeof graph>
 ) {
+  assert.equal(
+    checkout.discovery.name,
+    installed.discovery.name,
+    'Stale installed discovery'
+  );
   requireCompatible(checkout, installed, 'installed dependencies');
   const before = requireCompatible(checkout, base, 'base', true);
   const after = requireCompatible(checkout, head, 'head', true);

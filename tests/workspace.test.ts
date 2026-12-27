@@ -6,7 +6,7 @@ import {test} from 'vitest';
 
 for (const name of [
   'analyzer-core',
-  'cem-analyzer-ts7',
+  'cem-analyzer',
   'analyzer-cli',
   'vscode-extension',
 ]) {

@@ -3,7 +3,7 @@ import {
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
 } from 'typescript/ast';
-import {hasExposedErrorType} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {hasExposedErrorType} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {Targets} from './targets.js';
 
 /** Resolve one global mapping without changing the declaration used by reads. */

@@ -1,5 +1,5 @@
 import {TypeFlags, type Checker, type Type} from 'typescript/async';
-import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {Targets} from './semantics/targets.js';
 import type {
   BooleanBindingCompatibility,

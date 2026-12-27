@@ -1,4 +1,4 @@
-import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {TaggedTemplateRecord} from '@ts7-lit-analyzer/cem-analyzer';
 import {
   isIdentifier,
   isTaggedTemplateExpression,

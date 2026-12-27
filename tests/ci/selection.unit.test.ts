@@ -22,7 +22,7 @@ test('full PR checks cover both products and the large CLI graph even with no af
     mandatory
   );
   expect(selected('pnpm-workspace.yaml')).toEqual(names);
-  expect(selected('packages/cem-analyzer-ts7/src/index.ts')).toEqual(names);
+  expect(selected('packages/cem-analyzer/src/index.ts')).toEqual(names);
   expect(selected('packages/analyzer-core/src/index.ts')).toEqual(names);
   expect(names).not.toContain('legacy-cli-compare');
 });

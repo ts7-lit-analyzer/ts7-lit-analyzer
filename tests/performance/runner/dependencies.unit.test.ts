@@ -224,7 +224,7 @@ test('rejects a changed transitive integrity, peer or SDK resolution and broken 
   ).toThrow('Incompatible pnpm');
   const moved = structuredClone(lock);
   moved.importers['packages/analyzer-core'].dependencies![
-    '@ts7-lit-analyzer/cem-analyzer-ts7'
+    '@ts7-lit-analyzer/cem-analyzer'
   ].version = 'link:../other';
   expect(() => graph(moved, read)).toThrow('workspace resolution');
   const peer = structuredClone(lock);
@@ -243,4 +243,52 @@ test('unsupported resolution inputs fail closed', ({onTestFinished}) => {
   const {write} = createTestProject(onTestFinished);
   const file = write('pnpm-lock.yaml', 'lockfileVersion: "4"');
   expect(() => readLock(file)).toThrow('Unsupported');
+});
+
+test('only the verified discovery rename is comparable in either direction', () => {
+  const historical = structuredClone(lock);
+  const former = 'packages/cem-analyzer-ts7';
+  const current = 'packages/cem-analyzer';
+  const oldId = '@ts7-lit-analyzer/cem-analyzer-ts7';
+  historical.importers[former] = historical.importers[current];
+  expect(() => graph(historical, read)).toThrow('exactly one discovery');
+  delete historical.importers[current];
+  const dependencies = historical.importers[core].dependencies!;
+  dependencies[oldId] = {
+    ...dependencies['@ts7-lit-analyzer/cem-analyzer'],
+    version: 'link:../cem-analyzer-ts7',
+  };
+  delete dependencies['@ts7-lit-analyzer/cem-analyzer'];
+
+  function previous() {
+    return graph(historical, (folder) => {
+      if (folder === former) {
+        return {...read(current), name: oldId};
+      }
+
+      const pkg = read(folder);
+      if (folder === core) {
+        delete pkg.dependencies!['@ts7-lit-analyzer/cem-analyzer'];
+        pkg.dependencies![oldId] = 'workspace:*';
+      }
+
+      return pkg;
+    });
+  }
+
+  const before = previous();
+  expect(before.discovery.folder).toBe(former);
+  expect(ownership(original, original, before, original)).toBeUndefined();
+  expect(ownership(original, original, original, before)).toBeUndefined();
+  expect(() => ownership(original, before, original, before)).toThrow(
+    'Stale installed'
+  );
+  historical.packages[key].resolution!.integrity = 'different';
+  expect(() => ownership(original, original, previous(), original)).toThrow(
+    'Incompatible pnpm'
+  );
+  dependencies[oldId].version = 'link:../cem-analyzer';
+  expect(previous).toThrow('workspace resolution');
+  delete historical.importers[former];
+  expect(previous).toThrow('exactly one discovery');
 });

@@ -12,7 +12,7 @@ import {
 import {
   withAnalyzerWork,
   type AnalyzerWork,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {TemplateAnalysisSessionImpl} from '../dist/template/analysis.js';
 import {TemplateDocumentsCache} from '../dist/template/documents.js';
 import {builtins} from '../dist/template/rules/builtins.js';

@@ -1,7 +1,7 @@
-import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {isDeepStrictEqual} from 'node:util';
 import type {API, Project} from 'typescript/async';
-import type {DiscoveryResult} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {DiscoveryResult} from '@ts7-lit-analyzer/cem-analyzer';
 import {ServerSynchronizationError, type ServerProjectInputs} from './types.js';
 
 import {configSource} from './profile.js';

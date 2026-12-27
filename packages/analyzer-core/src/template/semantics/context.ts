@@ -1,8 +1,8 @@
 import type {
   SourceRange,
   DiscoveryOperationOptions,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
-import type {ManifestClassDocumentation} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer';
+import type {ManifestClassDocumentation} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {RegistryView} from '../../registry.js';
 import type {RegistrySession} from '../../session.js';
 import type {BindingContext} from '../binding-context.js';

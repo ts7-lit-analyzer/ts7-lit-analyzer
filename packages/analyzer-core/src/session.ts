@@ -7,7 +7,7 @@ import {
   createEmbeddedDiscovery,
   findDeepestNodeAtPosition,
   successorView,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {
   type DiscoveryOperationOptions,
   type DiscoveryOptions,
@@ -21,11 +21,11 @@ import {
   type SourceOverlay,
   type SourceRange,
   type TaggedTemplateRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 import {findProperty, type RegistryView} from './registry.js';
 import {RegistrySemantics, type SemanticProvider} from './semantics.js';
-import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer';
 
 /**
  * A single-project registry session owns the TS7 context shared with embedded

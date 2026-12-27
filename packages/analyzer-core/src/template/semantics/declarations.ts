@@ -19,8 +19,8 @@ import {
 import type {
   MemberConfiguration,
   WebComponentRecord,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
-import {sourceCalls} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer';
+import {sourceCalls} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {declarationsIn} from './evidence.js';
 import {identity, nodeAt} from './nodes.js';
 import type {Targets} from './targets.js';

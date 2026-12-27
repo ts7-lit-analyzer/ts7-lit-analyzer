@@ -4,7 +4,7 @@ The CLI and VS Code use the registry to find the component behind a tag, resolve
 
 ## Role
 
-`cem-analyzer-ts7` discovers public component APIs, maintains the index for lazy collection and publishes read-only views. The `RegistrySession` in `analyzer-core` coordinates updates for one TypeScript project. Template analysis uses the same program and checker as discovery.
+`cem-analyzer` discovers public component APIs, maintains the index for lazy collection and publishes read-only views. The `RegistrySession` in `analyzer-core` coordinates updates for one TypeScript project. Template analysis uses the same program and checker as discovery.
 
 A component can come from another file or an installed dependency. Including it in discovery makes its API available to the selected templates. The host still decides which files to check.
 
@@ -12,7 +12,7 @@ For a full index, call `collect` on an eager session. In a lazy session, start w
 
 ## Query discovery directly
 
-Import the view and lookup functions from `@ts7-lit-analyzer/cem-analyzer-ts7` to build an index without loading the Lit analyzer. This example starts a consumer session in the project directory and checks an installed component.
+Import the view and lookup functions from `@ts7-lit-analyzer/cem-analyzer` to build an index without loading the Lit analyzer. This example starts a consumer session in the project directory and checks an installed component.
 
 ```ts
 import {
@@ -20,7 +20,7 @@ import {
   createRegistryView,
   memberDeclaration,
   resolveAttribute,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+} from '@ts7-lit-analyzer/cem-analyzer';
 
 const session = await createDiscoverySession({
   mode: 'consumer',

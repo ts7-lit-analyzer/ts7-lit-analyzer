@@ -1,4 +1,4 @@
-import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer-ts7';
+import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer';
 
 function eventRanks(component: WebComponentRecord) {
   const ranks = new Map<string, number>();

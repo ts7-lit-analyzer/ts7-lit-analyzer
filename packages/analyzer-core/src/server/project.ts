@@ -1,4 +1,4 @@
-import {forEnrichment} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {forEnrichment} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {LazyRegistrySession} from '../session.js';
 import {cssComponentIds, cssParts} from '../template/css-metadata.js';
 import {cssSelectors} from '../template/css-selectors.js';
@@ -14,7 +14,7 @@ import {
   countWork,
   type ProjectContext,
   type SuppliedProgram,
-} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {openRegistry} from '../session.js';
 import {TemplateLanguages} from '../template/language.js';
 import {TemplateAnalysisSessionImpl} from '../template/analysis.js';

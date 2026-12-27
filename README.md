@@ -45,7 +45,7 @@ The CLI finds `tsconfig.json` in the current directory or a parent and scans the
 
 | Package                                                 | Responsibility                                                                 |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [cem-analyzer-ts7](packages/cem-analyzer-ts7/)          | Discover components and their public APIs with TypeScript 7.                   |
+| [cem-analyzer](packages/cem-analyzer/)                  | Discover components and their public APIs with TypeScript 7.                   |
 | [analyzer-core](packages/analyzer-core/README.md)       | Analyze Lit templates and provide shared diagnostics and editor features.      |
 | [analyzer-cli](packages/analyzer-cli/README.md)         | Select project files, format reports and set exit codes.                       |
 | [vscode-extension](packages/vscode-extension/README.md) | Connect to Native Preview and provide diagnostics and IntelliSense in VS Code. |

@@ -5,7 +5,7 @@ import {ServerSynchronizationError} from './types.js';
 import {type ProjectFiles} from '../project-settings/index.js';
 import {type ProfileVerification} from './profile-evidence.js';
 import type {Project} from 'typescript/async';
-import {countWork} from '@ts7-lit-analyzer/cem-analyzer-ts7/embedded';
+import {countWork} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {
   projectSettings,
   ruleProfile,
