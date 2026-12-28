@@ -32,10 +32,13 @@ interface Site {
   range: SourceRange;
   name: string;
   receiver: string;
-  ownerFile: string;
-  ownerText: string;
-  owner: SourceRange;
-  member: SourceRange;
+  owner: DeclarationSite;
+  member: DeclarationSite;
+}
+
+interface DeclarationSite extends SourceRange {
+  fileName: string;
+  text: string;
 }
 
 interface Assignment extends SourceRange {
@@ -87,8 +90,21 @@ function mapped(offset: number, projection?: Projection) {
   return preceding ? preceding.end + offset - preceding.site.range.end : offset;
 }
 
-function matches(node: Node, range: SourceRange, projection?: Projection) {
+function declarationSite(node: Node): DeclarationSite {
+  const {fileName, text} = node.getSourceFile();
+  return {fileName, text, ...span(node)};
+}
+
+function matches(
+  node: Node,
+  range: DeclarationSite,
+  files: ReadonlyMap<string, Projection>
+) {
+  const file = node.getSourceFile();
+  const projection = files.get(range.fileName);
   return (
+    file.fileName === range.fileName &&
+    file.text === (projection?.text ?? range.text) &&
     node.getStart() === mapped(range.start, projection) &&
     node.end === mapped(range.end, projection)
   );
@@ -195,14 +211,10 @@ async function checkFile(
       }
 
       const write = await pending;
-      const owner = files.get(site.ownerFile);
       if (
         !write ||
-        write.declaration.getSourceFile().fileName !== site.ownerFile ||
-        write.declaration.getSourceFile().text !==
-          (owner?.text ?? site.ownerText) ||
-        !matches(write.declaration, site.owner, owner) ||
-        !matches(write.member, site.member, owner)
+        !matches(write.declaration, site.owner, files) ||
+        !matches(write.member, site.member, files)
       ) {
         return;
       }
@@ -310,10 +322,8 @@ export class ContextualWrites {
       range,
       name,
       receiver: write.receiver,
-      ownerFile: owner.fileName,
-      ownerText: owner.text,
-      owner: span(write.declaration),
-      member: span(write.member),
+      owner: declarationSite(write.declaration),
+      member: declarationSite(write.member),
     });
   }
 
