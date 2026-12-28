@@ -48,11 +48,15 @@ export function identity(run: string) {
   return {id, attempt};
 }
 
-export function validate(request: Request) {
+export function validateAlpha(version: string) {
   assert.match(
-    request.version,
+    version,
     /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-alpha\.(?:0|[1-9]\d*)$/
   );
+}
+
+export function validate(request: Request) {
+  validateAlpha(request.version);
   assert.match(request.product, sha);
   identity(request.preflight);
 }
@@ -261,7 +265,6 @@ export function attachments(record: RecordOfApproval) {
   return {
     [vsix(candidate)]: candidate.hashes[vsix(candidate)],
     SHA256SUMS: candidate.checksums,
-    'candidate.json': digest(JSON.stringify(record)),
   };
 }
 
@@ -290,46 +293,4 @@ export function recovery(
   }
   assert.equal(decision, undefined);
   return 'pending';
-}
-
-export async function published(
-  request: Request,
-  product: Product,
-  expected?: string,
-  requireAlpha = false,
-  read = fetch
-) {
-  const name = '@ts7-lit-analyzer/' + product;
-  const url = 'https://registry.npmjs.org/';
-  const response = await read(url + name.replace('/', '%2f'), {
-    redirect: 'error',
-  });
-  if (response.status === 404) {
-    return false;
-  }
-  assert.ok(response.ok);
-  const manifest = await response.json();
-  assert.equal(manifest.name, name);
-  const version = manifest.versions[request.version];
-  if (!version) {
-    return false;
-  }
-  assert.equal(version.name, name);
-  assert.equal(version.version, request.version);
-  if (requireAlpha) {
-    assert.equal(manifest['dist-tags'].alpha, request.version);
-  }
-  if (expected) {
-    const archive =
-      url + name + '/-/' + product + '-' + request.version + '.tgz';
-    assert.equal(version.dist.tarball, archive);
-    const bytes = await read(archive, {redirect: 'error'});
-    assert.ok(bytes.ok);
-    assert.equal(
-      digest(Buffer.from(await bytes.arrayBuffer())),
-      expected,
-      'Different npm bytes for ' + name
-    );
-  }
-  return true;
 }

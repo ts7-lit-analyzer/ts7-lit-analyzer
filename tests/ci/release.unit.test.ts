@@ -7,7 +7,8 @@ import {
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {expect, test} from 'vitest';
+import {expect, test, vi, type TestContext} from 'vitest';
+import {createTestProject} from '../project-builder.js';
 import {parse} from 'yaml';
 import {
   assertSameRun,
@@ -17,7 +18,6 @@ import {
   files,
   key,
   packages,
-  published,
   protection,
   receipt,
   recovery,
@@ -29,13 +29,19 @@ import {
   vsix,
   type Candidate,
 } from '../../scripts/release/policy.js';
+import * as npm from '../../scripts/release/npm.js';
+import * as evidence from '../../scripts/release/evidence.js';
 import {reservation} from '../../scripts/release/stage.js';
 import {
   checkBranch,
   unique,
   verifyTag,
 } from '../../scripts/release/evidence.js';
-import {pendingAssets, verifyAssets} from '../../scripts/release/finalize.js';
+import {
+  finalize,
+  pendingAssets,
+  verifyAssets,
+} from '../../scripts/release/finalize.js';
 import {inspectReadme} from '../../scripts/release/pack.js';
 import {checkVersion, notes} from '../../scripts/release/version.js';
 
@@ -128,16 +134,44 @@ test('release notes require a linked, dated, substantive current section', () =>
   }
 });
 
+test('CLI and release instructions install the default version and run the CLI', () => {
+  const readme = readFileSync('packages/analyzer-cli/README.md', 'utf8');
+  const guidance = readFileSync('docs/release-install.md', 'utf8');
+  const example =
+    'pnpm add -D @ts7-lit-analyzer/analyzer-cli\npnpm exec ts7-lit-analyzer\n';
+  expect(readme).toContain(example);
+  expect(guidance).toContain(example);
+  inspectReadme(readme, 'analyzer-cli');
+  const tagged = example.replace('analyzer-cli', 'analyzer-cli@alpha');
+  expect(() =>
+    inspectReadme(readme.replace(example, tagged), 'analyzer-cli')
+  ).toThrow();
+});
+
+test.each(['analyzer-core', 'cem-analyzer'])(
+  '%s installation uses the default npm version',
+  (folder) => {
+    const readme = readFileSync('packages/' + folder + '/README.md', 'utf8');
+    const install = 'pnpm add @ts7-lit-analyzer/' + folder;
+    inspectReadme(readme, folder);
+    const tagged = readme.replace(install, install + '@alpha');
+    expect(() => inspectReadme(tagged, folder)).toThrow();
+  }
+);
+
 test('registry documentation excludes local setup and repository-relative links', () => {
-  const page = '# Example\npnpm add @ts7-lit-analyzer/cem-analyzer@alpha\n';
-  inspectReadme(page + '[guide](https://github.com/example/project)');
+  const page = '# Example\npnpm add @ts7-lit-analyzer/cem-analyzer\n';
+  inspectReadme(
+    page + '[guide](https://github.com/example/project)',
+    'cem-analyzer'
+  );
   for (const suffix of [
     '## Adding a rule',
     '[file](../../README.md)',
     '[link]: ../src',
     'pnpm build',
   ]) {
-    expect(() => inspectReadme(page + suffix)).toThrow();
+    expect(() => inspectReadme(page + suffix, 'cem-analyzer')).toThrow();
   }
 });
 
@@ -360,7 +394,7 @@ test('a draft reserves the channel for one preflight and its original bytes', ()
   expect(() =>
     reservation(candidate, {
       ...draft,
-      assets: [{id: 1, name: 'candidate.json', state: 'uploaded', size: 20}],
+      assets: [{id: 1, name: 'SHA256SUMS', state: 'uploaded', size: 20}],
     })
   ).toThrow();
 });
@@ -381,7 +415,10 @@ test('draft retries recover only empty starter assets belonging to this reservat
   };
   const plan = pendingAssets(record, draft);
   expect([...plan.starters]).toEqual([[starter.name, starter.id]]);
-  expect([...plan.missing]).toEqual(['candidate.json']);
+  expect(plan.missing.size).toBe(0);
+  expect([
+    ...pendingAssets(record, {...draft, assets: [starter]}).missing,
+  ]).toEqual(['SHA256SUMS']);
   const completed = {...starter, state: 'uploaded'};
   expect(
     pendingAssets(record, {...draft, assets: [completed]}).starters.size
@@ -401,12 +438,8 @@ test('draft retries recover only empty starter assets belonging to this reservat
   }
 });
 
-test('only the original reviewed record authorizes draft assets, even under coordinated replacement', () => {
-  const contents = [
-    vsix(request),
-    checksums(candidate),
-    JSON.stringify(record),
-  ];
+function reviewedDraft() {
+  const contents = [vsix(request), checksums(candidate)];
   const release = {
     id: 1,
     name: 'v' + version,
@@ -416,13 +449,75 @@ test('only the original reviewed record authorizes draft assets, even under coor
     immutable: false,
     draft: true,
     body: 'notes\n',
-    assets: [vsix(request), 'SHA256SUMS', 'candidate.json'].map((name, id) => ({
+    assets: [vsix(request), 'SHA256SUMS'].map((name, id) => ({
       name,
       id,
       state: 'uploaded',
       size: contents[id].length,
     })),
   };
+  return {contents, release};
+}
+
+function mockFinalization({onTestFinished}: TestContext) {
+  const {root} = createTestProject(onTestFinished);
+  vi.stubEnv('RUNNER_TEMP', root);
+  vi.stubEnv('GITHUB_OUTPUT', join(root, 'outputs'));
+  vi.stubEnv('GITHUB_STEP_SUMMARY', join(root, 'summary'));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const {contents, release} = reviewedDraft();
+  vi.spyOn(evidence, 'checkSource').mockImplementation(() => {});
+  vi.spyOn(evidence, 'tagExists').mockReturnValue(false);
+  vi.spyOn(evidence, 'gh').mockImplementation((path) =>
+    Buffer.from(contents[Number(path.split('/').at(-1))])
+  );
+  vi.spyOn(evidence, 'findRelease').mockReturnValue(release);
+  const api = vi.spyOn(evidence, 'api');
+  return {root, release, api};
+}
+
+test('recheck the draft after npm promotion before making the release immutable', async (context) => {
+  const {api, release} = mockFinalization(context);
+  const promote = vi.spyOn(npm, 'promoteLatest');
+  for (const change of [
+    {body: 'replaced'},
+    {assets: []},
+    {draft: false, immutable: true},
+  ]) {
+    api.mockClear().mockReturnValueOnce(environment).mockReturnValue(release);
+    promote.mockClear().mockImplementation(async () => {
+      api.mockReturnValue({...release, ...change});
+    });
+    await expect(finalize(record)).rejects.toThrow();
+    expect(promote).toHaveBeenCalledWith(candidate, true, expect.any(Map));
+    expect(api.mock.calls).toEqual([
+      ['environments/release'],
+      ['releases/1'],
+      ['releases/1'],
+    ]);
+  }
+});
+
+test('keep candidate.json in Actions and reject it as a third release asset', () => {
+  const {release, contents} = reviewedDraft();
+  const extra = {
+    name: 'candidate.json',
+    id: 2,
+    state: 'uploaded',
+    size: JSON.stringify(record).length,
+  };
+  const draft = {...release, assets: [...release.assets, extra]};
+  expect(() => pendingAssets(record, draft)).toThrow(/Unexpected/);
+  const bytes = [...contents, JSON.stringify(record)];
+  expect(() =>
+    verifyAssets(record, draft, (id) => Buffer.from(bytes[id]))
+  ).toThrow();
+});
+
+test('only the original reviewed record authorizes draft assets, even under coordinated replacement', () => {
+  const {contents, release} = reviewedDraft();
   expect(pendingAssets(record, release)).toEqual({
     missing: new Set(),
     starters: new Map(),
@@ -444,49 +539,281 @@ test('only the original reviewed record authorizes draft assets, even under coor
   expect(() => verifyTag(workflow + '\trefs/tags/v1', product)).toThrow();
 });
 
-test('live registry bytes must match even when version and alpha metadata match', async () => {
-  const folder = packages[0];
-  const name = '@ts7-lit-analyzer/' + folder;
-  const archive =
-    'https://registry.npmjs.org/' +
-    name +
-    '/-/' +
-    folder +
-    '-' +
-    version +
-    '.tgz';
-  const expected = candidate.hashes[tarball(candidate, folder)];
-  function registry(body: string, tag = version): typeof fetch {
-    return async (url) =>
-      String(url) === archive
-        ? new Response(body)
-        : Response.json({
-            name,
-            'dist-tags': {alpha: tag},
-            versions: {[version]: {name, version, dist: {tarball: archive}}},
-          });
+function tagRegistry(target = '1.0.0-alpha.10') {
+  const source = vi.spyOn(evidence, 'checkSource').mockImplementation(() => {});
+  vi.spyOn(evidence, 'tagExists').mockReturnValue(false);
+  const release = {
+    ...candidate,
+    version: target,
+    hashes: {} as Record<string, string>,
+  };
+  const names = packages.map((product) => '@ts7-lit-analyzer/' + product);
+  const tags = names.map(() => ({alpha: target, latest: '1.0.0-alpha.9'}));
+  const metadataTags = tags.map((entry) => ({...entry}));
+  const writes: string[] = [];
+  const registry = 'https://registry.npmjs.org/';
+  const archives = new Map<string, string>();
+  const manifests = new Map<string, object>();
+  const distTags = new Map<string, (typeof tags)[number]>();
+
+  for (const [index, product] of packages.entries()) {
+    const name = names[index];
+    const escaped = name.replace('/', '%2f');
+    const archive = registry + name + '/-/' + product + '-' + target + '.tgz';
+    const file = tarball(release, product);
+    release.hashes[file] = digest(file);
+    archives.set(archive, file);
+    manifests.set(registry + escaped, {
+      name,
+      'dist-tags': metadataTags[index],
+      versions: {[target]: {name, version: target, dist: {tarball: archive}}},
+    });
+    distTags.set(registry + '-/package/' + escaped + '/dist-tags', tags[index]);
   }
+
+  const reads: string[] = [];
+  const read: typeof fetch = async (input) => {
+    const url = String(input);
+    reads.push(url);
+    const bytes = archives.get(url);
+    if (bytes !== undefined) {
+      return new Response(bytes);
+    }
+    const metadata = manifests.get(url) ?? distTags.get(url);
+    return metadata
+      ? Response.json(metadata)
+      : new Response(null, {status: 404});
+  };
+  function update(name: string, value: string) {
+    writes.push(name);
+    tags[names.indexOf(name)].latest = value;
+  }
+  return {
+    release,
+    target,
+    names,
+    tags,
+    metadataTags,
+    writes,
+    read,
+    update,
+    source,
+    reads,
+    manifests,
+    archives,
+  };
+}
+
+test('a lost tag response records partial progress, blocks GitHub publication and resumes safely', async (context) => {
+  const {root, release, api} = mockFinalization(context);
+  const {names, writes, tags, read, update} = tagRegistry(version);
+  for (const tag of tags) {
+    tag.latest = '0.9.0-alpha.0';
+  }
+  api.mockReturnValueOnce(environment).mockReturnValue(release);
+  const promote = npm.promoteLatest;
+  vi.spyOn(npm, 'promoteLatest').mockImplementation(
+    (approved, draft, progress) =>
+      promote(approved, draft, progress, read, (name, value) => {
+        update(name, value);
+        if (name === names[1]) {
+          throw new Error('lost response with private details');
+        }
+      })
+  );
+  await expect(finalize(record)).rejects.toThrow(/lost response/);
+  expect(writes).toEqual(names.slice(0, 2));
+  expect(api.mock.calls).toEqual([['environments/release'], ['releases/1']]);
+  const summary = readFileSync(join(root, 'summary'), 'utf8');
+  const outcome = readFileSync(join(root, 'outcome.json'), 'utf8');
+  expect(JSON.parse(outcome)).toMatchObject({
+    outcome: 'failed',
+    request,
+    stage,
+    release: release.id,
+    progress: {
+      [names[0]]: 'confirmed',
+      [names[1]]: 'unconfirmed',
+      [names[2]]: 'not attempted',
+    },
+  });
+  expect(readFileSync(join(root, 'outputs'), 'utf8')).toContain('report=ready');
+  expect(summary).toContain('Re-run failed jobs');
+  expect(summary).toContain('`' + names[0] + '` — confirmed');
+  expect(summary).toContain('`' + names[1] + '` — unconfirmed');
+  expect(summary).toContain('`' + names[2] + '` — not attempted');
+  expect(summary + outcome).not.toContain('private details');
+
+  api
+    .mockClear()
+    .mockReturnValueOnce(environment)
+    .mockImplementation((path, ...args) => {
+      expect(path).toBe('releases/1');
+      return args.includes('PATCH')
+        ? {...release, draft: false, immutable: true}
+        : release;
+    });
+  vi.mocked(evidence.tagExists).mockReturnValue(true);
+  await finalize(record);
+  expect(writes).toEqual(names);
+  expect(api.mock.calls.filter((args) => args.includes('PATCH'))).toHaveLength(
+    1
+  );
+  expect(
+    JSON.parse(readFileSync(join(root, 'outcome.json'), 'utf8'))
+  ).toMatchObject({
+    outcome: 'published',
+    tags: {alpha: version, latest: version},
+    progress: Object.fromEntries(names.map((name) => [name, 'confirmed'])),
+  });
+});
+
+test('a stale manifest cannot skip the first dependency or block a completed retry', async () => {
+  const {release, read, reads, update, writes, metadataTags, names, target} =
+    tagRegistry();
+  metadataTags[0].latest = target;
+  await npm.promoteLatest(release, true, new Map(), read, update);
+  expect(writes).toEqual(names);
+  reads.length = 0;
+  await npm.promoteLatest(release, false, new Map(), read, update);
+  expect(writes).toEqual(names);
+  expect(reads.filter((url) => url.endsWith('/dist-tags'))).toHaveLength(
+    packages.length
+  );
+});
+
+test('check the CLI tag endpoint before changing either dependency even if its manifest looks current', async () => {
+  for (const conflict of ['latest', 'alpha', 'unavailable']) {
+    const {release, read, update, writes, metadataTags, tags, target} =
+      tagRegistry();
+    metadataTags[2].latest = target;
+    if (conflict === 'latest') {
+      tags[2].latest = '1.0.0';
+    } else if (conflict === 'alpha') {
+      tags[2].alpha = version;
+    }
+    const registry: typeof fetch = async (url, options) =>
+      conflict === 'unavailable' &&
+      String(url).endsWith('analyzer-cli/dist-tags')
+        ? new Response(null, {status: 429})
+        : read(url, options);
+    await expect(
+      npm.promoteLatest(release, true, new Map(), registry, update)
+    ).rejects.toThrow();
+    expect(writes, conflict).toEqual([]);
+  }
+});
+
+test('missing versions and substituted bytes block promotion before any write', async () => {
+  for (const fault of ['missing', 'corrupt']) {
+    const {release, read, manifests, archives, writes, update} = tagRegistry();
+    if (fault === 'missing') {
+      manifests.delete([...manifests.keys()][2]);
+      await expect(
+        npm.published(release, packages[2], undefined, read)
+      ).resolves.toBeUndefined();
+    } else {
+      archives.set([...archives.keys()][2], 'corrupt');
+    }
+    await expect(
+      npm.promoteLatest(release, true, new Map(), read, update)
+    ).rejects.toThrow(
+      fault === 'missing' ? /Missing published/ : /Different npm/
+    );
+    expect(writes).toEqual([]);
+  }
+});
+
+test('latest follows alpha in dependency order and retries skip completed updates', async () => {
+  const {release, target, names, tags, writes, read, update} = tagRegistry();
   await expect(
-    published(
-      request,
-      folder,
-      expected,
-      true,
-      registry(tarball(request, folder))
-    )
-  ).resolves.toBe(true);
+    npm.promoteLatest(release, true, new Map(), read, (name, value) => {
+      if (name === names[1]) {
+        throw new Error('npm denied dist-tag');
+      }
+      update(name, value);
+    })
+  ).rejects.toThrow(/denied/);
+  expect(writes).toEqual([names[0]]);
+  await npm.promoteLatest(release, true, new Map(), read, update);
+  expect(writes).toEqual(names);
+  for (const entry of tags) {
+    expect(entry).toEqual({alpha: target, latest: target});
+  }
+  await npm.promoteLatest(release, true, new Map(), read, update);
+  await npm.promoteLatest(release, false, new Map(), read, update);
+  expect(writes).toEqual(names);
+});
+
+test('a conflict on the last package blocks every update, as does a published release', async () => {
+  const {release, tags, writes, read, update} = tagRegistry();
   await expect(
-    published(request, folder, expected, true, registry('corrupt'))
-  ).rejects.toThrow(/Different npm/);
+    npm.promoteLatest(release, false, new Map(), read, update)
+  ).rejects.toThrow(/published/);
+  for (const latest of ['1.0.0-alpha.11', '1.0.0', '1.0.0-beta.0']) {
+    tags[2].latest = latest;
+    await expect(
+      npm.promoteLatest(release, true, new Map(), read, update)
+    ).rejects.toThrow();
+  }
+  tags[2].alpha = version;
+  tags[2].latest = version;
   await expect(
-    published(
-      request,
-      folder,
-      expected,
-      true,
-      registry(tarball(request, folder), 'other')
-    )
-  ).rejects.toThrow();
+    npm.promoteLatest(release, true, new Map(), read, update)
+  ).rejects.toThrow(/alpha/);
+  expect(writes).toEqual([]);
+});
+
+test('stop before the next write if the workflow or a pending tag changed', async () => {
+  for (const conflict of ['workflow', 'tag']) {
+    const {release, tags, writes, names, read, update, source} = tagRegistry();
+    await expect(
+      npm.promoteLatest(release, true, new Map(), read, (name, value) => {
+        update(name, value);
+        if (conflict === 'workflow') {
+          source.mockImplementation(() => {
+            throw new Error('Workflow changed');
+          });
+        } else {
+          tags[1].latest = '1.0.0';
+        }
+      })
+    ).rejects.toThrow(/changed/);
+    expect(writes).toEqual([names[0]]);
+  }
+});
+
+test('a failed final recheck preserves earlier confirmations and retry skips all writes', async () => {
+  const {release, names, read, update, writes} = tagRegistry();
+  const progress: npm.TagProgress = new Map();
+  const registry: typeof fetch = async (url, options) =>
+    writes.length === packages.length &&
+    String(url).endsWith('cem-analyzer/dist-tags')
+      ? new Response(null, {status: 429})
+      : read(url, options);
+  await expect(
+    npm.promoteLatest(release, true, progress, registry, update)
+  ).rejects.toThrow(/Cannot read npm tags/);
+  expect([...progress.values()]).toEqual([
+    'confirmed earlier, final check failed',
+    'confirmed',
+    'confirmed',
+  ]);
+  await npm.promoteLatest(release, true, new Map(), read, update);
+  expect(writes).toEqual(names);
+});
+
+test('finalization requires registry confirmation of both tags after writing', async () => {
+  const {release, tags, read, update} = tagRegistry();
+  await expect(
+    npm.promoteLatest(release, true, new Map(), read, () => {})
+  ).rejects.toThrow(/Unconfirmed latest/);
+  await expect(
+    npm.promoteLatest(release, true, new Map(), read, (name, value) => {
+      update(name, value);
+      tags[0].alpha = version;
+    })
+  ).rejects.toThrow(/Unexpected alpha/);
 });
 
 test('one dispatch pins the revision and passes artifacts through two approvals', () => {
@@ -545,11 +872,30 @@ test('one dispatch pins the revision and passes artifacts through two approvals'
     actions: 'read',
     'id-token': 'write',
   });
+  expect(stage.steps.at(-1).with).toMatchObject({
+    name: 'approved-${{ github.run_id }}.${{ github.run_attempt }}',
+    path: '${{ runner.temp }}/candidate/candidate.json',
+  });
   expect(draft.needs).toEqual(['preflight', 'stage']);
   expect(finalize.environment).toBe('release');
   expect(finalize.needs).toEqual(['preflight', 'stage', 'draft']);
+  expect(draft.permissions).toEqual({contents: 'write', actions: 'read'});
+  expect(finalize.permissions).toEqual(stage.permissions);
+  expect(finalize.steps.at(-2).id).toBe('publish');
+  expect(finalize.steps.at(-1).if).toContain(
+    "success() || (failure() && steps.publish.outputs.report == 'ready')"
+  );
+
+  expect(JSON.stringify(finalize)).not.toContain('secrets.');
   for (const job of [draft, finalize]) {
-    expect(job.permissions).toEqual({contents: 'write', actions: 'read'});
+    expect(job.steps).toContainEqual(
+      expect.objectContaining({
+        with: expect.objectContaining({
+          name: 'approved-${{ needs.stage.outputs.stage }}',
+          path: '${{ runner.temp }}/approved',
+        }),
+      })
+    );
     expect(job.env.STAGE).toContain('needs.stage.outputs.stage');
     expect(job.env.APPROVAL_DIGEST).toContain('needs.stage.outputs.digest');
   }

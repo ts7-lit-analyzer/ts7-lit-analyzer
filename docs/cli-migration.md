@@ -1,6 +1,6 @@
 # Migrate from lit-analyzer to the TS7 CLI
 
-[Link the CLI](../README.md#link-the-cli) and run it from your project root. The command reads configuration from `tsconfig.json`. You can use it without installing a TypeScript plugin.
+[Install the CLI](../README.md#check-lit-templates) and run it from your project root. The command reads configuration from `tsconfig.json`. You can use it without installing a TypeScript plugin.
 
 ## Update the project settings
 

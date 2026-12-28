@@ -22,7 +22,7 @@ The analyzer checks `circle` in the fragment and `rect` in the inline SVG. A `ci
 
 ## Try the diagnostics
 
-After [linking the CLI](../README.md#link-the-cli), run these commands from your project root. Both should pass for the example above.
+After [installing the CLI](../README.md#check-lit-templates), run these commands from your project root. Both should pass for the example above.
 
 ```sh
 pnpm exec ts7-lit-analyzer src/icon.ts

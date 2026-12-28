@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {promoteLatest, type TagProgress} from '#release-npm';
 import {
   attachments,
   protection,
   assertSameRun,
   digest,
-  packages,
-  published,
-  tarball,
   verifyApproval,
   type RecordOfApproval,
 } from '#release-policy';
@@ -23,12 +21,11 @@ import {
   gh,
   tagExists,
   local,
+  output,
   repository,
   request,
   summary,
 } from '#release-evidence';
-
-const tag = 'v' + request.version;
 
 function verifyRelease(record: RecordOfApproval, release: Release) {
   assert.equal(release.id, record.draft);
@@ -112,7 +109,6 @@ function draft() {
   const release = findRelease();
   assert.ok(release, 'Missing approved draft');
   const {missing, starters} = pendingAssets(record, release);
-  writeFileSync(join(directory, 'candidate.json'), JSON.stringify(record));
 
   for (const [name, id] of starters) {
     const latest = pendingAssets(record, api('releases/' + release.id));
@@ -150,57 +146,80 @@ function draft() {
   );
 }
 
-async function finalize() {
-  const record = approvedRecord();
+export async function finalize(record: RecordOfApproval) {
   protection(api('environments/release'));
   const release = findRelease();
   assert.ok(release && release.id === record.draft, 'Missing approved draft');
-  for (const product of packages) {
-    assert.ok(
-      await published(
-        request,
-        product,
-        record.candidate.hashes[tarball(request, product)],
-        true
-      )
-    );
+
+  function verifyCurrentRelease() {
+    checkSource();
+    const latest: Release = api('releases/' + record.draft);
+    assert.equal(latest.draft, release.draft);
+    assert.equal(latest.immutable, !release.draft);
+    inspect(record, latest);
+    const exists = tagExists();
+    assert.ok(release.draft || exists);
   }
-  checkSource();
-  const latest: Release = api('releases/' + release.id);
-  assert.equal(latest.draft, release.draft);
-  inspect(record, latest);
-  const exists = tagExists();
-  if (!release.draft) {
-    assert.ok(exists && release.immutable);
-  } else {
-    const result: Release = api(
-      'releases/' + release.id,
-      '-X',
-      'PATCH',
-      '-F',
-      'draft=false',
-      '-f',
-      'name=' + tag,
-      '-F',
-      'prerelease=true',
-      '-f',
-      'target_commitish=' + request.product
-    );
-    assert.ok(!result.draft && result.immutable && tagExists());
-    inspect(record, result);
+
+  const progress: TagProgress = new Map();
+  let published = false;
+  try {
+    verifyCurrentRelease();
+    await promoteLatest(record.candidate, release.draft, progress);
+    if (release.draft) {
+      verifyCurrentRelease();
+      const result: Release = api(
+        'releases/' + record.draft,
+        '-X',
+        'PATCH',
+        '-F',
+        'draft=false',
+        '-f',
+        'name=v' + record.candidate.version,
+        '-F',
+        'prerelease=true',
+        '-f',
+        'target_commitish=' + record.candidate.product
+      );
+      assert.ok(!result.draft && result.immutable && tagExists());
+      inspect(record, result);
+    }
+
+    published = true;
+  } finally {
+    reportOutcome(record, progress, published);
   }
-  writeFileSync(
-    join(env.RUNNER_TEMP!, 'outcome.json'),
-    JSON.stringify({
-      request,
-      current,
-      stage: record.stage,
-      release: release.id,
-      outcome: 'published',
-    })
-  );
+}
+
+function reportOutcome(
+  record: RecordOfApproval,
+  progress: TagProgress,
+  published: boolean
+) {
+  const {version, product, preflight} = record.candidate;
+  const recovery =
+    'Check both tags with `npm dist-tag ls <package>` and inspect the GitHub release. Resolve conflicts, then choose **Re-run failed jobs** in this run.';
+  const result = {
+    request: {version, product, preflight},
+    current,
+    stage: record.stage,
+    release: record.draft,
+    progress: Object.fromEntries(progress),
+    ...(published
+      ? {outcome: 'published', tags: {alpha: version, latest: version}}
+      : {outcome: 'failed', recovery}),
+  };
+  writeFileSync(join(env.RUNNER_TEMP!, 'outcome.json'), JSON.stringify(result));
+  output('report', 'ready');
   summary(
-    'Verified immutable prerelease ' + tag + ' at ' + request.product + '.'
+    [
+      `### Release v${version} · ${result.outcome}`,
+      `Commit \`${product}\` · attempt \`${current}\``,
+      '#### npm tags `alpha` and `latest`',
+      ...Array.from(progress, ([name, state]) => `- \`${name}\` — ${state}`),
+      '',
+      published ? 'Verified the immutable GitHub prerelease.' : recovery,
+    ].join('\n')
   );
 }
 
@@ -210,6 +229,6 @@ if (import.meta.main) {
     draft();
   } else {
     assert.equal(operation, 'publish');
-    await finalize();
+    await finalize(approvedRecord());
   }
 }

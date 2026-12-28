@@ -15,9 +15,14 @@ export function digest(path: string) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
-export function inspectReadme(text: string) {
+export function inspectReadme(text: string, folder: string) {
   assert.match(text, /^# .+/);
-  assert.match(text, /^pnpm add .+@alpha$/m);
+  const name = '@ts7-lit-analyzer/' + folder;
+  const example =
+    folder === 'analyzer-cli'
+      ? 'pnpm add -D ' + name + '\npnpm exec ts7-lit-analyzer'
+      : 'pnpm add ' + name;
+  assert.ok(text.includes('\n' + example + '\n'), 'Expected ' + example);
   assert.doesNotMatch(
     text,
     /^#+ (?:Adding a rule|For contributors|Development|Build from source)|pnpm (?:link|build|fixtures:)/im
@@ -108,20 +113,13 @@ export function inspectArchive(path: string, folder: string, version: string) {
     );
   }
   const readme = extract('README.md');
-  inspectReadme(readme);
-  assert.ok(readme.includes(name + '@alpha'));
-  if (folder === 'analyzer-cli') {
-    assert.ok(
-      readme.includes(
-        'pnpm add -D ' + name + '@alpha\npnpm exec ts7-lit-analyzer\n'
-      )
-    );
-  } else if (folder === 'cem-analyzer') {
+  inspectReadme(readme, folder);
+  if (folder === 'cem-analyzer') {
     assert.match(
       readme,
       /createDiscoverySession[\s\S]+byTagName[\s\S]+issues[\s\S]+dispose/
     );
-  } else {
+  } else if (folder === 'analyzer-core') {
     assert.match(
       readme,
       /analyzeFile[\s\S]+diagnostics[\s\S]+issues[\s\S]+indexFile[\s\S]+dispose/

@@ -100,7 +100,7 @@ Each package SHALL expose `test` and its applicable functional categories. The o
 #### Scenario: Run product end-to-end checks
 
 - **WHEN** a contributor runs root `pnpm test:e2e` or the full functional suite
-- **THEN** each package that declares `test:e2e` selects and runs its own scenarios once against prepared artifacts
+- **THEN** each package that declares `test:e2e` selects its own scenarios once against prepared artifacts and runs each once unless a failed native editor scenario qualifies for a CI retry
 - **AND** the workspace verifies offline installation and CLI and editor agreement once
 
 #### Scenario: Focus on one product
@@ -1115,3 +1115,17 @@ A cross-revision discovery rename MAY be compared only with equivalent external 
 
 - **WHEN** the comparison prepares isolated products in either direction
 - **THEN** the installed graph matches the checkout's revision-specific declarations, and no test-only or alternate-path package substitutes for the intended discovery input
+
+### Requirement: Isolated CI retries for native editor scenarios
+
+CI SHALL retry a failed native editor E2E scenario up to twice in a fresh VS Code process and profile. Local runs without CI, installed VSIX checks and CLI comparisons SHALL default to one attempt.
+
+#### Scenario: Transient editor failure
+
+- **WHEN** a native scenario succeeds on a second or third attempt in CI
+- **THEN** the scenario passes without rerunning successful scenarios
+
+#### Scenario: Persistent editor failure
+
+- **WHEN** the same scenario fails three times in CI
+- **THEN** the suite fails and blocks release preflight
