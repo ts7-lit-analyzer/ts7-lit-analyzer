@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a false positive, a missed error, or another analyzer problem.
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: |
+        Share a minimal example via [Lit Playground](https://lit.dev/playground/), a public repository, or a code snippet here.
+        Include any relevant `tsconfig.json` settings. Remove secrets and private data before sharing.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: |
+        Confirm the issue locally, even if you shared code via Lit Playground.
+        List the exact CLI command or the file, cursor position, and actions in VS Code.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include the exact diagnostic and rule ID if available.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: |
+        Include your OS and Lit version, plus the versions relevant to your report.
+        - CLI — analyzer and Node.js
+        - VS Code — editor, ts7-lit-extension, Native Preview, and selected TypeScript SDK
+    validations:
+      required: true
