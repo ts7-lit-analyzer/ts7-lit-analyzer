@@ -18,6 +18,7 @@ if (name === 'vscode-extension') {
           format: 'module',
           source: [
             'export const commands = {};',
+            'export const env = {};',
             'export const workspace = {};',
             'export const window = {};',
             'export const extensions = {}, languages = {}, ExtensionMode = {};',

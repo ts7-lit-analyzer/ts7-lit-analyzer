@@ -27,7 +27,15 @@ import {
   unexpectedStylesheets,
 } from './server-project.js';
 import {ProjectRuntime} from '../host/project-runtime.js';
-import {RunAcceptance, type AnalysisRun} from '../host/run-acceptance.js';
+import {
+  offerSynchronizationRecovery,
+  SynchronizationRetriesExhausted,
+} from '../host/synchronization-warning.js';
+import {
+  RunAcceptance,
+  type AnalysisRun,
+  type RunAcceptanceOptions,
+} from '../host/run-acceptance.js';
 import {
   analyzeScope,
   type Publication,
@@ -38,7 +46,10 @@ import {
 const app = '/app/app.ts';
 const lib = '/lib/count.ts';
 
-function fixture(output?: Publication) {
+function fixture(
+  output?: Publication,
+  offerRecovery?: RunAcceptanceOptions['offerRecovery']
+) {
   const doc = {
     fileName: app,
     uri: 'file:///app/app.ts',
@@ -61,6 +72,7 @@ function fixture(output?: Publication) {
     },
   };
   const acceptance = new RunAcceptance({
+    ...(offerRecovery && {offerRecovery}),
     tracker: {documents: () => documents},
     isDisposed: () => false,
     owns: () => true,
@@ -629,6 +641,100 @@ suite('Canonical server analysis', () => {
     await runtime.release();
     assert.equal(session.disposed, 1);
   });
+
+  test('only current exhausted acquisitions can use the connection warning', async () => {
+    const warnings: number[] = [];
+    let attempts = 0;
+    const {analysis, run, replace, acceptance, errors} = fixture(
+      undefined,
+      async () => {
+        warnings.push(attempts);
+      }
+    );
+    const exhausted = new SynchronizationRetriesExhausted();
+    acceptance.handleFailure({...run, revision: -1}, exhausted);
+    acceptance.handleFailure(
+      run,
+      new ServerSynchronizationError(undefined, 'association')
+    );
+    acceptance.handleFailure(run, new ServerSynchronizationError());
+    acceptance.handleFailure(run, new Error(exhausted.message));
+    assert.deepEqual(warnings, []);
+    run.runtime.reactivating = true;
+    replace(async () => {
+      attempts++;
+      throw new ServerSynchronizationError(lib);
+    });
+    await analysis
+      .execute(run)
+      .catch((error) => acceptance.handleFailure(run, error));
+    assert.deepEqual(warnings, [8]);
+    const sibling = new ProjectRuntime({
+      key: 'other',
+      kind: 'configured',
+      currentDirectory: '/other',
+    });
+    acceptance.handleFailure({...run, runtime: sibling}, exhausted);
+    await Promise.resolve();
+    acceptance.handleFailure(run, exhausted);
+    assert.deepEqual(warnings, [8]);
+    assert.equal(errors.length, 6);
+  }, 10000);
+
+  for (const choice of ['issue', 'dismiss', 'reject', 'restart', 'retired']) {
+    test('synchronization warning action ' + choice, async () => {
+      const effects: string[] = [];
+      const response = Promise.withResolvers<string | undefined>();
+      let offered: Promise<void> | undefined;
+      const {acceptance, run, errors} = fixture(undefined, (current) => {
+        offered = offerSynchronizationRecovery(current, {
+          warn(message, ...items) {
+            assert.match(message, /all projects in this window/);
+            response.resolve(
+              choice === 'issue'
+                ? items[1]
+                : choice === 'dismiss'
+                  ? undefined
+                  : items[0]
+            );
+            return response.promise;
+          },
+          async execute(command) {
+            effects.push(command);
+            if (choice === 'reject') throw new Error('Restart failed');
+          },
+          async open(uri) {
+            effects.push(uri.toString());
+            return true;
+          },
+        });
+        return offered;
+      });
+      const failure = new SynchronizationRetriesExhausted();
+      acceptance.handleFailure(run, failure);
+      if (choice === 'retired') run.runtime.resident = false;
+      assert.ok(offered);
+      if (choice === 'reject') {
+        await assert.rejects(offered, /Restart failed/);
+        assert.deepEqual(errors, [
+          'analysis.failed',
+          'synchronization.recoveryFailed',
+        ]);
+      } else {
+        await offered;
+      }
+      assert.equal(run.runtime.error, failure.message);
+      if (choice === 'issue') {
+        assert.deepEqual(effects, [
+          'https://github.com/microsoft/TypeScript/issues/66082',
+        ]);
+      } else if (choice === 'dismiss' || choice === 'retired') {
+        assert.deepEqual(effects, []);
+      } else {
+        assert.deepEqual(effects, ['typescript.native-preview.restart']);
+      }
+    });
+  }
 
   test('cancellation stops synchronization retries', async () => {
     const controller = new AbortController();

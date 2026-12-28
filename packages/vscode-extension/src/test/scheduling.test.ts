@@ -18,6 +18,8 @@ import {
   type CoordinatorSettings,
   type CoordinatorLogger,
 } from '../host/coordinator.js';
+import {offerSynchronizationRecovery} from '../host/synchronization-warning.js';
+import type {CoordinatorOptions} from '../host/coordinator.js';
 import {ProjectRuntime} from '../host/project-runtime.js';
 import {MarkupFolding} from '../host/markup-folding.js';
 import {observedPaths} from '../host/project-inputs.js';
@@ -88,7 +90,8 @@ function pause() {
 async function scheduling(
   options = settings,
   initial = 'initial',
-  logger?: CoordinatorLogger
+  logger?: CoordinatorLogger,
+  offerRecovery?: CoordinatorOptions['offerRecovery']
 ) {
   const uri = Uri.file('/app/app.ts');
   let document: TrackedDocument = {
@@ -118,6 +121,7 @@ async function scheduling(
   const coordinator = new EditorAnalysisCoordinator({
     settings: options,
     ...(logger && {logger}),
+    offerRecovery,
     router,
     server: {
       current: () => true,
@@ -207,9 +211,10 @@ function subscription(inputs: ServerProjectInputs) {
 async function observedTabs(
   options = settings,
   initial = 'initial',
-  logger?: CoordinatorLogger
+  logger?: CoordinatorLogger,
+  offerRecovery?: CoordinatorOptions['offerRecovery']
 ) {
-  const controls = await scheduling(options, initial, logger);
+  const controls = await scheduling(options, initial, logger, offerRecovery);
   const {coordinator, uri, starts} = controls;
   const tracker = coordinator['tracker'];
   const host = coordinator['host']!;
@@ -1049,9 +1054,17 @@ suite('Editor scheduling with a controlled clock', () => {
 
   for (const failure of ['lag', 'rule error']) {
     test('one attempt budget for a current ' + failure, async () => {
-      const {coordinator, host, session, edit, runtime} = await observedTabs();
+      const warnings: number[] = [];
+      let attempts = 0;
+      const {coordinator, host, session, edit, runtime} = await observedTabs(
+        settings,
+        'initial',
+        undefined,
+        async () => {
+          warnings.push(attempts);
+        }
+      );
       try {
-        let attempts = 0;
         const refresh = host.connection.refreshProject;
         host.connection.refreshProject = async (...args) => {
           attempts++;
@@ -1065,6 +1078,7 @@ suite('Editor scheduling with a controlled clock', () => {
         clock.tick(500);
         await coordinator.idle();
         assert.equal(attempts, failure === 'lag' ? 5 : 1);
+        assert.deepEqual(warnings, failure === 'lag' ? [5] : []);
         assert.match(
           runtime.error ?? '',
           failure === 'lag' ? /synchronized/ : /test rule failed/
@@ -1074,6 +1088,97 @@ suite('Editor scheduling with a controlled clock', () => {
       }
     });
   }
+
+  test('a pending synchronization warning allows recovery and ignores a late restart', async () => {
+    const choice = Promise.withResolvers<string>();
+    const actions: string[] = [];
+    let warning: Promise<void> | undefined;
+    const {coordinator, edit, publications} = await scheduling(
+      settings,
+      'initial',
+      undefined,
+      (current) => {
+        warning = offerSynchronizationRecovery(current, {
+          warn: (_, ...items) => {
+            actions.push(...items);
+            return choice.promise;
+          },
+          async execute(command) {
+            actions.push(command);
+          },
+          async open() {
+            return assert.fail('Unexpected link');
+          },
+        });
+        return warning;
+      }
+    );
+    const host = coordinator['host']!;
+    try {
+      const refresh = host.connection.refreshProject;
+      host.connection.refreshProject = async () => {
+        throw new ServerSynchronizationError();
+      };
+      edit('lag');
+      clock.tick(500);
+      await coordinator.idle();
+      assert.deepEqual(actions, [
+        'Restart TS Server',
+        'View TypeScript Issue #66082',
+      ]);
+      assert.deepEqual(publications, []);
+      host.connection.refreshProject = refresh;
+      edit('recovered');
+      clock.tick(500);
+      await coordinator.idle();
+      assert.deepEqual(publications, ['recovered']);
+      choice.resolve(actions[0]!);
+      await warning;
+      assert.equal(actions.length, 2);
+    } finally {
+      choice.resolve('');
+      await coordinator.dispose();
+    }
+  });
+
+  test('a replacement connection can warn and the old choice cannot restart it', async () => {
+    const choices: (() => boolean)[] = [];
+    const hold = pause();
+    const connect = async () => {
+      const session = await scheduling(
+        settings,
+        'initial',
+        undefined,
+        async (current) => {
+          choices.push(current);
+          await hold.wait();
+        }
+      );
+      session.coordinator['host']!.connection.refreshProject = async () => {
+        throw new ServerSynchronizationError();
+      };
+      session.edit('lag');
+      clock.tick(500);
+      await session.coordinator.idle();
+      return session.coordinator;
+    };
+    const previous = await connect();
+    try {
+      assert.equal(choices[0]?.(), true);
+    } finally {
+      await previous.dispose();
+    }
+    const replacement = await connect();
+    try {
+      assert.deepEqual(
+        choices.map((current) => current()),
+        [false, true]
+      );
+    } finally {
+      hold.release();
+      await replacement.dispose();
+    }
+  });
 
   test('two owners can run, a blocked sibling cannot consume a slot and failure releases it', async () => {
     const {coordinator, scheduler} = await scheduling();

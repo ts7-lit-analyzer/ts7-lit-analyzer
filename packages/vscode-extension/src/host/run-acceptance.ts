@@ -2,6 +2,7 @@ import type {RegistryView} from '@ts7-lit-analyzer/analyzer-core';
 
 import type {DocumentTracker, TrackedDocument} from './documents.js';
 import type {CoordinatorLogger} from './logging.js';
+import {SynchronizationRetriesExhausted} from './synchronization-warning.js';
 import {affected} from './project-inputs.js';
 import type {ProjectRuntime} from './project-runtime.js';
 
@@ -21,6 +22,8 @@ export interface RunAcceptanceOptions {
   isDeferred?(uri: string): boolean;
   owns(runtime: ProjectRuntime): boolean;
   logger: CoordinatorLogger;
+  lifetime?: AbortSignal;
+  offerRecovery?(current: () => boolean): Promise<void>;
 }
 
 /** Decides whether an analysis run and its candidate view remain current. */
@@ -30,6 +33,8 @@ export class RunAcceptance {
   private readonly owns: RunAcceptanceOptions['owns'];
   private readonly isDisposed: () => boolean;
   private readonly logger: CoordinatorLogger;
+  private readonly lifetime: AbortSignal | undefined;
+  private offerRecovery: RunAcceptanceOptions['offerRecovery'];
 
   constructor(options: RunAcceptanceOptions) {
     this.tracker = options.tracker;
@@ -37,6 +42,8 @@ export class RunAcceptance {
     this.owns = options.owns;
     this.isDeferred = options.isDeferred;
     this.logger = options.logger;
+    this.lifetime = options.lifetime;
+    this.offerRecovery = options.offerRecovery;
   }
 
   captureVersions(): DocumentVersions {
@@ -143,6 +150,43 @@ export class RunAcceptance {
         projectKey: runtime.association.key,
         error: runtime.error,
       });
+      if (
+        error instanceof SynchronizationRetriesExhausted &&
+        this.offerRecovery
+      ) {
+        const offer = this.offerRecovery;
+        this.offerRecovery = undefined;
+        void presentRecovery(
+          offer,
+          this.lifetime,
+          this.logger,
+          () =>
+            this.isCurrent(run) &&
+            runtime.openFiles.size > 0 &&
+            runtime.error === error.message
+        );
+      }
     }
+  }
+}
+
+// A notification can outlive its coordinator in the notification center.
+async function presentRecovery(
+  offer: NonNullable<RunAcceptanceOptions['offerRecovery']>,
+  lifetime: AbortSignal | undefined,
+  logger: CoordinatorLogger,
+  current: (() => boolean) | undefined
+) {
+  const release = () => {
+    current = undefined;
+  };
+  lifetime?.addEventListener('abort', release, {once: true});
+  try {
+    await offer(() => current?.() ?? false);
+  } catch {
+    if (!lifetime?.aborted) logger.error('synchronization.recoveryFailed');
+  } finally {
+    lifetime?.removeEventListener('abort', release);
+    release();
   }
 }

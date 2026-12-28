@@ -175,6 +175,7 @@ The extension can warn about a missing component import in strict mode. You stil
 
 - **No template errors** — Check the selected SDK and `server.ready`. For `project.unavailable`, check that your file belongs to the TypeScript project.
 - **Results disappear while editing** — If you use `onSave`, save the file. If `analysis.failed` persists, restart the TypeScript server.
+- **TypeScript could not synchronize project files** — After repeated attempts, Lit offers **Restart TS Server** once per connection. Restarting affects all projects in this window. The other button opens [TypeScript issue 66082 about new files shared by two projects](https://github.com/microsoft/TypeScript/issues/66082). You can also dismiss the warning and use **TypeScript: Restart TS Server** later.
 - **Only some checks run** — Look for `analysis.incomplete` or `discovery.incomplete` in Output. Set the logging level to `verbose` to see which checks were skipped.
 - **Your settings have no effect** — Look for `configuration.invalid` in Output. The editor uses defaults until you fix and save the configuration.
 

@@ -43,7 +43,7 @@ import {ProjectRunExecutor} from './project-run-executor.js';
 import type {ProjectRouter} from './project-router.js';
 import {ProjectAssociationRegistry} from './project-association-registry.js';
 import type {NameAnswer} from './editor-changes.js';
-import {RunAcceptance} from './run-acceptance.js';
+import {RunAcceptance, type RunAcceptanceOptions} from './run-acceptance.js';
 
 export type {CoordinatorLogger} from './logging.js';
 
@@ -88,6 +88,7 @@ export interface CoordinatorOptions {
   server?: ServerHost;
   settings: CoordinatorSettings;
   logger?: CoordinatorLogger;
+  offerRecovery?: RunAcceptanceOptions['offerRecovery'];
   createSession?(
     options: DiscoveryOptions & {eagerness: 'lazy'}
   ): Promise<LazyRegistrySession>;
@@ -163,6 +164,8 @@ export class EditorAnalysisCoordinator implements Disposable {
     });
     const acceptance = new RunAcceptance({
       tracker: this.tracker,
+      lifetime: this.lifetime.signal,
+      ...(options.offerRecovery && {offerRecovery: options.offerRecovery}),
       isDeferred: (uri) => this.deferredInputs.has(uri),
       owns: (runtime) =>
         (!this.host || this.host.current()) &&

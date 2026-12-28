@@ -26,6 +26,7 @@ import {registerHtmlFormatting} from './host/html-formatting.js';
 import {LitProviders} from './host/providers.js';
 import {applyQuickFix} from './host/quick-fixes.js';
 import {StylesheetProviders} from './host/stylesheet-providers.js';
+import {offerSynchronizationRecovery} from './host/synchronization-warning.js';
 import {readSettings} from './host/settings.js';
 
 export interface ExtensionApi {
@@ -106,6 +107,7 @@ export async function activate(
         output: providers,
       },
       settings: readSettings(),
+      offerRecovery: offerSynchronizationRecovery,
       logger,
     });
     coordinator.initialize();

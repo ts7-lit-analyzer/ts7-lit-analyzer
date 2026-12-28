@@ -10,6 +10,7 @@ import type {ServerConnection} from '@ts7-lit-analyzer/analyzer-core/server';
 import type {TrackedDocument} from '../src/host/documents.js';
 import type {ConnectionState} from '../src/host/native-connection.js';
 import type {NativeProjectAssociation} from '../src/host/native-project-router.js';
+import {offerSynchronizationRecovery} from '../src/host/synchronization-warning.js';
 import {compareCanonicalReads} from './canonical.js';
 import {ProjectAssociationRegistry} from '../src/host/project-association-registry.js';
 import {NativeConnection} from '../src/host/native-connection.js';
@@ -445,7 +446,16 @@ export async function run() {
     const retained = await resident.templates.analyzeFile(consumer.fileName);
     assert.deepEqual(retained.issues, []);
     assert.deepEqual(retained.diagnostics, []);
-    await vscode.commands.executeCommand('typescript.native-preview.restart');
+    await offerSynchronizationRecovery(() => owner.current() === previous, {
+      async warn(_message, ...actions) {
+        assert.equal(actions[0], 'Restart TS Server');
+        return actions[0];
+      },
+      execute: (command) => vscode.commands.executeCommand(command),
+      async open() {
+        return assert.fail('Unexpected external link');
+      },
+    });
     await eventually(
       'ready replacement connection',
       () =>
