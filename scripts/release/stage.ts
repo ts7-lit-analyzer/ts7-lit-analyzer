@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
-import {readFileSync, writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {published, stagePackage} from '#release-npm';
 import {
   digest,
   protection,
   reconciliation,
   packages,
-  published,
   receipt,
   recovery,
   stageResult,
@@ -136,7 +135,11 @@ async function reserve() {
       }
     }
 
-    plan[product] = recovery(previousReceipt, live, decisions?.[product]);
+    plan[product] = recovery(
+      previousReceipt,
+      live !== undefined,
+      decisions?.[product]
+    );
   }
 
   const reserved: Release =
@@ -218,42 +221,7 @@ function upload(product: Product, send: boolean) {
 
   checkSource();
   const archive = join(directory, tarball(candidate, product));
-  if (candidate.version !== '1.0.0-alpha.0') {
-    assert.ok(!env.NODE_AUTH_TOKEN, 'Only OIDC is allowed after bootstrap');
-  }
-  if (!env.NODE_AUTH_TOKEN) {
-    assert.ok(env.ACTIONS_ID_TOKEN_REQUEST_URL);
-    delete env.NODE_AUTH_TOKEN;
-  }
-  const config = join(env.RUNNER_TEMP!, 'stage.npmrc');
-  writeFileSync(
-    config,
-    env.NODE_AUTH_TOKEN
-      ? '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n'
-      : '',
-    {mode: 0o600}
-  );
-  const result = execFileSync(
-    'pnpm',
-    [
-      'stage',
-      'publish',
-      archive,
-      '--npmrc-auth-file',
-      config,
-      '--registry',
-      'https://registry.npmjs.org/',
-      '--access',
-      'public',
-      '--tag',
-      'alpha',
-      '--provenance',
-      '--ignore-scripts',
-      '--no-git-checks',
-      '--json',
-    ],
-    {encoding: 'utf8', timeout: 120000}
-  );
+  const result = stagePackage(archive, candidate.version);
   record(
     receipt(
       candidate,

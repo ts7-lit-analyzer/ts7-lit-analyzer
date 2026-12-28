@@ -3,7 +3,7 @@
 Install the analyzer in your Lit project.
 
 ```sh
-pnpm add @ts7-lit-analyzer/analyzer-core@alpha
+pnpm add @ts7-lit-analyzer/analyzer-core
 ```
 
 Run this ES module from the directory containing your `tsconfig.json`. Pass the path to a project file as the first argument, for example `node check.mjs src/view.ts`.

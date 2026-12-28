@@ -1,7 +1,7 @@
 # Discover Web Components with TypeScript 7
 
 ```sh
-pnpm add @ts7-lit-analyzer/cem-analyzer@alpha
+pnpm add @ts7-lit-analyzer/cem-analyzer
 ```
 
 Run this standalone ES module with Node.js. The example creates an in-memory project with one custom element.

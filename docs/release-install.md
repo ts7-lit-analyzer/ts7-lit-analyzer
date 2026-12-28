@@ -3,7 +3,7 @@
 Use Node.js 26 and pnpm 12 in a Lit project with a `tsconfig.json`.
 
 ```sh
-pnpm add -D @ts7-lit-analyzer/analyzer-cli@alpha
+pnpm add -D @ts7-lit-analyzer/analyzer-cli
 pnpm exec ts7-lit-analyzer
 ```
 

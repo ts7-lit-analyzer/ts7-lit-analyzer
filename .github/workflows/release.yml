@@ -136,7 +136,7 @@ jobs:
     needs: [preflight, stage]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions: &release-permissions
+    permissions:
       contents: write
       actions: read
     env: &evidence
@@ -164,15 +164,20 @@ jobs:
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions: *release-permissions
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
     env: *evidence
     steps:
       - *checkout
       - *node
       - *approved
-      - env: *api
+      - id: publish
+        env: *api
         run: node scripts/release/finalize.ts publish
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ success() || (failure() && steps.publish.outputs.report == 'ready') }}
         with:
           name: outcome-${{ github.run_id }}.${{ github.run_attempt }}
           path: ${{ runner.temp }}/outcome.json

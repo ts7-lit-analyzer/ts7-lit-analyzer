@@ -10,6 +10,7 @@
     "node": ">=26 <27"
   },
   "imports": {
+    "#release-npm": "./scripts/release/npm.ts",
     "#release-policy": "./scripts/release/policy.ts",
     "#release-evidence": "./scripts/release/evidence.ts"
   },

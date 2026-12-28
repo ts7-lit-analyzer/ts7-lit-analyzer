@@ -4,10 +4,10 @@
 
 ## Check your project
 
-From a Lit project with a tsconfig.json, install the alpha and check the project. A clean project reports zero problems and exits with status 0.
+From the root of a Lit project with a `tsconfig.json`, install the CLI and run it. A clean project reports zero problems and exits with status 0.
 
 ```sh
-pnpm add -D @ts7-lit-analyzer/analyzer-cli@alpha
+pnpm add -D @ts7-lit-analyzer/analyzer-cli
 pnpm exec ts7-lit-analyzer
 ```
 
