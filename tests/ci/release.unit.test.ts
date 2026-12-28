@@ -803,18 +803,75 @@ test('a failed final recheck preserves earlier confirmations and retry skips all
   expect(writes).toEqual(names);
 });
 
-test('finalization requires registry confirmation of both tags after writing', async () => {
-  const {release, tags, read, update} = tagRegistry();
-  await expect(
-    npm.promoteLatest(release, true, new Map(), read, () => {})
-  ).rejects.toThrow(/Unconfirmed latest/);
-  await expect(
-    npm.promoteLatest(release, true, new Map(), read, (name, value) => {
-      update(name, value);
-      tags[0].alpha = version;
-    })
-  ).rejects.toThrow(/Unexpected alpha/);
+function mockRetryTimers({onTestFinished}: TestContext) {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  return Date.now();
+}
+
+test('wait for a stale latest to catch up before writing the next tag', async (context) => {
+  const start = mockRetryTimers(context);
+  const {release, names, writes, read, update, tags} = tagRegistry();
+  const previous = {...tags[0]};
+  let staleReads = 0;
+  const registry: typeof fetch = async (url, options) => {
+    if (
+      writes.length &&
+      String(url).endsWith('cem-analyzer/dist-tags') &&
+      staleReads < 2
+    ) {
+      expect(writes).toEqual([names[0]]);
+      staleReads++;
+      return Response.json(previous);
+    }
+    return read(url, options);
+  };
+  await Promise.all([
+    npm.promoteLatest(release, true, new Map(), registry, update),
+    vi.runAllTimersAsync(),
+  ]);
+  expect(staleReads).toBe(2);
+  expect(Date.now() - start).toBe(3000);
+  expect(writes).toEqual(names);
 });
+
+test('persistent stale latest leaves one write unconfirmed and stops promotion', async (context) => {
+  const start = mockRetryTimers(context);
+  const {release, names, read} = tagRegistry();
+  const update = vi.fn();
+  const progress: npm.TagProgress = new Map();
+  const result = expect(
+    npm.promoteLatest(release, true, progress, read, update)
+  ).rejects.toThrow(/Unconfirmed latest/);
+  await Promise.all([result, vi.runAllTimersAsync()]);
+  expect(update).toHaveBeenCalledExactlyOnceWith(names[0], release.version);
+  expect(Date.now() - start).toBe(31000);
+  expect([...progress.values()]).toEqual([
+    'unconfirmed',
+    'not attempted',
+    'not attempted',
+  ]);
+});
+
+test.each(['alpha', 'latest'] as const)(
+  'a conflicting %s after writing stops immediately',
+  async (tag) => {
+    const {release, names, tags, writes, read, reads, update} = tagRegistry();
+    await expect(
+      npm.promoteLatest(release, true, new Map(), read, (name, value) => {
+        reads.length = 0;
+        update(name, value);
+        tags[0][tag] = '1.0.0';
+      })
+    ).rejects.toThrow(
+      tag === 'alpha' ? /Unexpected alpha/ : /Unconfirmed latest/
+    );
+    expect(writes).toEqual([names[0]]);
+    expect(reads).toHaveLength(1);
+  }
+);
 
 test('one dispatch pins the revision and passes artifacts through two approvals', () => {
   const workflow = parse(readFileSync('.github/workflows/release.yml', 'utf8'));

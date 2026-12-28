@@ -185,12 +185,15 @@ export async function promoteLatest(
     return;
   }
 
-  async function confirm(name: string) {
-    assert.equal(
-      await readLatest(name),
-      version,
-      'Unconfirmed latest for ' + name
-    );
+  async function confirm(name: string, delays: number[] = []) {
+    let latest = await readLatest(name);
+    for (const ms of delays) {
+      // Wait only while npm still returns the value seen before the write.
+      if (latest !== pending.get(name)) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, ms));
+      latest = await readLatest(name);
+    }
+    assert.equal(latest, version, 'Unconfirmed latest for ' + name);
   }
 
   for (const [name, previous] of pending) {
@@ -205,7 +208,7 @@ export async function promoteLatest(
       );
       progress.set(name, 'unconfirmed');
       update(name, version);
-      await confirm(name);
+      await confirm(name, [1000, 2000, 4000, 8000, 16000]);
     }
   }
 
