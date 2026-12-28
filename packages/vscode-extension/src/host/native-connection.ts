@@ -6,7 +6,7 @@ import {
   type ServerConnection,
 } from '@ts7-lit-analyzer/analyzer-core/server';
 
-const minimum = '7.1.0-beta';
+export const minimumTypeScriptVersion = '7.1.2';
 
 export function checkSDK(version: unknown): void {
   if (
@@ -14,12 +14,12 @@ export function checkSDK(version: unknown): void {
     !/^\d/.test(version) ||
     version.trim() !== version ||
     !semver.valid(version) ||
-    semver.lt(version, minimum)
+    semver.lt(version, minimumTypeScriptVersion)
   ) {
     const detected =
       typeof version === 'string' && version ? version : 'unknown';
     throw new Error(
-      `Active TypeScript SDK: ${detected}. Select TypeScript ${minimum} or newer in native-preview using the version picker or js/ts.tsdk.path.`
+      `Active TypeScript SDK: ${detected}. Select TypeScript ${minimumTypeScriptVersion} or newer in native-preview using the version picker or js/ts.tsdk.path.`
     );
   }
 }

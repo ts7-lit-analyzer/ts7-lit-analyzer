@@ -6,7 +6,7 @@ import {API} from 'typescript/async';
 const opening = new AsyncLocalStorage<AbortController>();
 const sockets = channel('net.client.socket');
 
-/** The beta client has no close event and can leave an outstanding RPC pending
+/** The TypeScript client has no close event and can leave an outstanding RPC pending
  * on EOF. Observe only the socket created in this handshake's async context. */
 export async function openPipe(pipe: string) {
   const closed = new AbortController();

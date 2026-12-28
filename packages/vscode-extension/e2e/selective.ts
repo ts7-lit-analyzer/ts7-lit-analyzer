@@ -70,11 +70,14 @@ async function features(doc: vscode.TextDocument, type: string | undefined) {
 }
 
 async function canonical(
-  api: API<true>,
+  host: TestHost,
   consumer: vscode.TextDocument,
   path: string,
   text: string
 ) {
+  const server = host.testing.connection();
+  assert.ok(server);
+  const api = (server as typeof server & {client: API<true>}).client;
   let reads = 0;
   await until('canonical change', async () => {
     const snapshot = await api.getCurrentLanguageServerSnapshot();
@@ -395,13 +398,7 @@ export async function run() {
         ] as const) {
           reset();
           await writeFile(path, text, {flag: 'r+'});
-          if (probe)
-            await canonical(
-              (server as typeof server & {client: API<true>}).client,
-              app,
-              path,
-              text
-            );
+          if (probe) await canonical(host, app, path, text);
           if (baseline) await delay(1200);
           else
             await until(
@@ -424,13 +421,7 @@ export async function run() {
           }
         }
       }
-      if (baseline)
-        await canonical(
-          (server as typeof server & {client: API<true>}).client,
-          app,
-          path,
-          initial
-        );
+      if (baseline) await canonical(host, app, path, initial);
     }
     if (!baseline) await verifyNonImports(host, residents[0]);
   } finally {
@@ -531,7 +522,7 @@ async function verifyNonImports(host: TestHost, runtime: ProjectRuntime) {
   const version = doc.version;
   await verify(
     'registration already listed by another project',
-    () => createSharedRegistration(host, runtime, added, initial),
+    () => createSharedRegistration(host, runtime, doc, added, initial),
     'boolean'
   );
   assert.equal(doc.version, version);
@@ -548,6 +539,7 @@ async function verifyNonImports(host: TestHost, runtime: ProjectRuntime) {
 async function createSharedRegistration(
   host: TestHost,
   consumer: ProjectRuntime,
+  document: vscode.TextDocument,
   file: string,
   text: string
 ) {
@@ -570,6 +562,10 @@ async function createSharedRegistration(
     await until('registration creation event', () =>
       notifications.some((event) => event.structural)
     );
+    // Opening the observer before TS 7.1.2 processes the glob change can
+    // leave the native consumer program missing this root. Wait for the
+    // server only. Lit must still have its old membership until replay.
+    await canonical(host, document, file, text);
     const observer = await open('observer/index.ts', vscode.ViewColumn.Three);
     const other = await until('observer project', () => {
       const key = owner.associations.get(observer.uri.toString(true)) ?? '';

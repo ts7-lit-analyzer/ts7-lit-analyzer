@@ -137,7 +137,7 @@ export async function verifySdk(events: Sdk[], after: number) {
   const sdk = await until('active SDK', () =>
     events.length > after ? events.at(-1) : undefined
   );
-  assert.equal(sdk.version, '7.1.0-beta');
+  assert.equal(sdk.version, '7.1.2');
   assert.equal(sdk.isCurrent(), true);
   assert.ok(sdk.packageJsonPath);
   assert.equal(

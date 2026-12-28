@@ -129,7 +129,7 @@ Each package SHALL expose `test` and its applicable functional categories. The o
 
 ### Requirement: Reproducible editor integration
 
-The project SHALL provide a local real Extension Development Host suite with pinned VS Code, native-preview and TypeScript `7.1.0-beta`. It SHALL verify the running combination and actual API pipe, using isolated user data and extension directories. A missing prerequisite, incompatible runtime or unproven synchronization MUST yield an explicit failed verification and a reproducible blocker.
+The project SHALL provide a local real Extension Development Host suite with pinned VS Code, native-preview and TypeScript `7.1.2`. It SHALL verify the running combination and actual API pipe, using isolated user data and extension directories. A missing prerequisite, incompatible runtime or unproven synchronization MUST yield an explicit failed verification and a reproducible blocker.
 
 #### Scenario: Explicit SDK selection
 

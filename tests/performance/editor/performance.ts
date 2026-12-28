@@ -225,7 +225,7 @@ export async function run() {
       performance.timeOrigin + first.end - Number(process.env.LIT_PERF_LAUNCH),
     ];
     const sdk = events.at(-1);
-    assert.equal(sdk?.version, '7.1.0-beta');
+    assert.equal(sdk?.version, '7.1.2');
     assert.equal(
       await realpath(sdk.packageJsonPath),
       await realpath(join(requiredEnv('LIT_PERF_SDK'), 'package.json'))

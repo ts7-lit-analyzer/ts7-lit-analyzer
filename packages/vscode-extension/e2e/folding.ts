@@ -45,7 +45,7 @@ async function verifyFolding(host: TestHost, ordinary: vscode.TextDocument) {
 
   try {
     assert.equal(read(ordinary), undefined);
-    assert.deepEqual(await combined(ordinary), [[0, 1]]);
+    assert.deepEqual(await combined(ordinary), [[0, 2]]);
     const config = await vscode.workspace.openTextDocument(
       vscode.Uri.joinPath(ordinary.uri, '..', 'tsconfig.json')
     );
@@ -76,7 +76,7 @@ async function verifyFolding(host: TestHost, ordinary: vscode.TextDocument) {
     const shared = native.filter(([line]) => line === 17);
     assert.equal(shared.length, 1);
     assert.ok([23, 24].includes(shared[0]![1]!));
-    for (const [start, end] of [[1, 15], [2, 14], ...expected]) {
+    for (const [start, end] of [[1, 16], [2, 14], ...expected]) {
       if (start !== 17) {
         assert.ok(
           native.some(([a, b]) => a === start && b === end),

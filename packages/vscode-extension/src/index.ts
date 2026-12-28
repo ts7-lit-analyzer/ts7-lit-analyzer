@@ -16,6 +16,7 @@ import {
 import {editorFile, isSupported} from './host/documents.js';
 import {ExtensionLogger} from './host/logging.js';
 import {
+  minimumTypeScriptVersion,
   NativeConnection,
   type ConnectionState,
 } from './host/native-connection.js';
@@ -131,8 +132,7 @@ export async function activate(
   } catch {
     providers.startup.unavailable();
     logger.error('server.unavailable', {
-      message:
-        'Install and enable TypeScript Native Preview with TypeScript 7.1.0-beta or newer, then reload the window.',
+      message: `Install and enable TypeScript Native Preview with TypeScript ${minimumTypeScriptVersion} or newer, then reload the window.`,
     });
   }
 

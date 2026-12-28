@@ -19,7 +19,7 @@ Change a component's API and see which open templates need an update **before yo
 
 ## Enable template checks
 
-You'll need desktop VS Code **1.140.0 or later in the 1.x series** and a compatible TypeScript SDK **7.1.0-beta or newer**.
+You'll need desktop VS Code **1.140.0 or later in the 1.x series** and a compatible TypeScript SDK **7.1.2 or newer**.
 
 1. Install [TypeScript Native Preview](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview) in VS Code.
 2. Open [GitHub Releases](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases). Under **Assets**, download the `.vsix` file for the Lit extension.

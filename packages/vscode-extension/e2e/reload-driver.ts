@@ -314,7 +314,7 @@ async function run(context: vscode.ExtensionContext) {
     assert.ok(cold.startupMs && cold.startupMs > 0);
     assert.equal(initialized.length, 1);
     assert.ok(initialized[0].isCurrent());
-    assert.equal(initialized[0].version, '7.1.0-beta');
+    assert.equal(initialized[0].version, '7.1.2');
     await single();
     const warm = await until('warm ' + mode, () => responses()[1]);
     assert.equal(warm.outcome, 'returned');

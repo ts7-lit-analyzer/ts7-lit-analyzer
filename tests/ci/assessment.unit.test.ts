@@ -139,7 +139,7 @@ test('assessment binds the two commit identities and the exact scenario set', as
       node: process.version,
       platform: process.platform,
       arch: process.arch,
-      typescript: '7.1.0-beta',
+      typescript: '7.1.2',
       cpu: 'fixture',
       repeats: 20,
       largeEditRepeats: 4,

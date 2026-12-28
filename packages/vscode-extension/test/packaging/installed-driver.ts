@@ -731,7 +731,7 @@ async function verify() {
     assert.ok(extension.isActive);
     assert.ok(!('testing' in host));
     const sdk = await until('active SDK', () => events.at(-1));
-    assert.equal(sdk.version, '7.1.0-beta');
+    assert.equal(sdk.version, '7.1.2');
     assert.ok(sdk.isCurrent() && sdk.packageJsonPath);
     assert.equal(
       await realpath(sdk.packageJsonPath),
