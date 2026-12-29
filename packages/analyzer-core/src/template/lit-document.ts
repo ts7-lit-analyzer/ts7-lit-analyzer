@@ -21,6 +21,7 @@ import {
 } from './html-scanner.js';
 import {
   mapTemplate,
+  virtualCharacterIndex,
   mapVirtualPosition,
   type SourceMapping,
 } from './source-map.js';
@@ -104,13 +105,52 @@ export interface LitDocumentOptions {
   uncertainExpressionIndexes?: readonly number[];
 }
 
+/** Escapes and verified static names can identify an owner even without an exact tag range. */
+export function staticReceiver(
+  document: LitTemplateDocument,
+  startTagStart: number,
+  tagName: string
+) {
+  const start = startTagStart + 1;
+  const end = start + tagName.length;
+  const {mappings} = document;
+  let index = virtualCharacterIndex(mappings, start);
+  while (index < mappings.length && mappings[index].virtualRange.start < end) {
+    if (mappings[index].kind === 'interpolation') {
+      return false;
+    }
+
+    index++;
+  }
+
+  return true;
+}
+
+const markerPrefix = '__ts7_lit_';
+
+/** Only marker-like names can contain a dynamic segment. An escaped or
+ * static Lit name need not have an exact source range. */
+export function bindingTag(
+  document: LitTemplateDocument,
+  binding: LitBindingRecord
+) {
+  const tag = binding.elementTagName;
+  if (!tag?.includes(markerPrefix)) return tag;
+  const owner = document.elements.find(
+    (item) => item.elementId === binding.elementId
+  );
+  return owner && staticReceiver(document, owner.startTagRange.start, tag)
+    ? tag
+    : undefined;
+}
+
 export function createExpressionMarkers(
   record: TaggedTemplateRecord
 ): string[] {
   const staticText = record.staticSegments
     .map((segment) => segment.cookedText ?? segment.rawText)
     .join('');
-  let prefix = '__ts7_lit_';
+  let prefix = markerPrefix;
   while (staticText.includes(prefix)) prefix = `_${prefix}`;
   return record.expressions.map((_, index) => `${prefix}${index}__`);
 }

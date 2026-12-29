@@ -378,6 +378,8 @@ async function effectiveOutput(checks: BindingContext, type: Type) {
   }
 
   const result = await calls[0].getReturnType();
+  // Error types also carry Any. Let resolve report missing type evidence.
+  if (result.isErrorType()) return result;
   if (await result.getProperty('then')) {
     return;
   }

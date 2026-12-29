@@ -5,7 +5,11 @@ import {
   classifyBooleanSource,
   eventListenerCompatibility,
 } from '../lit-binding.js';
-import type {LitBindingRecord, LitTemplateDocument} from '../lit-document.js';
+import {
+  bindingTag,
+  type LitBindingRecord,
+  type LitTemplateDocument,
+} from '../lit-document.js';
 import type {SemanticContext} from './context.js';
 import type {Targets} from './targets.js';
 import type {SourceRange} from '../../contracts.js';
@@ -60,6 +64,21 @@ export type ValueFacts =
     }
   | AttributeFacts;
 
+function coverageMessage({document, binding, name}: Part) {
+  const {kind, elementId} = binding;
+  if (kind !== 'child' && kind !== 'element')
+    return `Cannot establish ${kind} semantics for '${name}'.`;
+  if (!elementId && kind === 'child')
+    return 'Cannot establish child semantics at the template root.';
+
+  const tag = bindingTag(document, binding);
+  if (tag)
+    return kind === 'element'
+      ? `Cannot establish element semantics on <${tag}>.`
+      : `Cannot establish child semantics for '${tag}'.`;
+  return `Cannot establish ${kind} semantics for this expression.`;
+}
+
 export async function inspectValue(
   {targets: root, checks, incomplete: issue}: SemanticContext,
   part: Part,
@@ -69,11 +88,7 @@ export async function inspectValue(
   const {kind} = binding;
   const targets = root.forNamespace(binding.namespace);
   const incomplete = (code = 'binding-type-unavailable') =>
-    issue(
-      code,
-      `Cannot establish ${kind} semantics for '${name || tag}'.`,
-      range
-    );
+    issue(code, coverageMessage(part), range);
 
   const segments = await settleAll(
     binding.expressionRanges.map((_, index) =>
