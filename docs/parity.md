@@ -26,6 +26,7 @@ We may extend support beyond Lit to other frameworks in the future.
 
 ### What to change when migrating
 
+- In VS Code, [select TypeScript 7.1.1-rc or newer](../packages/vscode-extension/MARKETPLACE.md#enable-template-checks). The SDK versions in the rename and formatting comparisons below describe the original test runs.
 - [Move your CLI configuration](cli-migration.md) and check which project and files the command selects. Use `--show-incomplete` to see checks the analyzer could not finish.
 - Review [nullable URL segments](#nullable-attribute-values) and [Boolean bindings](#boolean-attribute-targets) before suppressing new diagnostics. For a registered generic class, [declare the tag's concrete type](#generic-element-registration).
 - [Import the module that registers each element](#registration-imports). If a referenced project loses its emitted declarations, rebuild it and recheck the consuming project. [Editor recovery is still open in #77](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/77).
