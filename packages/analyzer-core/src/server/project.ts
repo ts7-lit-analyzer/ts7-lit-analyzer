@@ -248,6 +248,7 @@ export async function prepareProject(
         eagerness: 'lazy',
       },
       context,
+      client.createSourceFile.bind(client),
       async () => {
         await Promise.all([...pending].map((item) => item.dispose()));
       }

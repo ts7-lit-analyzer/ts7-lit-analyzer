@@ -1,5 +1,9 @@
 import {releaseResults} from './template/current-results.js';
-import {projectContext} from './project-context.js';
+import {
+  projectContext,
+  sourceParsers,
+  type SourceParser,
+} from './project-context.js';
 import {resolve} from 'node:path';
 import {API} from 'typescript/async';
 import {
@@ -188,7 +192,11 @@ export async function createRegistrySession(
   let context: ProjectContext | undefined;
   try {
     context = new ProjectContext(client, options.retentionBound);
-    return await openRegistry(options, context);
+    return await openRegistry(
+      options,
+      context,
+      client.createSourceFile.bind(client)
+    );
   } catch (error) {
     if (context) await context.dispose();
     else await client.close();
@@ -201,15 +209,18 @@ export async function createRegistrySession(
 export async function openRegistry(
   options: DiscoveryOptions,
   context: ProjectContext,
+  parse: SourceParser,
   beforeDispose?: () => Promise<void>
 ): Promise<RegistrySession> {
   const engine = await createEmbeddedDiscovery(options, context);
-  return new RegistrySessionImpl(
+  const session = new RegistrySessionImpl(
     engine,
     options.eagerness === 'lazy',
     context,
     beforeDispose
   );
+  sourceParsers.set(session, parse);
+  return session;
 }
 
 class RegistrySessionImpl implements LazyRegistrySession {

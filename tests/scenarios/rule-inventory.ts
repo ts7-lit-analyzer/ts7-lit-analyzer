@@ -101,7 +101,11 @@ export const selection = [
     [
       "import {css, html} from 'lit';",
       "import {repeat} from 'lit/directives/repeat.js';",
-      '/** @slot heading - Heading */',
+      '/**',
+      ' * @slot heading - Heading',
+      " * @attr {'top' | 'bottom'} position",
+      ' * @attr {boolean} inline',
+      ' */',
       'export class Panel extends HTMLElement {}',
       'customElements.define("x-panel", Panel);',
       'declare global { interface HTMLElementTagNameMap { "x-panel": Panel } }',
@@ -125,6 +129,8 @@ export const selection = [
       'html`<x-panel><span slot="[|absent|]"></span></x-panel>`;',
       'html`<svg><[|circel|]/></svg>`;',
       'css`a { [|typo-one|]: 0 }`;',
+      'html`😀<x-panel [|position|]="other" ?[|inline|]=${"x"}></x-panel>`;',
+      'html`<x-panel ?[|position|]=${true}></x-panel>`;',
     ],
     [
       [
@@ -185,6 +191,21 @@ export const selection = [
       ['no-unknown-slot', 'warning', "Unknown slot 'absent'."],
       ['no-unknown-tag-name', 'warning', 'Unknown SVG element <circel>.'],
       ['no-invalid-css', 'error', "Unknown property: 'typo-one'"],
+      [
+        'no-incompatible-type-binding',
+        'error',
+        "Incompatible attribute value for 'position'.",
+      ],
+      [
+        'no-incompatible-type-binding',
+        'error',
+        "Type '\"x\"' is not assignable to 'boolean | null | undefined'.",
+      ],
+      [
+        'no-invalid-boolean-binding',
+        'error',
+        "Boolean binding 'position' targets a non-boolean attribute.",
+      ],
     ]
   ),
 ];

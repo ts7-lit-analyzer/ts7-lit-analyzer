@@ -169,7 +169,7 @@ export async function inspectValue(
     return;
   }
 
-  const attribute = await targets.attribute(tag, name);
+  const attribute = await targets.bindingAttribute(tag, name);
   if (attribute.kind !== 'known') {
     if (
       segments.length ||

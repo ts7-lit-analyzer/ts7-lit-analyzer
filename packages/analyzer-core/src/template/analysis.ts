@@ -39,7 +39,7 @@ import {HtmlVocabulary} from './semantics/html-data.js';
 import {ContextualWrites} from './semantics/contextual-writes.js';
 import type {SemanticInput} from './semantics/context.js';
 import {CurrentResults} from './current-results.js';
-import {contextFor} from '../project-context.js';
+import {contextFor, sourceParsers} from '../project-context.js';
 import {
   BindingContext,
   type ExpressionTypes,
@@ -514,7 +514,8 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
           initial.project.currentDirectory,
           file,
           options,
-          expressions
+          expressions,
+          sourceParsers.get(this.registry)
         );
 
       let prepared = await mapFiles(files, (fileName) =>

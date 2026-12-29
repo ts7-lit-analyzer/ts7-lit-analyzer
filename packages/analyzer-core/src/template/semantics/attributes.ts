@@ -56,7 +56,7 @@ export async function attributeFacts(
     return;
   }
 
-  let options: readonly Type[] = [];
+  let options: readonly Type[] = target.documentedText?.options ?? [];
   if (type?.isUnionType()) {
     options = await type.getTypes();
   } else if (type) {
@@ -123,7 +123,18 @@ export async function attributeFacts(
         continue;
       }
 
-      if (type && direct && item.flags & preserved) {
+      if (
+        target.documentedText &&
+        direct &&
+        (item.flags & preserved ||
+          (item.isIntersectionType() &&
+            (await checker.isTypeAssignableTo(
+              item,
+              await checker.getStringType()
+            ))))
+      ) {
+        comparisons.push(await target.documentedText.compare(item));
+      } else if (type && direct && item.flags & preserved) {
         comparisons.push({
           source: item,
           assignable: await checker.isTypeAssignableTo(item, type),
@@ -163,6 +174,14 @@ export async function attributeFacts(
       !present.some((item) => item.flags & (TypeFlags.Any | stringFlags)))
   ) {
     incomplete();
+  }
+
+  if (target.documentedText) {
+    for (const value of text) {
+      comparisons.push(await target.documentedText.compare(value));
+    }
+
+    text.length = 0;
   }
 
   return {

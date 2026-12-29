@@ -806,3 +806,35 @@ test('private failures preserve ordinary diagnostics, cancellation publishes not
   );
   assert.ok(unusable.isDisposed());
 });
+
+for (const mode of ['lazy', 'eager'] as const) {
+  test(`${mode} documented attributes leave the contextual snapshot batch unchanged`, async (t) => {
+    const declaration = header.replace(
+      'class MyHeader',
+      "/** @attr {'top'|'bottom'} side */\nclass MyHeader"
+    );
+    const docs = markup('<my-header side="left"></my-header>');
+    const contextual = write("['back']") + write("['typo']");
+    const update = vi.spyOn(Snapshot.prototype, 'update');
+    t.onTestFinished(() => {
+      update.mockRestore();
+    });
+    for (const [code, names, layers] of [
+      [docs, ['side'], 0],
+      [contextual, ['leftIcons'], 1],
+      [contextual + docs, ['leftIcons', 'side'], 1],
+    ] as const) {
+      const {registry, analyze} = await project(t, declaration + code, mode);
+      if (mode === 'lazy') {
+        await (registry as LazyRegistrySession).collectScope([fileName]);
+      } else {
+        await registry.collect();
+      }
+      update.mockClear();
+      const result = await analyze();
+      assert.deepEqual(result.names, names);
+      assert.deepEqual(result.codes, []);
+      assert.equal(update.mock.calls.length, layers);
+    }
+  });
+}
