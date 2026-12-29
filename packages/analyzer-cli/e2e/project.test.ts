@@ -1461,3 +1461,34 @@ test('explicit unknown property writes and child coverage have independent exit 
     }
   }
 });
+
+test('unnamed expression coverage describes the original positions', (t) => {
+  const cwd = fixture(t, {
+    'views/card.ts':
+      tag +
+      'declare const value:unknown;\nhtml`<div ${value}></div>`;\nhtml`${value}`;',
+  });
+  const summary = check(cwd, 0, '--no-color');
+  assert.match(summary, /2 incomplete/);
+  assert.doesNotMatch(summary, /binding-type-unavailable/);
+  const detail = check(
+    cwd,
+    0,
+    '--format',
+    'list',
+    '--show-incomplete',
+    '--no-color'
+  );
+  assert.ok(
+    detail.includes(
+      'views/card.ts:4:13–4:18  issue  Cannot establish element semantics on <div>.  (binding-type-unavailable)'
+    ),
+    detail
+  );
+  assert.ok(
+    detail.includes(
+      'views/card.ts:5:8–5:13  issue  Cannot establish child semantics at the template root.  (binding-type-unavailable)'
+    ),
+    detail
+  );
+});
