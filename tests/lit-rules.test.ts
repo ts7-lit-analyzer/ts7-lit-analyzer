@@ -157,6 +157,39 @@ for (const mode of ['lazy', 'eager'] as const) {
     );
   });
 
+  test(`${mode} checks destructured parameter properties and string keys`, async (t) => {
+    const source =
+      imports +
+      [
+        'class Action { constructor(public img: unknown) {} }',
+        'declare const record: Action, data: {"cover-url": unknown};',
+        'const {img: picture} = record;',
+        'const {"cover-url": url} = data;',
+        'const {["cover-url"]: literal} = data;',
+        'const {"cover-url": fallback = ""} = data;',
+        'const key = "cover-url";',
+        'const {[key]: dynamic} = data;',
+        markup(
+          '<img .src=${record.img}><img .src=${picture}><img .src=${url}>'
+        ),
+        markup('<img .src=${literal}>'),
+        'if (typeof picture === "string" && typeof url === "string") {',
+        markup('<img .src=${picture}><img .src=${url}>'),
+        '}',
+        markup('<div .id=${fallback} .title=${dynamic}></div>'),
+      ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze();
+    assert.deepEqual(
+      result.diagnostics.map(({range}) => range.start),
+      ['record.img', 'picture', 'url', 'literal'].map((name) =>
+        source.indexOf('src=${' + name + '}')
+      )
+    );
+    assert.deepEqual(result.ids, Array(4).fill(mismatch));
+    assert.deepEqual(result.codes, Array(2).fill('binding-type-unavailable'));
+  });
+
   test(`${mode} checks explicit unknown against the current snapshot`, async (t) => {
     const input = (type: string) =>
       imports +

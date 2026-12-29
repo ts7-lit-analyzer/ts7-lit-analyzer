@@ -1407,6 +1407,34 @@ test('checks static DOM registrations at their original arguments in both profil
   );
 });
 
+test('reports destructured explicit unknown writes without incomplete coverage', (t) => {
+  const view = 'views/destructured.ts';
+  const cwd = fixture(t, {
+    [view]:
+      tag +
+      [
+        'class Action { constructor(public img: unknown) {} }',
+        'declare const record: Action, data: {"cover-url": unknown};',
+        'const {img} = record;',
+        'const {"cover-url": url} = data;',
+        'html`<img .src=${img}><img .src=${url}>`;',
+      ].join('\n'),
+  });
+  for (const profile of [[], ['--strict']]) {
+    const report = check(
+      cwd,
+      1,
+      view,
+      '--format',
+      'list',
+      '--show-incomplete',
+      ...profile
+    );
+    assert.equal(report.match(/no-incompatible-type-binding/g)?.length, 2);
+    assert.doesNotMatch(report, /binding-type-unavailable/);
+  }
+});
+
 test('explicit unknown property writes and child coverage have independent exit policies', async (t) => {
   const declaration = tag + 'declare const raw: unknown;\n';
   const property = 'views/property.ts';

@@ -2,12 +2,15 @@ import {TypeFlags, type Type} from 'typescript/async';
 import {
   isBindingElement,
   isCallExpression,
+  isComputedPropertyName,
   isIdentifier,
   isObjectBindingPattern,
   isParameterDeclaration,
+  isParameterPropertyDeclaration,
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
+  isStringLiteral,
   isVariableDeclaration,
   SyntaxKind,
   isSpreadElement,
@@ -78,10 +81,15 @@ async function explicitUnknown(checks: BindingContext, node: Node) {
   }
 
   const pattern = declaration.parent;
-  const name = declaration.propertyName ?? declaration.name;
+  let name = declaration.propertyName ?? declaration.name;
+  if (name && isComputedPropertyName(name)) {
+    if (!isStringLiteral(name.expression)) return false;
+    name = name.expression;
+  }
+
   if (
     !name ||
-    !isIdentifier(name) ||
+    (!isIdentifier(name) && !isStringLiteral(name)) ||
     declaration.dotDotDotToken ||
     declaration.initializer ||
     !isObjectBindingPattern(pattern) ||
@@ -108,7 +116,8 @@ async function unknownField(object: Type, name: string) {
   return (
     !!declaration &&
     (isPropertyDeclaration(declaration) ||
-      isPropertySignatureDeclaration(declaration)) &&
+      isPropertySignatureDeclaration(declaration) ||
+      isParameterPropertyDeclaration(declaration, declaration.parent)) &&
     declaration.type?.kind === SyntaxKind.UnknownKeyword
   );
 }
