@@ -295,23 +295,34 @@ async function verify(
       const prior = runtime.serverProject.current();
       if (typeof content === 'function') await content();
       else await writeFile(baseFile, content);
-      await until(label, async () => {
+      const {completion, attributes} = await until(label, async () => {
         await host.orchestration.idle();
         const current = runtime.serverProject?.current();
-        return (
-          current &&
-          !runtime.stale &&
-          current !== prior &&
-          current
-            .byTagName('x-direct')
-            ?.members.some((m) => m.memberName === 'variant') &&
-          current
-            .byTagName('x-direct')
-            ?.declaration.attributes?.map((a) => a.name)
-            .join() === expected
-        );
+        const card = current?.byTagName('x-direct');
+        if (
+          runtime.stale ||
+          current === prior ||
+          !card?.members.some((m) => m.memberName === 'variant') ||
+          card.declaration.attributes?.map((a) => a.name).join() !== expected
+        )
+          return;
+
+        // A second watcher event can invalidate a pending provider response.
+        // Compare all results from one revision, including empty responses.
+        const revision = runtime.revision;
+        const completion = await complete(selection);
+        const attributes = [];
+        for (const index of linked ? [fresh, old] : [old, fresh]) {
+          const active =
+            expected === (index === old ? 'appearance' : 'variant-name');
+          const info = await inspect(index);
+          const [link] = active ? await definitions(index) : [];
+          attributes.push({active, info, link});
+        }
+
+        if (runtime.stale || runtime.revision !== revision) return;
+        return {completion, attributes};
       });
-      const completion = await complete(selection);
       const actual = completion.items
         .filter(
           (i) =>
@@ -321,14 +332,11 @@ async function verify(
         )
         .map((i) => i.label);
       assert.deepEqual(actual, expected ? [expected] : []);
-      for (const index of linked ? [fresh, old] : [old, fresh]) {
-        const active =
-          expected === (index === old ? 'appearance' : 'variant-name');
-        const info = await inspect(index);
-        assert.equal(info.hover.length, active ? 1 : 0);
+      for (const {active, info, link} of attributes) {
+        assert.equal(info.hover.length, active ? 1 : 0, label);
         assert.deepEqual(info.definitions, active ? ['base.d.ts'] : []);
         if (active) {
-          const [link] = await definitions(index);
+          assert.ok(link, label);
           const file = await vscode.workspace.openTextDocument(link.targetUri);
           assert.ok(link.targetSelectionRange);
           assert.equal(file.getText(link.targetSelectionRange), 'variant');
