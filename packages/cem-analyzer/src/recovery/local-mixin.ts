@@ -198,6 +198,32 @@ function directEval(node: Identifier) {
   return isCallExpression(callee.parent) && callee.parent.expression === callee;
 }
 
+const reassigned = new WeakMap<SourceFile, Set<string>>();
+
+/** An exported function or variable must still refer to the inspected body. */
+export function stableFactory(file: SourceFile, name: string) {
+  let writes = reassigned.get(file);
+  if (!writes) {
+    const changed = new Set<string>();
+    function visit(node: Node): void {
+      if (isIdentifier(node)) {
+        if (node.text === 'eval' && directEval(node)) {
+          changed.add('*');
+        } else if (bindingWrite(node)) {
+          changed.add(node.text);
+        }
+      } else {
+        node.forEachChild(visit);
+      }
+    }
+    visit(file);
+    reassigned.set(file, changed);
+    writes = changed;
+  }
+
+  return !writes.has('*') && !writes.has(name);
+}
+
 interface LocalHelpers {
   candidates: Map<string, Set<string>>;
   inputs: Set<string>;

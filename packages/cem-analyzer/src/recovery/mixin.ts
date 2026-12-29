@@ -8,6 +8,7 @@ import {
   isNamedExports,
   isStringLiteralLikeNode,
   isFunctionTypeNode,
+  isFunctionDeclaration,
   isVariableDeclaration,
   isLiteralTypeNode,
   isTypeQueryNode,
@@ -94,7 +95,13 @@ export function mixinExports(checker: Checker, resolve: DeclarationLink) {
     )
       return;
     const declaration = await value.valueDeclaration?.resolve();
-    if (!declaration || !isVariableDeclaration(declaration)) return;
+    if (
+      !declaration ||
+      !(
+        isVariableDeclaration(declaration) || isFunctionDeclaration(declaration)
+      )
+    )
+      return;
     if (direct?.from) {
       const linked = resolve(file.fileName, direct.from, direct.name);
       if (
@@ -118,11 +125,18 @@ export function mixinExports(checker: Checker, resolve: DeclarationLink) {
     values.set(key, value);
     return value;
   }
-  return async (file: string, specifier: string, name: string) => {
+  return async (
+    file: string,
+    specifier: string,
+    name: string,
+    includeFunctions = false
+  ) => {
     const target = resolve(file, specifier, name);
     if (!target) return;
     const value = await visit(target, name, 0);
     const variable = await value?.valueDeclaration?.resolve();
+    if (includeFunctions && variable && isFunctionDeclaration(variable))
+      return variable;
     return variable &&
       isVariableDeclaration(variable) &&
       variable.type &&

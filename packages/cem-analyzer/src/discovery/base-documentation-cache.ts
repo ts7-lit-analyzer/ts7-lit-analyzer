@@ -12,6 +12,7 @@ import {
 } from 'typescript/ast';
 
 import {
+  declarationEvidence,
   getInstanceType,
   type ClassLikeDeclaration,
 } from '../strategies/abstract.js';
@@ -30,6 +31,25 @@ export interface BaseDocumentationContext {
 
 export interface BaseDocumentation extends ClassDocumentationFragment {
   declarationId: string;
+  mixinOwner?: ReturnType<typeof declarationEvidence>;
+}
+
+export function baseMetadata(
+  declaration: ClassLikeDeclaration,
+  key: string
+): BaseDocumentation {
+  const parent = declaration.heritageClauses?.find(
+    (c) => c.token === SyntaxKind.ExtendsKeyword
+  )?.types[0];
+  return {
+    ...collectClassDocumentation(declaration),
+    declarationId: key,
+    ...(parent &&
+    'expression' in parent &&
+    parent.expression.kind === SyntaxKind.CallExpression
+      ? {mixinOwner: declarationEvidence(declaration)}
+      : {}),
+  };
 }
 
 interface BaseDocumentationEntry {
@@ -118,10 +138,7 @@ export class BaseDocumentationCache {
       key,
       async () => {
         const declaration = await resolveDeclaration();
-        const fragment = {
-          ...collectClassDocumentation(declaration),
-          declarationId: key,
-        };
+        const fragment = baseMetadata(declaration, key);
         const base = await resolveBaseClass(declaration, context.checker);
         let baseLinkKey: string | undefined;
         if (

@@ -21,6 +21,7 @@ export async function collectSupplementary(
     | 'readSupplement'
     | 'rejectSupplement'
     | 'verifiedBases'
+    | 'factoryCalls'
     | 'canInheritSupplement'
   > & {verifyHeritage?(ancestors: InstalledHeritage): void} = {}
 ) {

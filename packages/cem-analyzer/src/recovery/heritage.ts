@@ -12,6 +12,7 @@ import {
   strategyNodes,
   type FrameworkStrategyContext,
 } from '../strategies/abstract.js';
+import {callsOf} from './returned-class.js';
 import {bundledClass} from './bundled-class.js';
 
 interface Parent {
@@ -34,7 +35,7 @@ export async function installedHeritage(context: FrameworkStrategyContext) {
     if (!base) return;
     const id = declarationEvidence(owner, true).id;
     if (isCallExpression(base)) {
-      const input = base.arguments[0];
+      const input = callsOf(base)?.base;
       if (
         !input ||
         !isIdentifier(input) ||

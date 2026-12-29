@@ -36,6 +36,7 @@ export interface NamedImport extends Reference {
 }
 
 export interface ModuleSyntax {
+  file: SourceFile;
   imports: Map<string, NamedImport>;
   exports: Map<string, Reference>;
   classes: Map<string, ClassLikeDeclaration>;
@@ -53,6 +54,7 @@ export function syntax(
   strategies: readonly FrameworkStrategy[]
 ) {
   const info: ModuleSyntax = {
+    file,
     imports: new Map(),
     exports: new Map(),
     classes: new Map(),

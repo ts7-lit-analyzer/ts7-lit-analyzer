@@ -58,7 +58,8 @@ function reportUnknown({
 
 export function resolveConfigurations(
   layers: readonly ConfigurationWrite[][],
-  publicMembers?: readonly ClassMember[]
+  publicMembers?: readonly ClassMember[],
+  contributed?: ReadonlySet<MemberConfiguration>
 ) {
   const effective = new Map<string, MemberConfiguration>();
   let properties: PropertyMap = {entries: new Map()};
@@ -83,6 +84,27 @@ export function resolveConfigurations(
       }
 
       for (const [key, value] of properties.entries) effective.set(key, value);
+    }
+  }
+
+  // Check aliases after overrides. A replacement can remove an inherited collision.
+  if (contributed?.size) {
+    const byAlias = Map.groupBy(effective.values(), (item) =>
+      'name' in item.attribute ? item.attribute.name : undefined
+    );
+    for (const [alias, claims] of byAlias) {
+      if (
+        alias &&
+        claims.length > 1 &&
+        claims.some((item) => contributed.has(item))
+      ) {
+        for (const claim of claims) {
+          effective.set(claim.memberName, {
+            ...claim,
+            attribute: {kind: 'unresolved', range: claim.range},
+          });
+        }
+      }
     }
   }
 
