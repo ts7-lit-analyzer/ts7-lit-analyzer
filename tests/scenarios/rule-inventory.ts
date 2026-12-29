@@ -99,7 +99,17 @@ export const selection = [
   source(
     'templates.ts',
     [
-      "import {css, html} from 'lit';",
+      "import {css, html,LitElement} from 'lit';",
+      "import {property} from 'lit/decorators.js';",
+      'type Ctor<T> = new (...args: any[]) => T;',
+      'declare abstract class Surface {label?:string}',
+      'function withLabel<T extends Ctor<LitElement>>(Base:T) {',
+      '  class Added extends Base { @property({type:String}) label?:string; }',
+      '  return Added as Ctor<Surface> & T;',
+      '}',
+      'class Field extends withLabel(LitElement) {}',
+      "customElements.define('x-field',Field);",
+      "declare global { interface HTMLElementTagNameMap {'x-field':Field} }",
       "import {repeat} from 'lit/directives/repeat.js';",
       '/**',
       ' * @slot heading - Heading',
@@ -131,6 +141,8 @@ export const selection = [
       'css`a { [|typo-one|]: 0 }`;',
       'html`😀<x-panel [|position|]="other" ?[|inline|]=${"x"}></x-panel>`;',
       'html`<x-panel ?[|position|]=${true}></x-panel>`;',
+      'html`😀<x-field label="OK"></x-field><x-field [|label|]=${{bad:1}}></x-field>`;',
+      'html`<x-field .[|label|]=${{bad:1}}></x-field>`;',
     ],
     [
       [
@@ -205,6 +217,16 @@ export const selection = [
         'no-invalid-boolean-binding',
         'error',
         "Boolean binding 'position' targets a non-boolean attribute.",
+      ],
+      [
+        'no-complex-attribute-binding',
+        'error',
+        "Use a property binding for complex values of 'label'.",
+      ],
+      [
+        'no-incompatible-type-binding',
+        'error',
+        "Type '{ bad: number; }' is not assignable to 'string | undefined'.",
       ],
     ]
   ),

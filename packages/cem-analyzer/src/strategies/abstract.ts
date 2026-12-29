@@ -14,6 +14,8 @@ import type {
 } from 'typescript/async';
 import {
   isCallExpression,
+  isBlock,
+  isReturnStatement,
   isExpressionWithTypeArguments,
   isHeritageClause,
   isTypeQueryNode,
@@ -128,6 +130,7 @@ export interface FrameworkStrategyContext {
   ) => boolean;
   supplementary?: boolean;
   /** Installed call inputs independently verified against declarations. */
+  factoryCalls?: ReadonlyMap<string, ReadonlySet<number>>;
   verifiedBases?: ReadonlyMap<string, string>;
   installedHeritage?: import('../recovery/heritage.js').InstalledHeritage;
   readSupplement?: (file: string, specifier: string) => string | undefined;
@@ -421,6 +424,17 @@ export function strategyNodes(context: FrameworkStrategyContext) {
           : expression;
       if (isCallExpression(call)) nodes.calls.push(call);
     }
+    const selected = context.factoryCalls?.get(file.fileName);
+    if (selected) {
+      const visit = (node: Node): void => {
+        if (isCallExpression(node) && selected.has(node.getStart())) {
+          nodes.calls.push(node);
+        } else {
+          node.forEachChild(visit);
+        }
+      };
+      file.forEachChild(visit);
+    }
     return nodes;
   });
 }
@@ -498,8 +512,17 @@ export function declarationEvidence(
     ? installedClassName(declaration)
     : declaration.name;
   const sourceFile = declaration.getSourceFile();
+  const last =
+    declaration.parent &&
+    isBlock(declaration.parent) &&
+    declaration.parent.statements.at(-1);
+  // Two factories can return same-named local classes from different scopes.
+  const scope =
+    last && isReturnStatement(last) && declaration.heritageClauses?.length
+      ? '@' + declaration.getStart()
+      : '';
   return {
-    id: declarationId(declaration, name?.text ?? 'default'),
+    id: declarationId(declaration, name?.text ?? 'default') + scope,
     fileName: sourceFile.fileName,
     range: sourceRange(declaration),
     ...(name

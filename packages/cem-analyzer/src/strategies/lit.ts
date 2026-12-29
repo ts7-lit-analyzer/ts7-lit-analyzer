@@ -276,6 +276,27 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
                 continue;
               }
               const receiver = call.arguments[1];
+              if (
+                context.factoryCalls
+                  ?.get(sourceFiles[index].fileName)
+                  ?.has(call.getStart()) &&
+                receiver &&
+                isPropertyAccessExpression(receiver)
+              ) {
+                const owner = await resolveClassExpression(
+                  checker,
+                  receiver.expression,
+                  true
+                );
+                if (owner) {
+                  context.rejectSupplement?.(
+                    declarationEvidence(owner, true).id,
+                    'identity'
+                  );
+                }
+                continue;
+              }
+
               const list = call.arguments[0];
               if (
                 !receiver ||

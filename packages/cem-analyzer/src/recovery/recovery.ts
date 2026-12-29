@@ -4,6 +4,7 @@ import {lookup} from '../graph/lookup.js';
 import {collectSupplementary} from './program.js';
 import {isDeepStrictEqual} from 'node:util';
 import {dirname} from 'node:path';
+import {InstalledFields, installedFields} from './installed-fields.js';
 import {mixinInput, mixinExports} from './mixin.js';
 import type {API, Checker, RetainedSourceFile} from 'typescript/async';
 import {NodeFlags, type SourceFile} from 'typescript/ast';
@@ -63,6 +64,10 @@ export interface Owner {
 /** One scope of resolved declarations. Only serializable metadata outlives the syntax leases. */
 export class Recovery {
   readonly artifacts: Artifacts;
+  readonly contributions = new Map<
+    string,
+    import('./returned-class.js').Contribution[]
+  >();
   readonly owners = new Map<string, Owner>();
   private readonly visitedDeclarations = new Set<string>();
   // Both successful and negative mixin decisions depend on the consumer's
@@ -251,6 +256,7 @@ export class Recovery {
     const graph = new Map(this.graph.modules.map((m) => [m.fileName, m]));
     const cache = new Map<string, ModuleSyntax>();
     const runtime = new Map<string, Runtime>();
+    const returned = new InstalledFields();
     const implementations = new Map<string, string>();
     const leases: RetainedSourceFile[] = [];
     const store = this.artifacts;
@@ -530,6 +536,24 @@ export class Recovery {
               checkerSources
             );
             runtimeParent = mixinBase;
+            if (!ambiguous && depth < 24) {
+              const fields = await installedFields(
+                checker,
+                intersection,
+                cls,
+                dts,
+                js.info,
+                signatureFor,
+                (from) => follow(root, js, from)
+              );
+              if (fields) {
+                returned.add(evidence.id, fields.plans);
+                runtimeParent = fields.base;
+                if (fields.direct) {
+                  mixinBase = fields.base;
+                }
+              }
+            }
           }
           if (js.info && !runtimeParent) ambiguous = true;
         }
@@ -787,6 +811,7 @@ export class Recovery {
           strategies,
           {
             verifiedBases,
+            factoryCalls: returned.calls,
             verifyHeritage(ancestors) {
               checkStaticCalls(staticOwners, ancestors, strategies, rejected);
             },
@@ -829,6 +854,20 @@ export class Recovery {
             continue;
           }
           if (incomplete.has(id)) owner.status = 'blocked';
+          if (!incomplete.has(id)) {
+            const fields = returned.contributions(
+              declaration.id,
+              facts,
+              rejected,
+              incomplete
+            );
+            if (fields.length) {
+              this.contributions.set(declaration.id, fields);
+              for (const {configuration} of fields) {
+                this.origins.set(configuration, configuration.owner!);
+              }
+            }
+          }
           const fragment = facts.get(id);
           if (!fragment) continue;
           mergeFragment(owner.fragment, {

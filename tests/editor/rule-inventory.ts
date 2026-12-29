@@ -90,7 +90,7 @@ function verifyCli(workspace: string) {
     '',
     `${location(coverage)}  issue  ${coverage.message}  (${coverage.code})`,
     '',
-    'Checked 3 files. 19 errors. 9 warnings.',
+    'Checked 3 files. 21 errors. 9 warnings.',
   ]);
 }
 
@@ -109,6 +109,7 @@ try {
     JSON.stringify({
       compilerOptions: {
         module: 'NodeNext',
+        experimentalDecorators: true,
         strict: true,
         plugins: [{name: 'ts7-lit-analyzer', ...profile}],
       },

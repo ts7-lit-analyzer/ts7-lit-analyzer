@@ -1,0 +1,268 @@
+import type {Checker} from 'typescript/async';
+import {
+  isIdentifier,
+  isTypeQueryNode,
+  isFunctionDeclaration,
+  isVariableStatement,
+  isExportDeclaration,
+  isNamedExports,
+  SyntaxKind,
+  type IntersectionTypeNode,
+  type Node,
+} from 'typescript/ast';
+import {getImplementationFileName} from '../graph/module-graph.js';
+import {
+  declarationEvidence,
+  type ClassLikeDeclaration,
+  type MutableFragment,
+} from '../strategies/abstract.js';
+import {
+  callsOf,
+  heritage,
+  factorySurface,
+  forwardsSurface,
+  publicField,
+  surface,
+  returnedClass,
+  factoryBody,
+  type Contribution,
+} from './returned-class.js';
+import type {mixinExports} from './mixin.js';
+import type {ModuleSyntax} from './syntax.js';
+
+function localFactory(info: ModuleSyntax, name: string) {
+  const values: Node[] = [];
+  const bindings: string[] = [];
+  const locals = new Map<string, Node>();
+  for (const statement of info.file.statements) {
+    if (
+      isExportDeclaration(statement) &&
+      !statement.isTypeOnly &&
+      !statement.moduleSpecifier &&
+      statement.exportClause &&
+      isNamedExports(statement.exportClause)
+    ) {
+      for (const entry of statement.exportClause.elements) {
+        if (!entry.isTypeOnly && entry.name.text === name) {
+          bindings.push((entry.propertyName ?? entry.name).text);
+        }
+      }
+    }
+    const items = isFunctionDeclaration(statement)
+      ? [statement]
+      : isVariableStatement(statement)
+        ? statement.declarationList.declarations
+        : [];
+    for (const item of items) {
+      if (item.name && isIdentifier(item.name)) {
+        locals.set(item.name.text, item);
+        if (
+          item.name.text === name &&
+          statement
+            .getModifiers()
+            ?.some((m) => m.kind === SyntaxKind.ExportKeyword) &&
+          !statement
+            .getModifiers()
+            ?.some((m) => m.kind === SyntaxKind.DefaultKeyword)
+        ) {
+          bindings.push(name);
+        }
+      }
+    }
+  }
+  for (const key of bindings) {
+    const value = locals.get(key);
+    if (value && !info.unsafe.has(key)) {
+      values.push(value);
+    }
+  }
+  if (bindings.length === 1 && values.length === 1 && !info.unsafe.has(name)) {
+    return factoryBody(values[0]);
+  }
+  return undefined;
+}
+
+interface Plan {
+  writer: string;
+  file: string;
+  calls: number[];
+  fields: Map<string, Contribution['field']>;
+}
+
+/** Pair each receiver's emitted constructor with the exported factory before
+ * exposing its local calls to the existing isolated decorator analysis. */
+export async function installedFields(
+  checker: Checker,
+  intersection: IntersectionTypeNode,
+  cls: ClassLikeDeclaration,
+  declaration: ModuleSyntax,
+  runtime: ModuleSyntax,
+  signatureFor: ReturnType<typeof mixinExports>,
+  load: (from: string) => Promise<{path?: string; info?: ModuleSyntax}>
+) {
+  const chain = callsOf(heritage(cls));
+  const parent = intersection.types.find(isTypeQueryNode);
+  if (
+    !chain ||
+    !parent ||
+    !isIdentifier(parent.exprName) ||
+    runtime.unsafe.has(chain.base.text)
+  ) {
+    return;
+  }
+  const expected = declaration.imports.get(parent.exprName.text);
+  const actual = runtime.imports.get(chain.base.text);
+  if (
+    !expected ||
+    !actual ||
+    actual.typeOnly ||
+    expected.from !== actual.from ||
+    expected.name !== actual.name
+  ) {
+    return;
+  }
+  const added = intersection.types.filter((t) => t !== parent);
+  if (added.length !== chain.calls.length) {
+    return;
+  }
+
+  const base = await checker.getTypeFromTypeNode(parent);
+  const plans: Plan[] = [];
+  let direct = true;
+  for (const call of chain.calls) {
+    if (
+      !isIdentifier(call.expression) ||
+      runtime.unsafe.has(call.expression.text)
+    ) {
+      return;
+    }
+    const helper = runtime.imports.get(call.expression.text);
+    if (!helper || helper.typeOnly || !helper.from.startsWith('.')) {
+      return;
+    }
+
+    const signature = await signatureFor(
+      declaration.file.fileName,
+      helper.from,
+      helper.name,
+      true
+    );
+    if (!signature) {
+      return;
+    }
+
+    const file = signature.getSourceFile().fileName;
+    const instance = await factorySurface(checker, signature, base);
+    if (!instance) {
+      return;
+    }
+    const impl = await load(helper.from);
+    if (
+      !impl.info ||
+      !impl.path ||
+      impl.path !== getImplementationFileName(file)
+    ) {
+      // The receiver's own decorators can still be checked independently.
+      return {base: chain.base.text, plans: []};
+    }
+    const fn = localFactory(impl.info, helper.name);
+    const body = fn && returnedClass(fn, true);
+    if (!body) {
+      return;
+    }
+    if (body.forwarded) {
+      direct = false;
+      const helper = body.forwarded.expression;
+      if (!isIdentifier(helper)) return;
+      const imported = impl.info.imports.get(helper.text);
+      if (
+        !imported ||
+        imported.typeOnly ||
+        impl.info.unsafe.has(helper.text) ||
+        !(await forwardsSurface(
+          checker,
+          base,
+          instance,
+          await signatureFor(file, imported.from, imported.name, true)
+        ))
+      ) {
+        return;
+      }
+    }
+    const fields = new Map<string, Contribution['field']>();
+    for (const name of body.names) {
+      const field = await publicField(instance, name, file);
+      if (!field) {
+        continue;
+      }
+
+      let matches = 0;
+      for (const part of added) {
+        const input = await surface(checker, part);
+        const candidate = input && (await publicField(input, name, file));
+        if (candidate?.id === field.id && candidate.start === field.start) {
+          matches++;
+        }
+      }
+      if (matches === 1) {
+        fields.set(name, field);
+      }
+    }
+    if (!fields.size) {
+      return;
+    }
+    plans.push({
+      writer: declarationEvidence(body.owner, true).id,
+      fields,
+      file: impl.path,
+      calls: body.calls.map((c) => c.getStart()),
+    });
+  }
+  return {base: chain.base.text, plans, direct};
+}
+
+export class InstalledFields {
+  readonly calls = new Map<string, Set<number>>();
+  private readonly receivers = new Map<string, Plan[]>();
+
+  add(id: string, plans: Plan[]) {
+    this.receivers.set(id, plans);
+    for (const plan of plans) {
+      const calls = this.calls.get(plan.file) ?? new Set();
+      for (const start of plan.calls) {
+        calls.add(start);
+      }
+      this.calls.set(plan.file, calls);
+    }
+  }
+
+  contributions(
+    id: string,
+    facts: Map<string, MutableFragment>,
+    rejected: Set<string>,
+    incomplete: Set<string>
+  ) {
+    const result: Contribution[] = [];
+    for (const {writer, fields} of this.receivers.get(id) ?? []) {
+      if (rejected.has(writer) || incomplete.has(writer)) {
+        continue;
+      }
+      const writes = facts.get(writer)?.configurationWrites;
+      if (!writes) continue;
+      // Strategies emit decorator writes in application order.
+      const effective = new Map<string, Contribution['configuration']>();
+      for (const write of writes) {
+        if (write.kind === 'member') {
+          effective.set(write.configuration.memberName, write.configuration);
+        }
+      }
+      for (const config of effective.values()) {
+        const field = fields.get(config.memberName);
+        if (field && config.origin === 'compiled-decorator') {
+          result.push({field, configuration: {...config, owner: writer}});
+        }
+      }
+    }
+    return result;
+  }
+}

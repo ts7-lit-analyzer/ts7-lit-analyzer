@@ -37,10 +37,12 @@ import {
   type ClassLikeDeclaration,
 } from '../strategies/abstract.js';
 import {
+  baseMetadata,
   resolveBaseClass,
   type BaseDocumentation,
   type BaseDocumentationCache,
 } from './base-documentation-cache.js';
+import {returnedWrites} from '../recovery/returned-class.js';
 import {resolveConfigurations} from '../strategies/member-configuration.js';
 
 export interface MetadataContext {
@@ -136,13 +138,42 @@ export async function mergeComponentMetadata(
           context
         )
       : [];
+    const contributions = new Map<string, ConfigurationWrite[]>();
+    async function addLayer(id: string, owner?: ClassLikeDeclaration) {
+      const installed = context.recovery?.contributions.get(id);
+      if (!classDeclaration || (!owner && !installed)) return;
+      const writes = await returnedWrites(
+        context.checker,
+        component,
+        classDeclaration,
+        owner,
+        fragmentsByDeclaration,
+        installed
+      );
+      if (writes.length) contributions.set(id, writes);
+    }
+    for (const base of baseDocumentation) {
+      if (
+        base.mixinOwner ||
+        context.recovery?.contributions.has(base.declarationId)
+      ) {
+        await addLayer(
+          base.declarationId,
+          base.mixinOwner
+            ? await findClassDeclaration(context.program, base.mixinOwner)
+            : undefined
+        );
+      }
+    }
+    await addLayer(component.declarationEvidence.id, classDeclaration);
     return mergeComponent(
       component,
       fragment,
       documentation,
       baseDocumentation,
       context,
-      fragmentsByDeclaration
+      fragmentsByDeclaration,
+      contributions
     );
   });
 
@@ -155,14 +186,16 @@ async function mergeComponent(
   documentation: ClassDocumentationFragment | undefined,
   baseDocumentation: readonly BaseDocumentation[],
   context: MetadataContext,
-  fragmentsByDeclaration: FragmentIndex
+  fragmentsByDeclaration: FragmentIndex,
+  contributions: Map<string, ConfigurationWrite[]>
 ): Promise<WebComponentRecord> {
   const declaration = component.declaration;
   const framework = memberMetadata(
     component,
     fragment,
     baseDocumentation,
-    fragmentsByDeclaration
+    fragmentsByDeclaration,
+    contributions
   );
   const metadataMembers = new Map(
     framework.members.map((member) => [member.name, member])
@@ -356,7 +389,8 @@ function memberMetadata(
   component: WebComponentRecord,
   fragment: ComponentFrameworkFragment,
   bases: readonly BaseDocumentation[],
-  fragments: FragmentIndex
+  fragments: FragmentIndex,
+  contributions: Map<string, ConfigurationWrite[]>
 ) {
   const hierarchy = new Set([
     fragment.declaration.id,
@@ -364,7 +398,8 @@ function memberMetadata(
   ]);
   const layers = bases.toReversed().flatMap(({declarationId}) => {
     const writes = fragments.get(declarationId)?.configurationWrites;
-    return writes ? [writes] : [];
+    const inherited = contributions.get(declarationId);
+    return [...(inherited ? [inherited] : []), ...(writes ? [writes] : [])];
   });
   const inheritedAttributes: Attribute[] = [];
   const inheritedMembers: CustomElementField[] = [];
@@ -393,6 +428,8 @@ function memberMetadata(
   }
 
   if (mixins.length) layers.unshift(mixins);
+  const own = contributions.get(fragment.declaration.id);
+  if (own) layers.push(own);
   const declarationOnly = /\.d\.[cm]?ts$/.test(
     component.declarationEvidence.fileName
   );
@@ -407,7 +444,19 @@ function memberMetadata(
   }
 
   if (fragment.configurationWrites) layers.push(fragment.configurationWrites);
-  const resolved = resolveConfigurations(layers, component.declaration.members);
+  const resolved = resolveConfigurations(
+    layers,
+    component.declaration.members,
+    contributions.size
+      ? new Set(
+          Array.from(contributions.values())
+            .flat()
+            .flatMap((write) =>
+              write.kind === 'member' ? [write.configuration] : []
+            )
+        )
+      : undefined
+  );
   const independent = fragment.independent ?? fragment;
   const attributes = [...independent.attributes, ...inheritedAttributes];
   const members = [...independent.members, ...inheritedMembers];
@@ -558,10 +607,7 @@ async function collectBaseDocumentation(
       return;
     }
     visited.add(key);
-    fragments.push({
-      ...collectClassDocumentation(base.declaration),
-      declarationId: key,
-    });
+    fragments.push(baseMetadata(base.declaration, key));
     await walk(base.declaration);
   }
 }
