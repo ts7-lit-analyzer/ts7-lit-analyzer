@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-alpha.2] - 2026-12-29
+
 ### Added
 
 - VS Code now offers to restart the TypeScript server when repeated attempts to synchronize project files fail.
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Analyze bindings, index markup references and query code actions through the core API.
 - Install the VS Code extension from a VSIX to get diagnostics, navigation and quick fixes.
 
-[Unreleased]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/compare/v1.0.0-alpha.1...HEAD
+[Unreleased]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/compare/v1.0.0-alpha.2...HEAD
+[1.0.0-alpha.2]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.2
 [1.0.0-alpha.1]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.1
 [1.0.0-alpha.0]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.0
