@@ -3,6 +3,7 @@ import {
   isBindingElement,
   isCallExpression,
   isComputedPropertyName,
+  isConditionalExpression,
   isIdentifier,
   isObjectBindingPattern,
   isParameterDeclaration,
@@ -23,7 +24,11 @@ import type {BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
 import {directiveExport} from './lit-exports.js';
 import {chooseChildren} from './choose.js';
-import {conditionalChild, suppliedConditional} from './conditional.js';
+import {
+  conditionalChild,
+  referenceAlternative,
+  suppliedConditional,
+} from './conditional.js';
 import {directiveInstance, renderingChildren} from './rendering.js';
 
 export type Outcome =
@@ -134,6 +139,27 @@ async function resolve(
 ): Promise<Outcome[]> {
   while (node && isParenthesizedExpression(node)) {
     node = node.expression;
+  }
+
+  if (
+    binding.kind === 'element' &&
+    node &&
+    isConditionalExpression(node) &&
+    type
+  ) {
+    const alternative = await referenceAlternative(checks, node, type);
+    if (alternative) {
+      const values = await resolve(
+        checks,
+        binding,
+        checkDirective,
+        alternative,
+        undefined,
+        seen,
+        options
+      );
+      return [checkDirective('ref') ? 'blocked' : 'handled', ...values];
+    }
   }
 
   if (node && isCallExpression(node)) {

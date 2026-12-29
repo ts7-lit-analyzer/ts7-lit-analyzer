@@ -1516,7 +1516,7 @@ test('reachable child directives report placement on the full expression', (t) =
   write(
     'case.ts',
     [
-      "import {html} from 'lit';",
+      "import {html,nothing} from 'lit';",
       "import {when} from 'lit/directives/when.js';",
       "import {ref} from 'lit/directives/ref.js';",
       "import {choose} from 'lit/directives/choose.js';",
@@ -1524,6 +1524,7 @@ test('reachable child directives report placement on the full expression', (t) =
       ...[...expressions, control, "choose(page, [['a', () => html`A`]])"].map(
         (expression) => 'html`<main>${' + expression + '}</main>`;'
       ),
+      'html`<main ${shown ? ref() : nothing}></main>`;',
     ].join('\n')
   );
   const detail = check(

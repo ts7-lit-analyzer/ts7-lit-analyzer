@@ -36,6 +36,7 @@ interface Child {
 
 const directiveClasses = new Map([
   ['cache', 'CacheDirective'],
+  ['ref', 'RefDirective'],
   ['keyed', 'Keyed'],
   ['until', 'UntilDirective'],
 ]);
@@ -103,14 +104,11 @@ export async function renderingChildren(
     return;
   }
 
-  const output = await result.getSymbol();
-  const path = output?.declarations[0]?.path;
-  if (!path) {
-    return;
-  }
-
   if (name === 'map') {
+    const output = await result.getSymbol();
+    const path = output?.declarations[0]?.path;
     if (
+      !path ||
       !(symbol.flags & SymbolFlags.Function) ||
       output?.name !== 'Generator' ||
       !(await checks.program.getSourceFileMetadataByPath(path))
@@ -123,19 +121,7 @@ export async function renderingChildren(
     return mappedChildren(checker, signature, args, 1);
   }
 
-  if (
-    !(symbol.flags & SymbolFlags.BlockScopedVariable) ||
-    output?.name !== 'DirectiveResult' ||
-    path !==
-      symbol.valueDeclaration?.path.replace(
-        /directives\/[^/]+$/,
-        'directive.d.ts'
-      )
-  ) {
-    return;
-  }
-
-  if (!(await matchesDirectiveClass(checker, symbol, result))) {
+  if (!(await matchesDirectiveResult(checker, symbol, result))) {
     return;
   }
 
@@ -148,11 +134,26 @@ export async function renderingChildren(
 }
 
 /** Instantiated constructors can have synthetic symbols. Their instances retain the class. */
-async function matchesDirectiveClass(
+export async function matchesDirectiveResult(
   checker: Checker,
   helper: Symbol,
   result: Type
 ) {
+  const output = await result.getSymbol();
+  const path = output?.declarations[0]?.path;
+  if (
+    !path ||
+    !(helper.flags & SymbolFlags.BlockScopedVariable) ||
+    output?.name !== 'DirectiveResult' ||
+    path !==
+      helper.valueDeclaration?.path.replace(
+        /directives\/[^/]+$/,
+        'directive.d.ts'
+      )
+  ) {
+    return false;
+  }
+
   const instance = await directiveInstance(checker, result);
   const implementation = await instance?.getSymbol();
   if (

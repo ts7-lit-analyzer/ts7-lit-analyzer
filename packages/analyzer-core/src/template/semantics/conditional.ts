@@ -15,11 +15,91 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isTemplateSpan,
+  isSpreadElement,
+  type ConditionalExpression,
   type CallExpression,
 } from 'typescript/ast';
 import type {BindingContext} from '../binding-context.js';
 import {directiveExport} from './lit-exports.js';
 import {directLitSignature} from './nodes.js';
+import {matchesDirectiveResult} from './rendering.js';
+
+/** The empty DirectiveResult interface can absorb a primitive in a conditional. */
+export async function referenceAlternative(
+  checks: BindingContext,
+  node: ConditionalExpression,
+  result: Type
+) {
+  const {checker} = checks;
+  for (const arm of [node.whenTrue, node.whenFalse]) {
+    let call = arm;
+    while (isParenthesizedExpression(call)) call = call.expression;
+    if (!isCallExpression(call) || call.arguments.some(isSpreadElement)) {
+      continue;
+    }
+
+    const symbol = await directiveExport(checks, call);
+    if (symbol?.name !== 'ref' || symbol.declarations.length !== 1) continue;
+
+    const other = await checker.getTypeAtLocation(
+      arm === node.whenTrue ? node.whenFalse : node.whenTrue
+    );
+    if (
+      !(other.flags & TypeFlags.Primitive) ||
+      other.flags & (TypeFlags.VoidLike | TypeFlags.Null | TypeFlags.ESSymbol)
+    ) {
+      return;
+    }
+
+    if (other.flags & TypeFlags.UniqueESSymbol) {
+      const sentinel = await other.getSymbol();
+      const file = sentinel?.valueDeclaration?.path;
+      const root = symbol.valueDeclaration?.path.replace(
+        /directives\/ref\.d\.ts$/,
+        ''
+      );
+      if (
+        !root ||
+        !file ||
+        (sentinel.name !== 'nothing' && sentinel.name !== 'noChange') ||
+        (file !== root + 'lit-html.d.ts' && file !== root + 'index.d.ts')
+      ) {
+        return;
+      }
+    } else if (
+      (await checker.getTypeAtLocation(node.condition)).id !==
+      (await checker.getBooleanType()).id
+    ) {
+      return;
+    }
+
+    const signature = await directLitSignature(checks, call, symbol);
+    if (!signature) return;
+
+    const wrapper = await checker.getTypeAtLocation(call);
+    if (
+      wrapper.id !== (await signature.getReturnType()).id ||
+      !(await matchesDirectiveResult(checker, symbol, wrapper))
+    ) {
+      return;
+    }
+
+    if (result.id === wrapper.id) {
+      if (await checker.isTypeAssignableTo(other, wrapper)) return other;
+    } else if (result.isUnionType()) {
+      const parts = await result.getTypes();
+      if (
+        parts.length === 2 &&
+        parts.some((t) => t.id === wrapper.id) &&
+        parts.some((t) => t.id === other.id)
+      ) {
+        return other;
+      }
+    }
+  }
+
+  return undefined;
+}
 
 /** Recover only the outcomes of a direct Lit when() with the fallback omitted. */
 export async function conditionalChild(
