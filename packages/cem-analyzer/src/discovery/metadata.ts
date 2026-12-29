@@ -195,7 +195,8 @@ async function mergeComponent(
     fragment,
     baseDocumentation,
     fragmentsByDeclaration,
-    contributions
+    contributions,
+    context.recovery
   );
   const metadataMembers = new Map(
     framework.members.map((member) => [member.name, member])
@@ -390,13 +391,23 @@ function memberMetadata(
   fragment: ComponentFrameworkFragment,
   bases: readonly BaseDocumentation[],
   fragments: FragmentIndex,
-  contributions: Map<string, ConfigurationWrite[]>
+  contributions: Map<string, ConfigurationWrite[]>,
+  recovery: MetadataContext['recovery']
 ) {
   const hierarchy = new Set([
     fragment.declaration.id,
     ...bases.map((base) => base.declarationId),
   ]);
-  const layers = bases.toReversed().flatMap(({declarationId}) => {
+  // A nested local constructor proves the concrete decorators only. Stop
+  // before that class's bases for descendants too, before projecting fields.
+  const boundary = recovery?.owners.get(fragment.declaration.id)?.ownDecorators
+    ? 0
+    : bases.findIndex(
+        (base) => recovery?.owners.get(base.declarationId)?.ownDecorators
+      ) + 1 || undefined;
+  const visibleBases =
+    boundary === undefined ? bases : bases.slice(0, boundary);
+  const layers = visibleBases.toReversed().flatMap(({declarationId}) => {
     const writes = fragments.get(declarationId)?.configurationWrites;
     const inherited = contributions.get(declarationId);
     return [...(inherited ? [inherited] : []), ...(writes ? [writes] : [])];
@@ -419,7 +430,7 @@ function memberMetadata(
     if (member) inheritedMembers.push(member);
 
     // An intersection from a mixin may only expose the declaring member.
-    if (!hierarchy.has(owner.declaration.id)) {
+    if (boundary === undefined && !hierarchy.has(owner.declaration.id)) {
       const configuration = owner.memberConfigurations?.find(
         (entry) => entry.memberName === memberName
       );

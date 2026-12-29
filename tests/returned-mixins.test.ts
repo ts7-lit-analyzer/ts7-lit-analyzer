@@ -448,3 +448,278 @@ test('a different declaration with the same shape cannot supply an attribute', a
   assert.deepEqual(ids, [mismatch]);
   assert.ok(codes.includes('unknown-template-member'));
 });
+
+const nested = `
+import {LitElement} from 'lit';
+import {property} from 'lit/decorators.js';
+type Ctor<T> = new (...args: any[]) => T;
+function first<T extends Ctor<LitElement>>(Base:T) {
+  class A extends Base { a = 1; }
+  return A as Ctor<{a:number}> & T;
+}
+function second<T extends Ctor<LitElement>>(Base:T) {
+  class B extends Base { b = 2; }
+  return B as Ctor<{b:number}> & T;
+}
+export class Field extends second(first(LitElement)) {
+  @property({type:Boolean}) checked = false;
+}
+customElements.define('x-field',Field);
+declare global { interface HTMLElementTagNameMap {'x-field':Field} }
+`;
+const toggles = [
+  'html`<x-field ?checked=${true}></x-field>`;',
+  'html`😀<x-field ?checked=${"bad"}></x-field>`;',
+  'html`<x-field .checked=${"bad"}></x-field>`;',
+].join('\n');
+
+for (const form of ['source', 'single', 'nested'] as const) {
+  test(
+    form + ' mixins preserve a component’s own Boolean decorator',
+    async (t) => {
+      const {open, text} = fixture(
+        t,
+        form !== 'source',
+        '',
+        form === 'single'
+          ? nested.replace('second(first(LitElement))', 'first(LitElement)')
+          : nested,
+        toggles
+      );
+      for (const mode of ['lazy', 'eager'] as const) {
+        const {record, result, ids, codes} = await (await open(mode)).check();
+        assert.deepEqual(codes, []);
+        assert.deepEqual(ids, [mismatch, mismatch]);
+        assert.deepEqual(
+          result.diagnostics.map(({range}) => range.start),
+          [text.lastIndexOf('?checked') + 1, text.indexOf('.checked') + 1]
+        );
+        assert.deepEqual(
+          result.diagnostics.map(({range}) =>
+            text.slice(range.start, range.end)
+          ),
+          ['checked', 'checked']
+        );
+        assert.deepEqual(
+          record.declaration.attributes?.map((a) => a.name),
+          ['checked']
+        );
+      }
+    }
+  );
+}
+
+test('nested local helpers preserve only the current own decorator', async (t) => {
+  const {helper, open, text} = fixture(
+    t,
+    true,
+    '',
+    nested,
+    toggles + '\nhtml`<x-field ?active=${"bad"}></x-field>`;'
+  );
+  const path = join(helper, '../index.js');
+  const js = readFileSync(path, 'utf8');
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    const original = await check();
+    for (const [code, alias] of [
+      [
+        js.replace('type: Boolean', "type: Boolean, attribute:'active'"),
+        'active',
+      ],
+      [
+        js.replace('type: Boolean', 'type: Boolean, attribute:false'),
+        undefined,
+      ],
+      [js.replace('__decorate([', '__decorate=()=>{};__decorate(['), undefined],
+      [js, 'checked'],
+      [undefined, undefined],
+      [js, 'checked'],
+    ] as const) {
+      if (code === undefined) unlinkSync(path);
+      else writeFileSync(path, code);
+      await registry.update([]);
+      const next = await check();
+      const fresh = await (await open(mode)).check();
+      assert.deepEqual(
+        next.record.declaration.attributes,
+        fresh.record.declaration.attributes
+      );
+      assert.deepEqual(next.codes, fresh.codes);
+      assert.deepEqual(
+        next.record.declaration.attributes?.map((a) => a.name) ?? [],
+        alias ? [alias] : []
+      );
+      assert.deepEqual(next.ids, alias ? [mismatch, mismatch] : [mismatch]);
+      assert.deepEqual(next.ids, fresh.ids);
+      if (alias === 'active') {
+        for (const view of [next, fresh]) {
+          const diagnostic = view.result.diagnostics.at(-1)!;
+          assert.equal(
+            text.slice(diagnostic.range.start, diagnostic.range.end),
+            'active'
+          );
+          assert.match(diagnostic.message, /boolean/);
+        }
+      }
+    }
+    assert.equal(original.record.declaration.attributes?.[0]?.name, 'checked');
+  }
+});
+
+test('nested helper ownership follows current declarations and augmentations', async (t) => {
+  const {helper, open, file, text} = fixture(t, true, '', nested, toggles);
+  const path = join(helper, '../index.d.ts');
+  const dts = readFileSync(path, 'utf8');
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    await check();
+    for (const [target, code, known] of [
+      [path, dts.replace('a: number', 'a: string'), true],
+      [path, dts.replace('a: number', 'checked: boolean'), false],
+      [
+        path,
+        dts
+          .replace('checked: boolean;', '')
+          .replace('a: number', 'checked: boolean'),
+        false,
+      ],
+      [path, dts, true],
+      [
+        file,
+        text + "\ndeclare module 'fields' {interface Field {checked:boolean}}",
+        false,
+      ],
+      [file, text, true],
+    ] as const) {
+      writeFileSync(target, code);
+      await registry.update([{fileName: target, text: code}]);
+      const next = await check();
+      const fresh = await (await open(mode)).check();
+      assert.deepEqual(
+        next.ids,
+        known ? [mismatch, mismatch] : [mismatch],
+        code
+      );
+      assert.deepEqual(next.codes, fresh.codes);
+      assert.deepEqual(
+        next.record.declaration.attributes,
+        fresh.record.declaration.attributes
+      );
+      if (code.includes('a: string')) {
+        const type = await registry.memberType(
+          next.record.declarationEvidence.id,
+          'a'
+        );
+        assert.ok(type);
+        assert.equal(await registry.getTypeText(type.reference), 'string');
+      }
+    }
+  }
+});
+
+test('ambiguous nested local helpers cannot authorize an attribute', async (t) => {
+  const {helper, open} = fixture(t, true, '', nested, toggles);
+  const path = join(helper, '../index.js');
+  const js = readFileSync(path, 'utf8');
+  for (const code of [
+    js.replace('this.a =', 'this.b ='),
+    js.replace('this.a =', 'this.checked ='),
+    js.replace('this.a =', 'this.id ='),
+    js.replace('first(LitElement)', 'first(HTMLElement)'),
+    js.replace('return A;', 'return Base;'),
+    js.replace('Field.prototype,', 'Other.prototype,'),
+    js.replace('__decorate([', 'other(['),
+    js.replace('export class Field', 'first=second; export class Field'),
+    js + '\nField.prototype={};',
+    js + '\nField.properties={checked:{attribute:false}};',
+    js.replace('"checked",', '"a",'),
+  ]) {
+    assert.notEqual(code, js);
+    writeFileSync(path, code);
+    for (const mode of ['lazy', 'eager'] as const) {
+      const {ids, codes, record} = await (await open(mode)).check();
+      assert.deepEqual(ids, [mismatch], code.slice(-360));
+      assert.ok(codes.includes('unknown-template-member'));
+      assert.ok(!record.declaration.attributes?.length);
+    }
+  }
+});
+
+test('nested own decorators survive unrelated static entries and private members', async (t) => {
+  const entry = nested.replace(
+    'checked = false;',
+    `checked = false;
+  #timer = 0;
+  'format'(){return '';}
+  static properties = { label: { type:String } };
+  label = '';
+  @property() title = '';`
+  );
+  const {open} = fixture(
+    t,
+    true,
+    '',
+    entry,
+    toggles + "\ndeclare module 'fields' {interface Field {title:string}}"
+  );
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {ids, record} = await (await open(mode)).check();
+    assert.deepEqual(ids, [mismatch, mismatch]);
+    assert.deepEqual(
+      record.declaration.attributes?.map((a) => a.name),
+      ['checked']
+    );
+  }
+});
+test('a nested local chain cannot pass unverified inherited options to a descendant', async (t) => {
+  const mixin = `
+  import {LitElement} from 'lit';
+  import {property} from 'lit/decorators.js';
+  export class Base extends LitElement {
+    @property({reflect:true,attribute:'base-ready'}) ready = false;
+  }
+  customElements.define('x-base',Base);
+  declare global {interface HTMLElementTagNameMap {'x-base':Base}}`;
+  const entry =
+    "import {Base} from './mixin.js';\n" +
+    nested.replace('first(LitElement)', 'first(Base)') +
+    `
+  export class Child extends Field { @property() extra = ''; }
+  customElements.define('x-child',Child);
+  declare global {interface HTMLElementTagNameMap {'x-child':Child}}`;
+  const {open} = fixture(
+    t,
+    true,
+    mixin,
+    entry,
+    toggles +
+      '\nhtml`<x-base base-ready></x-base><x-child ?checked=${true} extra="ok"></x-child>`;'
+  );
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    const {record} = await check();
+    const base = registry.current()?.byTagName('x-base');
+    const child = registry.current()?.byTagName('x-child');
+    assert.ok(
+      base?.declaration.attributes?.some((a) => a.name === 'base-ready')
+    );
+    assert.ok(child?.declaration.attributes?.some((a) => a.name === 'extra'));
+    for (const view of [record, child]) {
+      assert.ok(view && view.declaration.attributes);
+      assert.ok(
+        view?.declaration.attributes?.some((a) => a.name === 'checked')
+      );
+      assert.ok(
+        !view.declaration.attributes.some((a) => a.name === 'base-ready')
+      );
+      const ready = view.declaration.members?.find((m) => m.name === 'ready');
+      assert.ok(ready?.kind === 'field');
+      assert.ok(!('reflects' in ready && ready.reflects));
+      assert.ok(!('attribute' in ready && ready.attribute));
+      assert.ok(
+        !view.memberConfigurations?.some((c) => c.memberName === 'ready')
+      );
+    }
+  }
+});

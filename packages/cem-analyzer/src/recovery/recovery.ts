@@ -36,6 +36,33 @@ import {entry} from './resolution.js';
 import {checkStaticCalls, type StaticOwner} from './static-setup.js';
 import type {MemberConfiguration, MetadataOptions} from '../contracts.js';
 
+/** A known static entry or uncertain ownership affects only its field
+ * and alias. An opaque map can displace any decorator. */
+function ownWrites(
+  writes: readonly ConfigurationWrite[],
+  own: ReadonlySet<string>
+) {
+  const fields = new Set<string>();
+  const aliases = new Set<string>();
+  for (const write of writes) {
+    if (write.kind === 'map') continue;
+    if (write.kind !== 'member') return [];
+    const {memberName, origin, attribute} = write.configuration;
+    if (origin === 'compiled-decorator' && own.has(memberName)) continue;
+    fields.add(memberName);
+    if ('name' in attribute) aliases.add(attribute.name);
+    if (attribute.kind === 'unresolved') return [];
+  }
+  return writes.filter((write) => {
+    if (write.kind !== 'member') return false;
+    const {memberName, attribute} = write.configuration;
+    return (
+      !fields.has(memberName) &&
+      !('name' in attribute && aliases.has(attribute.name))
+    );
+  });
+}
+
 interface Runtime {
   path?: string;
   status: 'read' | 'absent' | 'blocked';
@@ -51,6 +78,8 @@ interface BaseRoute {
 export interface Owner {
   root: string;
   ambiguous?: boolean;
+  /** Nested local calls prove only the receiver's own compiled decorators. */
+  ownDecorators?: ReadonlySet<string>;
   fragment: MutableFragment;
   status: Runtime['status'];
   hints: Map<string, Hint>;
@@ -519,6 +548,7 @@ export class Recovery {
         const base = dts.bases.get(ref.name);
         let parent = base;
         let runtimeParent = js.info?.bases.get(ref.name);
+        let ownDecorators: ReadonlySet<string> | undefined;
         let mixinBase: string | undefined;
         let ambiguous = js.status === 'blocked' && !js.path;
         if (base && dts.unsafe.has(base)) ambiguous = true;
@@ -541,12 +571,15 @@ export class Recovery {
                 checker,
                 intersection,
                 cls,
+                klass,
+                checkerSources,
                 dts,
                 js.info,
                 signatureFor,
                 (from) => follow(root, js, from)
               );
               if (fields) {
+                ownDecorators = fields.ownDecorators;
                 returned.add(evidence.id, fields.plans);
                 runtimeParent = fields.base;
                 if (fields.direct) {
@@ -690,7 +723,10 @@ export class Recovery {
               ? {standalone, manifestFile: manifest.file}
               : {}),
             fragment,
-            ...(matched && {runtimeClass: ref.name}),
+            ...(matched && {
+              runtimeClass: ref.name,
+              ...(ownDecorators && {ownDecorators}),
+            }),
             status: matched
               ? 'read'
               : js.status === 'absent'
@@ -870,8 +906,18 @@ export class Recovery {
           }
           const fragment = facts.get(id);
           if (!fragment) continue;
+          let scoped;
+          if (owner.ownDecorators) {
+            owner.status = 'blocked';
+            if (incomplete.has(id)) continue;
+            scoped = ownWrites(
+              fragment.configurationWrites ?? [],
+              owner.ownDecorators
+            );
+          }
           mergeFragment(owner.fragment, {
             ...fragment,
+            ...(scoped && {configurationWrites: scoped, attributes: []}),
             declaration,
             members: [],
             events: [],

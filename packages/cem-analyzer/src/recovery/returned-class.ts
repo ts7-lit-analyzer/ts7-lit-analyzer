@@ -36,7 +36,7 @@ import {
   type ClassLikeDeclaration,
   type ConfigurationWrite,
 } from '../strategies/abstract.js';
-import {stableFactory} from './local-mixin.js';
+import {callsOf, stableFactory} from './local-mixin.js';
 import type {ComponentFrameworkFragment} from '../strategies/abstract.js';
 
 interface Fragments {
@@ -48,23 +48,6 @@ export function heritage(node: ClassLikeDeclaration) {
     (c) => c.token === SyntaxKind.ExtendsKeyword
   )?.types[0];
   return base && 'expression' in base ? base.expression : undefined;
-}
-
-export function callsOf(base: Expression | undefined) {
-  const calls: CallExpression[] = [];
-  while (
-    base &&
-    isCallExpression(base) &&
-    isIdentifier(base.expression) &&
-    !base.questionDotToken &&
-    base.arguments.length === 1 &&
-    calls.length < 24
-  ) {
-    calls.push(base);
-    base = base.arguments[0];
-  }
-
-  return calls.length && base && isIdentifier(base) ? {calls, base} : undefined;
 }
 
 export function factoryBody(node: Node | undefined) {

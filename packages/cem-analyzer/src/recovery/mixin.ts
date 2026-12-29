@@ -194,8 +194,8 @@ export async function mixinInput(
     const preserved = await preservesLocalBase(
       checker,
       intersection,
-      added,
-      call.expression,
+      [added],
+      [call.expression],
       parent
     );
 
