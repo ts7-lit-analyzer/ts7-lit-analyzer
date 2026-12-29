@@ -800,6 +800,13 @@ export class ServerAnalysis {
       }
     } catch (error) {
       if (
+        error instanceof SynchronizationRetriesExhausted &&
+        runtime.candidateInputs
+      ) {
+        // A failed refresh never commits its newly discovered dependencies.
+        error.candidateInputs = runtime.candidateInputs;
+      }
+      if (
         edit &&
         error instanceof ServerSynchronizationError &&
         error.reason === 'association' &&

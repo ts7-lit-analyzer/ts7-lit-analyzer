@@ -167,6 +167,7 @@ export class EditorAnalysisCoordinator implements Disposable {
       lifetime: this.lifetime.signal,
       ...(options.offerRecovery && {offerRecovery: options.offerRecovery}),
       isDeferred: (uri) => this.deferredInputs.has(uri),
+      live: (documents) => this.host?.output.current?.(documents) ?? true,
       owns: (runtime) =>
         (!this.host || this.host.current()) &&
         this.runtimes.get(runtime.association.key) === runtime &&

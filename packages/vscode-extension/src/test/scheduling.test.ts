@@ -2161,6 +2161,101 @@ suite('Selective editor invalidation', () => {
     return {...controls, runtime, change};
   }
 
+  for (const change of [
+    'edit',
+    'reopen',
+    'live edit',
+    'late open',
+    'unrelated edit',
+  ]) {
+    test(`restart after a failed new import checks a subsequent ${change}`, async () => {
+      const choice = Promise.withResolvers<string>();
+      const commands: string[] = [];
+      let warning: Promise<void> | undefined;
+      const {coordinator, edit} = await scheduling(
+        settings,
+        'initial',
+        undefined,
+        (current) => {
+          warning = offerSynchronizationRecovery(current, {
+            warn: (_, restart) => {
+              assert.equal(restart, 'Restart TS Server');
+              return choice.promise;
+            },
+            async execute(command) {
+              commands.push(command);
+            },
+            async open() {
+              return assert.fail('Unexpected link');
+            },
+          });
+          return warning;
+        }
+      );
+      try {
+        const runtime = coordinator['registry'].runtimes.get(project.id)!;
+        runtime.serverProject!.inputs = () => inputs;
+        const tracker = coordinator['tracker'];
+        const tab = (fileName: string) => {
+          const uri = Uri.file(fileName).toString(true);
+          const doc = {
+            fileName,
+            uri,
+            text: 'initial',
+            version: 1,
+            lifetime: Symbol(),
+            isDirty: false,
+          };
+          tracker['open'].set(uri, doc);
+          coordinator['associations'].set(uri, 'other');
+          return doc;
+        };
+        const imported = tab(other);
+        if (change === 'late open') tracker['open'].delete(imported.uri);
+        const unrelated = tab('/independent/c.ts');
+        const host = coordinator['host']!;
+        const next = {...inputs, sources: [...inputs.sources, other]};
+        host.connection.refreshProject = async (
+          _resident,
+          _files,
+          _signal,
+          options
+        ) => {
+          await options!.inspectInputs!(next);
+          throw new ServerSynchronizationError(other);
+        };
+        edit("import '../independent/b.js';");
+        clock.tick(500);
+        await coordinator.idle();
+        assert.ok(warning);
+        assert.equal(runtime.candidateInputs, undefined);
+        if (change === 'live edit') {
+          host.output.current = (docs) =>
+            !docs.some((doc) => doc.uri === imported.uri);
+        } else if (change === 'reopen' || change === 'late open') {
+          tab(other);
+        } else {
+          const doc = change === 'edit' ? imported : unrelated;
+          const changed = {...doc, text: 'updated', version: 2, isDirty: true};
+          tracker['open'].set(doc.uri, changed);
+          tracker['dirty'].set(doc.uri, changed);
+          coordinator['changed'](changed);
+        }
+        choice.resolve('Restart TS Server');
+        await warning;
+        assert.deepEqual(
+          commands,
+          change === 'unrelated edit'
+            ? ['typescript.native-preview.restart']
+            : []
+        );
+      } finally {
+        choice.resolve('');
+        await coordinator.dispose();
+      }
+    });
+  }
+
   test('an excluded edit preserves the deadline, an admitted run and its feature guard', async () => {
     const {coordinator, runtime, edit, starts, publications, scheduler, uri} =
       await isolated();

@@ -1,7 +1,12 @@
-import {ServerSynchronizationError} from '@ts7-lit-analyzer/analyzer-core/server';
+import {
+  ServerSynchronizationError,
+  type ServerProjectInputs,
+} from '@ts7-lit-analyzer/analyzer-core/server';
 import {commands, env, Uri, window} from 'vscode';
 
-export class SynchronizationRetriesExhausted extends ServerSynchronizationError {}
+export class SynchronizationRetriesExhausted extends ServerSynchronizationError {
+  candidateInputs?: ServerProjectInputs;
+}
 
 const restart = 'Restart TS Server';
 const issue = 'View TypeScript Issue #66082';
