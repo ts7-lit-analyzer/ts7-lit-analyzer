@@ -9,13 +9,14 @@ import {
   rmSync,
   symlinkSync,
 } from 'node:fs';
+import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve, sep} from 'node:path';
 import type {Product, Selection, Side} from '../types.js';
 import {
   buildTool,
   manifest,
-  ownership,
+  comparisonDependencies,
   productNames,
   discoveryNames,
   productGraph,
@@ -34,7 +35,8 @@ function link(source: string, destination: string) {
   symlinkSync(realpathSync(source), destination, 'junction');
 }
 
-type Ownership = ReturnType<typeof ownership>;
+type Comparison = ReturnType<typeof comparisonDependencies>;
+type Ownership = Comparison['transfer'];
 
 function installedPackage(
   checkout: string,
@@ -73,11 +75,39 @@ function installedPackage(
   return target;
 }
 
+// The wrapper resolves its own native executable. A stale platform link
+// can otherwise run a different compiler despite a current installed lock.
+function verifySharedSdk(checkout: string, wrapper: string, version: string) {
+  const store = join(realpathSync(checkout), 'node_modules/.pnpm');
+  assert.equal(
+    wrapper,
+    join(store, 'typescript@' + version, 'node_modules/typescript'),
+    'Unexpected shared TypeScript origin'
+  );
+  const name =
+    '@typescript/typescript-' + process.platform + '-' + process.arch;
+  const resolveFromSdk = createRequire(join(wrapper, 'lib/getExePath.js'));
+  const native = dirname(
+    realpathSync(resolveFromSdk.resolve(name + '/package.json'))
+  );
+  const expected = join(
+    store,
+    name.replace('/', '+') + '@' + version,
+    'node_modules',
+    name
+  );
+  assert.equal(native, expected, 'Unexpected native TypeScript origin');
+  const pkg = manifest(native, '.');
+  assert.equal(pkg.name, name);
+  assert.equal(pkg.version, version, 'Unexpected native TypeScript version');
+}
+
 export function linkDependencies(
   root: string,
   folder: string,
   transfer: Ownership,
-  checkout = '.'
+  checkout = '.',
+  sharedSdk?: Comparison['sharedSdk']
 ) {
   const installedFolder = discoveryNames.some(
     (candidate) => folder === 'packages/' + candidate
@@ -104,7 +134,17 @@ export function linkDependencies(
     } else {
       const owner =
         transfer?.name === name ? transfer.installed : installedFolder;
-      const source = installedPackage(checkout, owner, name, version, transfer);
+      const effective =
+        name === 'typescript' && sharedSdk ? sharedSdk.effective : version;
+      const source = installedPackage(
+        checkout,
+        owner,
+        name,
+        effective,
+        transfer
+      );
+      if (sharedSdk && name === 'typescript')
+        verifySharedSdk(checkout, source, effective);
       link(source, destination);
     }
   }
@@ -133,8 +173,12 @@ function linkDrivers(
   }
 }
 
-function build(root: string, products: Product[], transfer: Ownership) {
-  linkDependencies(root, '.', transfer);
+function build(
+  root: string,
+  products: Product[],
+  {transfer, sharedSdk}: Comparison
+) {
+  linkDependencies(root, '.', transfer, '.', sharedSdk);
   const compiler = join(root, 'node_modules/typescript/bin/tsc');
   for (const name of productNames(discoveryAt(root).name)) {
     if (name === 'analyzer-cli' && !products.includes('cli')) continue;
@@ -142,7 +186,7 @@ function build(root: string, products: Product[], transfer: Ownership) {
 
     const folder = join('packages', name);
     const cwd = join(root, folder);
-    linkDependencies(root, folder, transfer);
+    linkDependencies(root, folder, transfer, '.', sharedSdk);
     const options = {
       cwd,
       stdio: ['ignore', 2, 2] as ['ignore', number, number],
@@ -175,6 +219,7 @@ type Builds = {
   roots: Record<Side, string>;
   workload: ReturnType<typeof workload>;
   ownership: Ownership;
+  sharedSdk: Comparison['sharedSdk'];
   referenceContracts?: Record<Side, ReturnType<typeof referenceContract>>;
 };
 
@@ -190,13 +235,14 @@ export async function withBuilds<T>(
     const roots = {base: join(dir, 'base'), head: join(dir, 'head')};
     materialize(sources.base, roots.base);
     materialize(sources.head, roots.head);
-    const transfer = ownership(
+    const comparison = comparisonDependencies(
       productGraph('.'),
       productGraph('.', 'node_modules/.pnpm/lock.yaml'),
       productGraph(roots.base),
       productGraph(roots.head)
     );
 
+    const {transfer, sharedSdk} = comparison;
     if (transfer) {
       const {name, version, installed} = transfer;
       const source = installedPackage('.', installed, name, version, transfer);
@@ -212,7 +258,12 @@ export async function withBuilds<T>(
     }
 
     const reference = selection.some((item) => item.name === 'cli-reference');
-    const builds: Builds = {roots, workload: inputs, ownership: transfer};
+    const builds: Builds = {
+      roots,
+      workload: inputs,
+      ownership: transfer,
+      sharedSdk,
+    };
     if (reference) {
       builds.referenceContracts = {
         base: referenceContract(sources.base, roots.base),
@@ -223,7 +274,7 @@ export async function withBuilds<T>(
     const products = selection.map((item) => item.product);
     for (const root of Object.values(roots)) {
       restoreWorkload(frozen, root);
-      build(root, products, transfer);
+      build(root, products, comparison);
     }
 
     return await measure(builds);

@@ -183,3 +183,9 @@ A comparison SHALL identify proven changes to workspace ownership and the select
 - **WHEN** a navigation workload observes canonical declaration reads and bytes during cold, first and repeated requests
 - **THEN** each checkpoint retains its own counts and signed differences alongside map and source work
 - **AND** the original verifier can reconstruct the work differences and detect a missing, incorrect or extra delta independently of the measuring revision
+
+#### Scenario: Explain the scope of a shared SDK measurement
+
+- **WHEN** a comparison builds two revisions with different declared TypeScript pins on the head SDK
+- **THEN** JSON and readable reports identify both declared versions and the effective SDK
+- **AND** the readable report explains that the comparison measures code changes and excludes the effect of upgrading TypeScript

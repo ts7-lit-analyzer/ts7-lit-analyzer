@@ -2,6 +2,7 @@ import {existsSync, realpathSync, symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, test} from 'vitest';
 import {
+  comparisonDependencies,
   graph,
   manifest,
   ownership,
@@ -51,6 +52,132 @@ function resolved(edited: typeof lock) {
     return pkg;
   });
 }
+
+const sdk = lock.importers['.'].devDependencies!.typescript.version;
+const previous = '7.0.0-beta.1';
+
+function earlierSdk(): typeof lock {
+  return JSON.parse(JSON.stringify(lock).replaceAll(sdk, previous));
+}
+
+test('a TypeScript-only change uses the installed head SDK for both revisions', () => {
+  const older = earlierSdk();
+  older.packages['typescript@' + previous].resolution = {
+    integrity: 'sha512-' + 'A'.repeat(86) + '==',
+  };
+  const base = resolved(older);
+  const plan = comparisonDependencies(original, original, base, original);
+  expect(plan.sharedSdk).toEqual({base: previous, head: sdk, effective: sdk});
+  expect(plan.transfer).toBeUndefined();
+  expect(() => comparisonDependencies(base, base, base, original)).toThrow();
+  expect(() =>
+    comparisonDependencies(original, base, base, original)
+  ).toThrow();
+});
+
+test('sharing an SDK cannot hide a mixed pin, changed owner, distribution or product input', () => {
+  function reject(change: (edited: typeof lock) => void) {
+    const edited = earlierSdk();
+    change(edited);
+    expect(() =>
+      comparisonDependencies(original, original, resolved(edited), original)
+    ).toThrow();
+  }
+  const native = '@typescript/typescript-linux-x64';
+  const compiler = 'typescript@' + previous;
+  reject((edited) => {
+    delete edited.importers[editor].devDependencies!.typescript;
+  });
+  reject((edited) => {
+    edited.importers[core].dependencies!.typescript.specifier = '^' + previous;
+  });
+  reject((edited) => {
+    delete edited.snapshots[compiler].optionalDependencies![native];
+  });
+  reject((edited) => {
+    edited.snapshots[compiler].dependencies = {[name]: pin.version};
+  });
+  reject((edited) => {
+    edited.snapshots[native + '@' + previous].dependencies = {
+      [name]: pin.version,
+    };
+  });
+  reject((edited) => {
+    edited.packages[key].resolution = {integrity: 'changed'};
+  });
+  const tampered = structuredClone(lock);
+  tampered.packages['typescript@' + sdk].resolution = {
+    integrity: 'sha512-' + 'A'.repeat(86) + '==',
+  };
+  expect(() =>
+    comparisonDependencies(original, original, resolved(tampered), original)
+  ).toThrow('Incompatible pnpm');
+});
+
+test('a scoped package called typescript keeps its own pin', () => {
+  function scoped(edited: typeof lock) {
+    const scopedName = '@example/typescript';
+    const version = '1.0.0';
+    edited.importers[core].dependencies![scopedName] = {
+      specifier: version,
+      version,
+    };
+    edited.packages[scopedName + '@' + version] = {};
+    edited.snapshots[scopedName + '@' + version] = {};
+    return resolved(edited);
+  }
+  const head = scoped(structuredClone(lock));
+  expect(
+    comparisonDependencies(head, head, scoped(earlierSdk()), head).sharedSdk
+      ?.effective
+  ).toBe(sdk);
+});
+
+test('a stale native SDK link cannot supply the shared compiler', ({
+  onTestFinished,
+}) => {
+  const {root, write} = createTestProject(onTestFinished);
+  const pkg = '@typescript/typescript-' + process.platform + '-' + process.arch;
+  const wrapper = join(
+    'node_modules/.pnpm',
+    'typescript@' + sdk,
+    'node_modules'
+  );
+  const stale = join(
+    'node_modules/.pnpm',
+    pkg.replace('/', '+') + '@' + previous,
+    'node_modules',
+    pkg
+  );
+  write(
+    'product/package.json',
+    JSON.stringify({devDependencies: {typescript: previous}})
+  );
+  write(
+    join(wrapper, 'typescript/package.json'),
+    JSON.stringify({name: 'typescript', version: sdk})
+  );
+  write(join(wrapper, '@typescript/.keep'), '');
+  write(
+    join(stale, 'package.json'),
+    JSON.stringify({name: pkg, version: previous})
+  );
+  symlinkSync(
+    join(root, wrapper, 'typescript'),
+    join(root, 'node_modules/typescript'),
+    'dir'
+  );
+  symlinkSync(join(root, stale), join(root, wrapper, pkg), 'dir');
+  const {sharedSdk} = comparisonDependencies(
+    original,
+    original,
+    resolved(earlierSdk()),
+    original
+  );
+  expect(() =>
+    linkDependencies(join(root, 'product'), '.', undefined, root, sharedSdk)
+  ).toThrow('Unexpected native TypeScript origin');
+});
 
 test('one runtime leaf can change owner in either direction, including a retained test copy', () => {
   const baseline = resolved(moved());
