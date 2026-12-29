@@ -1,4 +1,5 @@
-import {existsSync} from 'node:fs';
+import {createTestProject} from '../../../tests/project-builder.js';
+import {existsSync, symlinkSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFile, readdir, rm, writeFile} from 'node:fs/promises';
@@ -1490,5 +1491,56 @@ test('unnamed expression coverage describes the original positions', (t) => {
       'views/card.ts:5:8–5:13  issue  Cannot establish child semantics at the template root.  (binding-type-unavailable)'
     ),
     detail
+  );
+});
+
+test('reachable child directives report placement on the full expression', (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  symlinkSync(
+    join(import.meta.dirname, '../../../tests/fixtures/reference/node_modules'),
+    join(root, 'node_modules'),
+    'dir'
+  );
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  write('package.json', '{"type":"module"}');
+  const expressions = [
+    'when(shown, () => ref(), () => html`ok`)',
+    'when(shown, () => html`ok`, () => ref())',
+  ];
+  const control = 'when(shown, () => html`ok`, () => html`other`)';
+  write(
+    'case.ts',
+    [
+      "import {html} from 'lit';",
+      "import {when} from 'lit/directives/when.js';",
+      "import {ref} from 'lit/directives/ref.js';",
+      'declare const shown:boolean;',
+      ...[...expressions, control].map(
+        (expression) => 'html`<main>${' + expression + '}</main>`;'
+      ),
+    ].join('\n')
+  );
+  const detail = check(
+    root,
+    1,
+    '--no-color',
+    '--format',
+    'list',
+    '--show-incomplete',
+    'case.ts'
+  );
+  assert.equal(
+    detail.trim(),
+    [
+      ...expressions.map(
+        (expr, i) =>
+          `case.ts:${5 + i}:14–${5 + i}:${14 + expr.length}  error  Invalid placement for the 'ref' directive.  (no-invalid-directive-binding)`
+      ),
+      '',
+      `Checked 1 file. ${expressions.length} errors.`,
+    ].join('\n')
   );
 });
