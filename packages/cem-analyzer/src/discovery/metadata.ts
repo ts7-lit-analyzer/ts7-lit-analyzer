@@ -225,10 +225,31 @@ async function mergeComponent(
       ignoredMembers.add(memberName);
       continue;
     }
+    if (memberDocumentation.attributes.length) {
+      const config = framework.configurations.find(
+        (entry) => entry.memberName === memberName && !entry.supplemental
+      );
+      if (config) {
+        // Keep the tag as documentation without reviving an obsolete binding.
+        const {attribute} = config;
+        if (memberDocumentation.member)
+          delete memberDocumentation.member.attribute;
+        if ('name' in attribute) {
+          memberAttributes.push(
+            ...memberDocumentation.attributes.filter(
+              (item) => item.name === attribute.name
+            )
+          );
+        }
+      } else {
+        memberAttributes.push(...memberDocumentation.attributes);
+      }
+    }
+
     if (memberDocumentation.member) {
       documentedMembers.set(memberName, memberDocumentation.member);
     }
-    memberAttributes.push(...memberDocumentation.attributes);
+
     memberEvidence.push(
       ...memberDocumentation.evidence.filter(
         (entry) =>
