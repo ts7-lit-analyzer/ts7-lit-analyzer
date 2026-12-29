@@ -81,7 +81,7 @@ suite('Native-preview connection', () => {
       }
     );
     try {
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await tick();
       owner.resume();
       assert.equal(connections, 0);
@@ -115,7 +115,7 @@ suite('Native-preview connection', () => {
       () => true
     );
     try {
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await tick();
       assert.equal(states.at(-1), 'stylesheet');
       assert.equal(checks, 0);
@@ -158,15 +158,21 @@ suite('Native-preview connection', () => {
       '7.1.0-beta',
       '7.1.0-beta+test',
       '7.1.0',
-      '7.1.1',
-      '7.1.2-rc.1',
+      '7.1.1-alpha',
+      '7.1.1-beta',
+      '7.1.1-rc.01',
       '7.1.2-01',
-      'v7.1.2',
-      ' 7.1.2',
+      'v7.1.1-rc',
+      ' 7.1.1-rc',
     ]) {
-      assert.throws(() => checkSDK(version), /7\.1\.2/);
+      assert.throws(() => checkSDK(version), /7\.1\.1-rc/);
     }
     for (const version of [
+      '7.1.1-rc',
+      '7.1.1-rc+build',
+      '7.1.1-rc.1',
+      '7.1.1',
+      '7.1.2-rc.1',
       '7.1.2',
       '7.1.2+test',
       '7.1.3',
@@ -186,7 +192,7 @@ suite('Native-preview connection', () => {
     }));
     let opened = 0;
     const {events, owner, states} = fixture(async () => clients[opened++]!);
-    const current = sdk('7.1.2');
+    const current = sdk('7.1.1-rc');
     try {
       events.fire(current);
       for (let i = 0; i < 4; i++) {
@@ -218,10 +224,10 @@ suite('Native-preview connection', () => {
     };
     const {events, owner} = fixture(async () => (slow.closed ? next : slow));
     try {
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await tick();
       assert.equal(owner.current(), slow);
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await tick();
       assert.equal(owner.current(), next);
       let done = false;
@@ -246,7 +252,7 @@ suite('Native-preview connection', () => {
     const {events, states, owner} = fixture(async () => clients[opened++]!);
     const previous = clients[0]!;
     try {
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await tick();
       assert.equal(owner.current(), previous);
       let attempted = false;
@@ -262,8 +268,8 @@ suite('Native-preview connection', () => {
       assert.equal(attempted, false);
       const rejected = states.at(-1);
       assert.ok(rejected?.status === 'unavailable');
-      assert.match(rejected.message, /7\.0\.2.*7\.1\.2.*js\/ts\.tsdk\.path/);
-      events.fire(sdk('7.1.2'));
+      assert.match(rejected.message, /7\.0\.2.*7\.1\.1-rc.*js\/ts\.tsdk\.path/);
+      events.fire(sdk('7.1.1-rc'));
       await tick();
       assert.equal(owner.current(), clients[1]);
       owner.disconnected(previous);
@@ -273,7 +279,7 @@ suite('Native-preview connection', () => {
       assert.equal(owner.current(), clients[2]);
     } finally {
       await Promise.all([owner.dispose(), owner.dispose()]);
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       events.dispose();
     }
     assert.deepEqual(
@@ -318,7 +324,7 @@ suite('Native-preview connection', () => {
     });
 
     try {
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await unavailable;
       assert.deepEqual(files, Array(3).fill('/workspace/app.ts'));
       assert.equal(owner.current(), undefined);
@@ -345,7 +351,7 @@ suite('Native-preview connection', () => {
     const {events, states, owner} = fixture(async () =>
       opened++ ? next : first
     );
-    const server = sdk('7.1.2');
+    const server = sdk('7.1.1-rc');
 
     try {
       events.fire(server);
@@ -370,7 +376,7 @@ suite('Native-preview connection', () => {
     assert.equal(next.closed, 1);
   });
 
-  test('rejects the beta SDK while a stable project lookup is pending', async () => {
+  test('rejects the beta SDK while a project lookup is pending', async () => {
     const pending = client();
     const fresh = client();
     const lookup = Promise.withResolvers<void>();
@@ -386,7 +392,7 @@ suite('Native-preview connection', () => {
       opened++ ? fresh : pending
     );
     try {
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await started.promise;
       events.fire(
         sdk('7.1.0-beta', async () => {
@@ -403,7 +409,7 @@ suite('Native-preview connection', () => {
       assert.equal(states.at(-1)?.status, 'unavailable');
       assert.ok(states.every((state) => state.status !== 'ready'));
 
-      events.fire(sdk('7.1.2'));
+      events.fire(sdk('7.1.1-rc'));
       await tick();
       assert.equal(opened, 2);
       assert.equal(owner.current(), fresh);
@@ -423,7 +429,7 @@ suite('Native-preview connection', () => {
     const {events, states, owner} = fixture(
       async () => [late.promise, clients[1]!, last.promise][index++]!
     );
-    const server = sdk('7.1.2');
+    const server = sdk('7.1.1-rc');
     try {
       events.fire(server);
       await tick();

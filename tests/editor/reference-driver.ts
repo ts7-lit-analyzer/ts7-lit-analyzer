@@ -35,7 +35,7 @@ export async function run() {
   try {
     const sdk = await until('active reference SDK', () => current);
     assert.ok(sdk.isCurrent() && sdk.packageJsonPath);
-    assert.equal(sdk.version, '7.1.2');
+    assert.equal(sdk.version, '7.1.1-rc');
     assert.equal(
       await realpath(sdk.packageJsonPath),
       await realpath(join(workspace, 'node_modules/typescript/package.json'))

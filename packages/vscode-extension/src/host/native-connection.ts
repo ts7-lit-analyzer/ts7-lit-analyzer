@@ -6,7 +6,7 @@ import {
   type ServerConnection,
 } from '@ts7-lit-analyzer/analyzer-core/server';
 
-export const minimumTypeScriptVersion = '7.1.2';
+export const minimumTypeScriptVersion = '7.1.1-rc';
 
 export function checkSDK(version: unknown): void {
   if (

@@ -51,7 +51,7 @@ test('one decision requires every current group and binds each report', async ({
         node: process.version,
         platform: process.platform,
         arch: process.arch,
-        typescript: '7.1.2',
+        typescript: '7.1.1-rc',
         cpu: 'runner-' + group,
         repeats: 20,
         largeEditRepeats: 4,

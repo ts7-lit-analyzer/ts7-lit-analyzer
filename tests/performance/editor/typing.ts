@@ -94,7 +94,7 @@ export async function run() {
     const document = doc;
     assert.ok(process.env.LIT_PERF_SDK);
     assert.ok(process.env.LIT_PERF_REPORT);
-    assert.equal(sdk.version, '7.1.2');
+    assert.equal(sdk.version, '7.1.1-rc');
     assert.ok(sdk.packageJsonPath);
     assert.equal(
       await realpath(sdk.packageJsonPath),

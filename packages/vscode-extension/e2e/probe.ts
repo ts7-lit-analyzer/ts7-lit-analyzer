@@ -332,7 +332,7 @@ async function checkReassociation(
 
 export async function run() {
   const manifest = new URL(import.meta.resolve('typescript/package.json'));
-  const version = '7.1.2';
+  const version = '7.1.1-rc';
   assert.equal(JSON.parse(await readFile(manifest, 'utf8')).version, version);
   assert.equal(vscode.version, '1.140.0');
   const native = vscode.extensions.getExtension<ExtensionAPI>(
@@ -398,7 +398,7 @@ export async function run() {
         'old SDK rejection',
         () => status?.status === 'unavailable' && status
       );
-      assert.match(failure.message, /7\.0\.2.*7\.1\.2/);
+      assert.match(failure.message, /7\.0\.2.*7\.1\.1-rc/);
       assert.equal(owner.current(), undefined);
       return;
     }

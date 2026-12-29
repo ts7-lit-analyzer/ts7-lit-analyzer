@@ -210,7 +210,7 @@ export async function run() {
     const selected = await eventually(() => sdk);
     assert.ok(process.env.LIT_PERF_SDK);
     assert.ok(selected.packageJsonPath);
-    assert.equal(selected.version, '7.1.2');
+    assert.equal(selected.version, '7.1.1-rc');
     assert.equal(
       await realpath(selected.packageJsonPath),
       await realpath(join(process.env.LIT_PERF_SDK, 'package.json'))
