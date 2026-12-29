@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- VS Code now offers to restart the TypeScript server when repeated attempts to synchronize project files fail.
+
+### Changed
+
+- **Breaking:** The VS Code extension now requires TypeScript `7.1.1-rc` or newer. [Select a compatible SDK in VS Code](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/packages/vscode-extension/MARKETPLACE.md#enable-template-checks). The CLI uses its own TypeScript SDK.
+
+### Fixed
+
+- Detect registrations through `window.customElements.define()` and tag names stored in same-file string constants. Report missing element types at the registration argument.
+- Report incompatible `unknown` values assigned directly to typed Lit properties, including values read through destructuring.
+- Accept valid inline object literals bound to properties inherited from a base class or mixin.
+
 ## [1.0.0-alpha.1] - 2026-12-28
 
 ### Changed
