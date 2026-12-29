@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import {dirname, join} from 'node:path';
 import {test} from 'vitest';
+import {createTemplateAnalysisSession} from '../packages/analyzer-core/dist/index.js';
 import {
   fileName,
   imports,
@@ -546,6 +548,102 @@ for (const mode of ['lazy', 'eager'] as const) {
     const result = await analyze();
     assert.deepEqual(result.ids, []);
     assert.deepEqual(result.codes, [unavailable]);
+  });
+
+  test(`${mode} repeat checks the selected renderer declaration after edits`, async (t) => {
+    const calls = [
+      'repeat([1], () => ref())',
+      "repeat([1], () => 'ok')",
+      'repeat([1], n => n, () => ref())',
+      'repeat([1], () => ref(), undefined)',
+    ];
+    const source = [
+      imports,
+      "import {repeat} from 'lit-html/directives/repeat.js';",
+      "import {ref} from 'lit/directives/ref.js';",
+      ...calls.map(child),
+      markup('<input .value=${42}>'),
+    ].join('\n');
+    const renderer = '(item: T, index: number) => unknown';
+    const name = 'node_modules/lit-html/directives/repeat.d.ts';
+    // Put the optional overload last so each supported shape can be selected.
+    const declaration = (
+      type: string,
+      otherOverloads = `
+        <T>(items: Iterable<T>, template: ItemTemplate<T>): unknown;
+        <T>(items: Iterable<T>, key: KeyFn<T> | ItemTemplate<T>, template: ItemTemplate<T>): unknown;`
+    ) => `
+      export type ItemTemplate<T> = ${type};
+      export type KeyFn<T> = (item: T, index: number) => unknown;
+      export interface RepeatDirectiveFn {
+        ${otherOverloads}
+        <T>(items: Iterable<T>, key: KeyFn<T> | ItemTemplate<T>, template?: ItemTemplate<T>): unknown;
+      }
+      export declare const repeat: RepeatDirectiveFn;
+    `;
+    const create = (type: string) =>
+      project(t, source, mode, {
+        'node_modules/lit-html/package.json': JSON.stringify({
+          name: 'lit-html',
+          type: 'module',
+          version: '3.3.3',
+        }),
+        [name]: declaration(type),
+      });
+    const {registry} = await create(renderer);
+    const session = createTemplateAnalysisSession(registry);
+    const original = await session.analyzeFile(fileName);
+    assert.deepEqual(
+      original.diagnostics.map(({source}) => source),
+      [placement, placement, placement, incompatible]
+    );
+    assert.deepEqual(original.issues, []);
+    const edit = async (text: string) => {
+      await registry.update([{fileName: join(dirname(fileName), name), text}]);
+      return session.analyzeFile(fileName);
+    };
+    const erased = '(item: T, index: number) => void';
+    const fresh = await (await create(erased)).analyze();
+    assert.deepEqual(fresh.ids, [incompatible]);
+    assert.deepEqual(fresh.names, ['value']);
+    assert.deepEqual(
+      fresh.issues.map(({code, range}) => [code, range]),
+      calls.map((expression) => [unavailable, span(source, expression)])
+    );
+
+    for (const type of [
+      erased,
+      '(item: T, index: number) => any',
+      '(item: T, index: number) => Unresolved',
+      '(this: object, item: T, index: number) => unknown',
+      '(item: T, ...index: number[]) => unknown',
+      '(item: number, index: number) => unknown',
+      '(item: T, index: string) => unknown',
+      '(item: T, index?: number) => unknown',
+      '<V>(item: V, index: number) => unknown',
+      `(${renderer}) | (${erased})`,
+      `(${renderer}) & (${erased})`,
+    ]) {
+      const changed = await edit(declaration(type));
+      assert.deepEqual(changed.diagnostics, fresh.diagnostics, type);
+      assert.deepEqual(changed.issues, fresh.issues, type);
+    }
+
+    const optionalOnly = declaration(renderer, '');
+    for (const reference of [
+      '| ItemTemplate<T>',
+      'template?: ItemTemplate<T>',
+    ]) {
+      const changed = await edit(
+        optionalOnly.replace(reference, reference.replace('<T>', '<number>'))
+      );
+      assert.deepEqual(changed.diagnostics, fresh.diagnostics, reference);
+      assert.deepEqual(changed.issues, fresh.issues, reference);
+    }
+
+    const restored = await edit(declaration(renderer));
+    assert.deepEqual(restored.diagnostics, original.diagnostics);
+    assert.deepEqual(restored.issues, original.issues);
   });
 
   test(`${mode} altered helper signatures retain ordinary results`, async (t) => {

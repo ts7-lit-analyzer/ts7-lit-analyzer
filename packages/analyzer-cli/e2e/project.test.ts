@@ -1548,3 +1548,71 @@ test('reachable child directives report placement on the full expression', (t) =
     ].join('\n')
   );
 });
+
+test('repeat with a void renderer contract leaves both child results incomplete', (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  write('package.json', '{"type":"module"}');
+  write(
+    'node_modules/lit-html/package.json',
+    '{"name":"lit-html","type":"module","version":"3.3.3"}'
+  );
+  symlinkSync(
+    join(
+      import.meta.dirname,
+      '../../../tests/fixtures/reference/node_modules/lit'
+    ),
+    join(root, 'node_modules/lit'),
+    'dir'
+  );
+  write(
+    'node_modules/lit-html/directives/repeat.d.ts',
+    `
+    type ItemTemplate<T> = (item: T, index: number) => void;
+    interface RepeatDirectiveFn {
+      <T>(items: Iterable<T>, template: ItemTemplate<T>): unknown;
+    }
+    export declare const repeat: RepeatDirectiveFn;
+  `
+  );
+  const expressions = ['repeat([1], () => ref())', "repeat([1], () => 'ok')"];
+  write(
+    'case.ts',
+    [
+      "import {html} from 'lit';",
+      "import {ref} from 'lit/directives/ref.js';",
+      "import {repeat} from 'lit-html/directives/repeat.js';",
+      ...expressions.map((expr) => 'html`${' + expr + '}`;'),
+    ].join('\n')
+  );
+
+  const options = [
+    '--strict',
+    '--no-color',
+    '--format',
+    'list',
+    '--show-incomplete',
+    'case.ts',
+  ];
+  const detail = check(root, 0, ...options);
+  assert.match(
+    check(root, 1, '--fail-on-incomplete', ...options),
+    /Incomplete coverage \(--fail-on-incomplete\)/
+  );
+  assert.equal(
+    detail.trim(),
+    [
+      'Incomplete coverage — 2 issues',
+      '',
+      ...expressions.map(
+        (expr, i) =>
+          `case.ts:${4 + i}:8–${4 + i}:${8 + expr.length}  issue  Cannot establish child semantics at the template root.  (binding-type-unavailable)`
+      ),
+      '',
+      'Checked 1 file. 0 errors.',
+    ].join('\n')
+  );
+});

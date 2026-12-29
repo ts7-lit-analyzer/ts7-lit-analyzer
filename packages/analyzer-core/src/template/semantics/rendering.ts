@@ -12,6 +12,7 @@ import {
   isCallSignatureDeclaration,
   isFunctionDeclaration,
   isFunctionExpression,
+  isFunctionTypeNode,
   isIdentifier,
   isInterfaceDeclaration,
   isParenthesizedExpression,
@@ -65,7 +66,10 @@ export async function renderingChildren(
     const signature = await directLitSignature(checks, call, symbol, {
       allowOverloads: true,
     });
-    if (!signature || !(await repeatSignature(signature, args.length))) {
+    if (
+      !signature ||
+      !(await repeatSignature(checks, signature, args.length))
+    ) {
       return;
     }
 
@@ -193,7 +197,11 @@ export async function directiveInstance(checker: Checker, type: Type) {
 }
 
 /** Verify the selected overload before treating a callback as rendered content. */
-async function repeatSignature(signature: Signature, count: number) {
+async function repeatSignature(
+  checks: BindingContext,
+  signature: Signature,
+  count: number
+) {
   const declaration = await signature.declaration?.resolve();
   if (
     !declaration ||
@@ -233,18 +241,98 @@ async function repeatSignature(signature: Signature, count: number) {
     return false;
   }
   if (!third) {
-    return count === 2 && reference(second.type, 'ItemTemplate');
+    return (
+      count === 2 &&
+      !!second.type &&
+      reference(second.type, 'ItemTemplate') &&
+      validItemTemplate(checks, signature, second.type)
+    );
   }
 
   return (
     declaration.parameters.length === 3 &&
     (count === 3 || !!third.questionToken) &&
+    !!third.type &&
     reference(third.type, 'ItemTemplate') &&
     !!second.type &&
     isUnionTypeNode(second.type) &&
     second.type.types.length === 2 &&
     second.type.types.some((type) => reference(type, 'KeyFn')) &&
-    second.type.types.some((type) => reference(type, 'ItemTemplate'))
+    second.type.types.some((type) => reference(type, 'ItemTemplate')) &&
+    validItemTemplate(checks, signature, third.type)
+  );
+}
+
+/** Only the generic declaration is shared within one file's captured check. */
+const itemTemplates = new WeakMap<
+  BindingContext,
+  Map<TypeNode, Promise<boolean>>
+>();
+
+function validItemTemplate(
+  checks: BindingContext,
+  signature: Signature,
+  node: TypeNode
+) {
+  let templates = itemTemplates.get(checks);
+  if (!templates) {
+    templates = new Map();
+    itemTemplates.set(checks, templates);
+  }
+
+  let pending = templates.get(node);
+  if (!pending) {
+    pending = verifyItemTemplate(checks.checker, signature, node);
+    templates.set(node, pending);
+  }
+
+  return pending;
+}
+
+/** Compare against the overload's own T, before a concrete item can mask a changed declaration. */
+async function verifyItemTemplate(
+  checker: Checker,
+  signature: Signature,
+  node: TypeNode
+) {
+  const renderer = await checker.getTypeFromTypeNode(node);
+  if (renderer.isUnionType() || renderer.isErrorType()) {
+    return false;
+  }
+
+  const calls = await renderer.getCallSignatures();
+  const [call] = calls;
+  if (
+    calls.length !== 1 ||
+    call.parameters.length !== 2 ||
+    call.typeParameters?.length ||
+    call.hasRestParameter ||
+    call.thisParameter
+  ) {
+    return false;
+  }
+
+  const declaration = await call.declaration?.resolve();
+  if (
+    !declaration ||
+    !(
+      isFunctionTypeNode(declaration) || isCallSignatureDeclaration(declaration)
+    ) ||
+    declaration.parameters.some((parameter) => parameter.questionToken)
+  ) {
+    return false;
+  }
+
+  const target = await signature.getTarget();
+  const parameter = (await target?.getTypeParameters())?.[0];
+  const [item, index] = await checker.getTypeOfSymbol(
+    await call.getParameters()
+  );
+  return (
+    !!parameter &&
+    item.id === parameter.id &&
+    index.flags === TypeFlags.Number &&
+    (await call.getReturnType()).flags === TypeFlags.Unknown
   );
 }
 
