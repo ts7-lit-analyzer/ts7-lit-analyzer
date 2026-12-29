@@ -90,7 +90,7 @@ function verifyCli(workspace: string) {
     '',
     `${location(coverage)}  issue  ${coverage.message}  (${coverage.code})`,
     '',
-    'Checked 3 files. 16 errors. 9 warnings.',
+    'Checked 3 files. 19 errors. 9 warnings.',
   ]);
 }
 

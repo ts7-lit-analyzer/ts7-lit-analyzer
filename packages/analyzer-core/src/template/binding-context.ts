@@ -1,3 +1,4 @@
+import type {SourceParser} from '../project-context.js';
 import {settleAll} from '../settle-all.js';
 import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {resolve} from 'node:path';
@@ -15,6 +16,7 @@ export type ExpressionTypes = Map<string, Promise<Type | undefined>>;
 
 /** One file in one captured program. Native types never enter document history. */
 export class BindingContext {
+  readonly parse: SourceParser | undefined;
   private readonly access: SnapshotAccess;
   private readonly fileName: string;
   private readonly options: DiscoveryOperationOptions | undefined;
@@ -30,8 +32,10 @@ export class BindingContext {
     directory: string,
     fileName: string,
     options?: DiscoveryOperationOptions,
-    expressions?: ExpressionTypes
+    expressions?: ExpressionTypes,
+    parse?: SourceParser
   ) {
+    this.parse = parse;
     this.access = access;
     this.fileName = resolve(directory, fileName);
     this.options = options;

@@ -597,7 +597,7 @@ for (const eagerness of ['eager', 'lazy'] as const) {
         "import {Parent} from './base.js';",
         '/**',
         ' * @attr {string} [tone=red] - tone',
-        ' * @attribute active - Compact layout',
+        ' * @attribute {boolean} active - Compact layout',
         ' * @property {number} tone',
         ' * @prop onlyProp',
         ' * @prop real',

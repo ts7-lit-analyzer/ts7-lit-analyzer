@@ -23,6 +23,10 @@ import {
   capabilityStatus,
   type AttributeResolution,
 } from '../../registry.js';
+import {
+  documentedAttribute,
+  type DocumentedText,
+} from './documented-attribute.js';
 import type {SemanticInput} from './context.js';
 import {
   builtInHtmlVocabulary,
@@ -49,6 +53,7 @@ export interface AttributeTarget {
   conversion?: Conversion;
   genericPresence?: true;
   type?: Type;
+  documentedText?: DocumentedText;
   acceptsBooleanText?: boolean;
   keywords?: ReadonlySet<string>;
   asciiCaseInsensitive?: boolean;
@@ -437,6 +442,57 @@ export class Targets {
     return pending;
   }
 
+  private documented?: Map<string, Promise<AttributeTarget>>;
+
+  async bindingAttribute(tag: string, name: string) {
+    const target = await this.attribute(tag, name);
+    const resolved = target.resolution;
+    if (
+      !resolved ||
+      target.config ||
+      target.conversion ||
+      resolved.property ||
+      (target.fieldName && target.fieldName !== target.name)
+    ) {
+      return target;
+    }
+
+    const component = this.component(tag);
+    const attribute = resolved.attribute.name;
+    if (
+      !component ||
+      findProperty(component, attribute) ||
+      component.memberConfigurations?.some(
+        (item) => item.memberName === attribute
+      ) ||
+      component.bindingEvidence?.some(
+        (item) =>
+          item.memberName === attribute ||
+          (item.memberName && item.name === attribute)
+      )
+    ) {
+      return target;
+    }
+
+    const key = JSON.stringify([
+      component.declarationEvidence.id,
+      resolved.attribute.name,
+    ]);
+    this.documented ??= new Map();
+    let pending = this.documented.get(key);
+    if (!pending) {
+      pending = documentedAttribute(
+        this.context.checks,
+        component,
+        target,
+        resolved.attribute.name
+      );
+      this.documented.set(key, pending);
+    }
+
+    return pending;
+  }
+
   private async lookupAttribute(
     tag: string,
     name: string
@@ -474,6 +530,13 @@ export class Targets {
         );
 
         if (!field || !config) return target;
+        if (
+          !('name' in config.attribute) ||
+          config.attribute.name !== resolved.attribute.name
+        ) {
+          return {...target, config};
+        }
+
         const mode = await conversion(this.context.checks, config);
         if (!mode) return {...target, config};
         const type = component.hasTypeParameters
