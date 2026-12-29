@@ -1294,7 +1294,7 @@ An explicit analysis command SHALL use the active tracked document's current own
 
 ### Requirement: Offer recovery after TypeScript project synchronization retries
 
-The VS Code host SHALL offer one non-modal warning per active server connection when a current Lit project analysis exhausts all bounded source synchronization attempts. The warning SHALL explain the shared scope of restarting, offer **Restart TS Server** and a link to [TypeScript #66082](https://github.com/microsoft/TypeScript/issues/66082) as a related issue. The host MUST preserve existing failure logging, result validity and retry limits. Notifications MUST NOT hold analysis work open.
+For a current analysis that exhausts source synchronization retries, the VS Code host SHALL show one non-modal warning per connection with **Restart TS Server**, its shared scope and a link to [TypeScript #66082](https://github.com/microsoft/TypeScript/issues/66082). The host MUST preserve failure logging, result validity and retry limits without blocking analysis. Only the identity of the active connection SHALL determine whether a requested restart proceeds.
 
 #### Scenario: An active project exhausts its retry budget
 
@@ -1305,14 +1305,20 @@ The VS Code host SHALL offer one non-modal warning per active server connection 
 
 #### Scenario: Other outcomes stay silent
 
-- **WHEN** a retry succeeds, a run is cancelled or superseded, its owner is retired, or a failure concerns association, disconnection or another analysis error
+- **WHEN** a retry succeeds, a run is cancelled or superseded before the warning, its owner is retired before the warning, or a failure concerns association, disconnection or another analysis error
 - **THEN** the host does not offer a synchronization restart or consume the warning allowance
 
 #### Scenario: A user chooses a recovery action
 
-- **WHEN** the user chooses restart while the original failed analysis remains current
+- **WHEN** the user chooses restart and the original connection is still active
 - **THEN** the host invokes `typescript.native-preview.restart` once and uses normal server recovery
-- **AND** recovery, supersession, lost ownership, disposal or server replacement before selection prevents a stale restart
+- **AND** edits, saves, closed tabs, lost project ownership, later analysis runs and successful recovery after the warning do not cancel the user's request
+
+#### Scenario: The original connection is no longer active
+
+- **WHEN** the user chooses restart after the original connection has disconnected, been replaced or been disposed
+- **THEN** the host does not restart any server and explains that the original connection is no longer active
+- **AND** a replacement using the same SDK is still a different connection
 
 #### Scenario: A user follows the link or dismisses the warning
 

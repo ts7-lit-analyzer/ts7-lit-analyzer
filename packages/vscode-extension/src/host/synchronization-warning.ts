@@ -20,7 +20,7 @@ const editor = {
 };
 
 export async function offerSynchronizationRecovery(
-  current: () => boolean,
+  connectionCurrent: () => boolean,
   ui = editor
 ): Promise<void> {
   const action = await ui.warn(
@@ -30,9 +30,9 @@ export async function offerSynchronizationRecovery(
   );
 
   if (action === restart) {
-    if (!current()) {
+    if (!connectionCurrent()) {
       await ui.inform(
-        'Lit skipped the restart because the project or TypeScript server changed since this warning. If problems persist, restart the TypeScript server from the Command Palette.'
+        'Lit skipped the restart because the original TypeScript server connection is no longer active. If problems persist, restart the TypeScript server from the Command Palette.'
       );
       return;
     }

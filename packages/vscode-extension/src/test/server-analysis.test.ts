@@ -71,7 +71,9 @@ function fixture(
       errors.push(event);
     },
   };
+  let active = true;
   const acceptance = new RunAcceptance({
+    connectionCurrent: () => active,
     ...(offerRecovery && {offerRecovery}),
     tracker: {documents: () => documents},
     isDisposed: () => false,
@@ -94,7 +96,6 @@ function fixture(
   };
   const session = candidate(new Map([[app, doc.text]]));
   const published: (readonly TemplateAnalysisResult[])[] = [];
-  let active = true;
   const refreshes: ServerProject[] = [];
   let replacement: () => Promise<typeof session> = async () => session;
   const cleared: string[] = [];
@@ -681,44 +682,91 @@ suite('Canonical server analysis', () => {
     assert.equal(errors.length, 6);
   }, 10000);
 
-  for (const choice of ['issue', 'dismiss', 'reject', 'restart', 'retired']) {
+  test('a changed candidate input before display preserves the warning allowance', async () => {
+    let warnings = 0;
+    const {acceptance, run, documents, doc, session} = fixture(
+      undefined,
+      async () => {
+        warnings++;
+      }
+    );
+    const inputs = {
+      configFileName: '/app/tsconfig.json',
+      sources: [app],
+      roots: [app],
+      references: [],
+      extendedConfigs: [],
+    };
+    run.runtime.serverProject = session;
+    session.inputs = () => inputs;
+    const failure = new SynchronizationRetriesExhausted();
+    failure.candidateInputs = {...inputs, sources: [app, lib]};
+    documents.push({
+      ...doc,
+      fileName: lib,
+      uri: 'file://' + lib,
+      lifetime: Symbol(),
+    });
+    assert.ok(acceptance.isCurrent(run));
+    acceptance.handleFailure(run, failure);
+    assert.equal(warnings, 0);
+    acceptance.handleFailure(
+      {...run, versions: acceptance.captureVersions()},
+      failure
+    );
+    assert.equal(warnings, 1);
+    await run.runtime.release();
+  });
+
+  for (const choice of [
+    'issue',
+    'dismiss',
+    'reject',
+    'restart',
+    'retired',
+    'disconnected',
+  ]) {
     test('synchronization warning action ' + choice, async () => {
       const effects: string[] = [];
       const response = Promise.withResolvers<string | undefined>();
       let offered: Promise<void> | undefined;
-      const {acceptance, run, errors} = fixture(undefined, (current) => {
-        offered = offerSynchronizationRecovery(current, {
-          warn(message, ...items) {
-            assert.match(message, /all projects in this window/);
-            response.resolve(
-              choice === 'issue'
-                ? items[1]
-                : choice === 'dismiss'
-                  ? undefined
-                  : items[0]
-            );
-            return response.promise;
-          },
-          async inform(message) {
-            assert.match(message, /skipped the restart/);
-            assert.match(message, /Command Palette/);
-            effects.push('stale');
-            return undefined;
-          },
-          async execute(command) {
-            effects.push(command);
-            if (choice === 'reject') throw new Error('Restart failed');
-          },
-          async open(uri) {
-            effects.push(uri.toString());
-            return true;
-          },
-        });
-        return offered;
-      });
+      const {acceptance, run, errors, disconnect} = fixture(
+        undefined,
+        (current) => {
+          offered = offerSynchronizationRecovery(current, {
+            warn(message, ...items) {
+              assert.match(message, /all projects in this window/);
+              response.resolve(
+                choice === 'issue'
+                  ? items[1]
+                  : choice === 'dismiss'
+                    ? undefined
+                    : items[0]
+              );
+              return response.promise;
+            },
+            async inform(message) {
+              assert.match(message, /connection is no longer active/);
+              assert.match(message, /Command Palette/);
+              effects.push('stale');
+              return undefined;
+            },
+            async execute(command) {
+              effects.push(command);
+              if (choice === 'reject') throw new Error('Restart failed');
+            },
+            async open(uri) {
+              effects.push(uri.toString());
+              return true;
+            },
+          });
+          return offered;
+        }
+      );
       const failure = new SynchronizationRetriesExhausted();
       acceptance.handleFailure(run, failure);
       if (choice === 'retired') run.runtime.resident = false;
+      if (choice === 'disconnected' || choice === 'issue') disconnect();
       assert.ok(offered);
       if (choice === 'reject') {
         await assert.rejects(offered, /Restart failed/);
@@ -734,7 +782,7 @@ suite('Canonical server analysis', () => {
         assert.deepEqual(effects, [
           'https://github.com/microsoft/TypeScript/issues/66082',
         ]);
-      } else if (choice === 'retired') {
+      } else if (choice === 'disconnected') {
         assert.deepEqual(effects, ['stale']);
       } else if (choice === 'dismiss') {
         assert.deepEqual(effects, []);

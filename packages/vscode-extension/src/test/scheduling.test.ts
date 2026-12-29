@@ -1089,7 +1089,7 @@ suite('Editor scheduling with a controlled clock', () => {
     });
   }
 
-  test('a pending synchronization warning allows recovery and ignores a late restart', async () => {
+  test('a successful analysis leaves the same server available for an explicit restart', async () => {
     const choice = Promise.withResolvers<string>();
     const actions: string[] = [];
     let warning: Promise<void> | undefined;
@@ -1139,7 +1139,7 @@ suite('Editor scheduling with a controlled clock', () => {
       choice.resolve(actions[0]!);
       await warning;
       assert.equal(actions.length, 3);
-      assert.match(actions[2]!, /skipped the restart/);
+      assert.equal(actions[2], 'typescript.native-preview.restart');
     } finally {
       choice.resolve('');
       await coordinator.dispose();
@@ -1169,6 +1169,12 @@ suite('Editor scheduling with a controlled clock', () => {
     };
     const previous = await connect();
     try {
+      assert.equal(choices[0]?.(), true);
+      // The SDK can stay the same while its original connection is replaced.
+      previous['host']!.current = () => false;
+      assert.equal(choices[0]?.(), false);
+      // Exercise disposal independently of the connection check.
+      previous['host']!.current = () => true;
       assert.equal(choices[0]?.(), true);
     } finally {
       await previous.dispose();
@@ -2175,7 +2181,7 @@ suite('Selective editor invalidation', () => {
     'transient unrelated tab',
     'unrelated edit',
   ]) {
-    test(`restart after a failed new import checks a subsequent ${change}`, async () => {
+    test(`the same connection can restart after a failed new import and a subsequent ${change}`, async () => {
       const choice = Promise.withResolvers<string>();
       const commands: string[] = [];
       let warning: Promise<void> | undefined;
@@ -2190,9 +2196,7 @@ suite('Selective editor invalidation', () => {
               return choice.promise;
             },
             async inform(message) {
-              assert.match(message, /skipped the restart/);
-              commands.push('stale');
-              return undefined;
+              return assert.fail('Unexpected skipped restart: ' + message);
             },
             async execute(command) {
               commands.push(command);
@@ -2268,12 +2272,7 @@ suite('Selective editor invalidation', () => {
         }
         choice.resolve('Restart TS Server');
         await warning;
-        assert.deepEqual(
-          commands,
-          change.includes('unrelated')
-            ? ['typescript.native-preview.restart']
-            : ['stale']
-        );
+        assert.deepEqual(commands, ['typescript.native-preview.restart']);
       } finally {
         choice.resolve('');
         await coordinator.dispose();

@@ -1,5 +1,4 @@
 import type {RegistryView} from '@ts7-lit-analyzer/analyzer-core';
-import type {ServerProjectInputs} from '@ts7-lit-analyzer/analyzer-core/server';
 
 import type {DocumentTracker, TrackedDocument} from './documents.js';
 import type {CoordinatorLogger} from './logging.js';
@@ -9,14 +8,7 @@ import type {ProjectRuntime} from './project-runtime.js';
 
 export type DocumentVersions = ReadonlyMap<string, TrackedDocument>;
 
-type DocumentVersion = Pick<
-  TrackedDocument,
-  'fileName' | 'version' | 'isDirty'
-> & {
-  lifetime?: symbol | undefined;
-};
-
-function sameVersion(old: DocumentVersion, doc: TrackedDocument) {
+function sameVersion(old: TrackedDocument, doc: TrackedDocument) {
   return (
     old.lifetime === doc.lifetime &&
     old.version === doc.version &&
@@ -41,30 +33,8 @@ export interface RunAcceptanceOptions {
   owns(runtime: ProjectRuntime): boolean;
   logger: CoordinatorLogger;
   lifetime?: AbortSignal;
-  offerRecovery?(current: () => boolean): Promise<void>;
-}
-
-// A failed refresh can discover dependencies that the resident project
-// does not yet track. Keep them only for the lifetime of the warning.
-class PendingRecovery {
-  private current: (() => boolean) | undefined;
-  private inputs: ServerProjectInputs | undefined;
-
-  constructor(current: () => boolean, inputs: ServerProjectInputs | undefined) {
-    this.current = current;
-    this.inputs = inputs;
-  }
-
-  isCurrent = () => this.current?.() ?? false;
-
-  inputChanged(file: string): void {
-    if (this.inputs && mayContribute(this.inputs, file)) this.release();
-  }
-
-  release = () => {
-    this.current = undefined;
-    this.inputs = undefined;
-  };
+  connectionCurrent(): boolean;
+  offerRecovery?(connectionCurrent: () => boolean): Promise<void>;
 }
 
 /** Decides whether an analysis run and its candidate view remain current. */
@@ -77,7 +47,7 @@ export class RunAcceptance {
   private readonly logger: CoordinatorLogger;
   private readonly lifetime: AbortSignal | undefined;
   private offerRecovery: RunAcceptanceOptions['offerRecovery'];
-  private pendingRecovery?: PendingRecovery;
+  private readonly connectionCurrent: () => boolean;
 
   constructor(options: RunAcceptanceOptions) {
     this.tracker = options.tracker;
@@ -87,6 +57,7 @@ export class RunAcceptance {
     this.isDeferred = options.isDeferred;
     this.logger = options.logger;
     this.lifetime = options.lifetime;
+    this.connectionCurrent = options.connectionCurrent;
     this.offerRecovery = options.offerRecovery;
   }
 
@@ -182,44 +153,27 @@ export class RunAcceptance {
     return true;
   }
 
-  recoveryInputChanged(file: string): void {
-    this.pendingRecovery?.inputChanged(file);
-  }
-
-  private recoveryGuard(
-    {runtime, revision, versions, controller: {signal}}: AnalysisRun,
-    {candidateInputs, message}: SynchronizationRetriesExhausted
-  ) {
+  // Check newly discovered contributors before offering recovery. Once the
+  // warning appears, the action belongs to the connection alone.
+  private warningInputsCurrent(
+    {runtime, versions}: AnalysisRun,
+    {candidateInputs}: SynchronizationRetriesExhausted
+  ): boolean {
+    if (!runtime.openFiles.size) return false;
     const relevant = (doc: TrackedDocument) =>
       runtime.openFiles.has(doc.uri) ||
       affected(runtime, doc.fileName) ||
       (candidateInputs && mayContribute(candidateInputs, doc.fileName));
-
-    // Avoid retaining editor text while the notification stays open.
-    const expected = new Map<string, DocumentVersion>();
-    for (const doc of versions.values()) {
-      if (relevant(doc)) {
-        const {uri, fileName, lifetime, version, isDirty} = doc;
-        expected.set(uri, {fileName, lifetime, version, isDirty});
-      }
-    }
-
-    return () => {
-      if (
-        !this.ownsRevision(runtime, revision, signal) ||
-        !runtime.openFiles.size ||
-        runtime.error !== message
-      )
+    const current = this.tracker.documents().filter(relevant);
+    let expected = 0;
+    for (const doc of versions.values()) if (relevant(doc)) expected++;
+    if (current.length !== expected) return false;
+    for (const doc of current) {
+      const old = versions.get(doc.uri);
+      if (!old || !sameVersion(old, doc) || this.isDeferred?.(doc.uri))
         return false;
-      const current = this.tracker.documents().filter(relevant);
-      if (current.length !== expected.size) return false;
-      for (const doc of current) {
-        const old = expected.get(doc.uri);
-        if (!old || !sameVersion(old, doc) || this.isDeferred?.(doc.uri))
-          return false;
-      }
-      return this.live?.(current) ?? true;
-    };
+    }
+    return this.live?.(current) ?? true;
   }
 
   handleFailure(run: AnalysisRun, error: unknown): void {
@@ -240,19 +194,14 @@ export class RunAcceptance {
         error instanceof SynchronizationRetriesExhausted &&
         this.offerRecovery
       ) {
-        const current = this.recoveryGuard(run, error);
-        if (!current()) return;
+        if (!this.warningInputsCurrent(run, error)) return;
         const offer = this.offerRecovery;
         this.offerRecovery = undefined;
-        this.pendingRecovery = new PendingRecovery(
-          current,
-          error.candidateInputs
-        );
         void presentRecovery(
           offer,
           this.lifetime,
           this.logger,
-          this.pendingRecovery
+          this.connectionCurrent
         );
       }
     }
@@ -264,12 +213,14 @@ async function presentRecovery(
   offer: NonNullable<RunAcceptanceOptions['offerRecovery']>,
   lifetime: AbortSignal | undefined,
   logger: CoordinatorLogger,
-  recovery: PendingRecovery
+  connectionCurrent: (() => boolean) | undefined
 ) {
-  const {release} = recovery;
+  const release = () => {
+    connectionCurrent = undefined;
+  };
   lifetime?.addEventListener('abort', release, {once: true});
   try {
-    await offer(recovery.isCurrent);
+    await offer(() => connectionCurrent?.() ?? false);
   } catch {
     if (!lifetime?.aborted) logger.error('synchronization.recoveryFailed');
   } finally {
