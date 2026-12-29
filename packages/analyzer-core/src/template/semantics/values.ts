@@ -22,7 +22,7 @@ import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
 import {directiveExport} from './lit-exports.js';
-import {conditionalChild} from './conditional.js';
+import {conditionalChild, suppliedConditional} from './conditional.js';
 import {directiveInstance, renderingChildren} from './rendering.js';
 
 export type Outcome =
@@ -169,6 +169,38 @@ async function resolve(
             );
           }
 
+          return values;
+        }
+      }
+
+      if (
+        binding.kind === 'child' &&
+        type &&
+        name === 'when' &&
+        args.length === 3
+      ) {
+        const remaining = await suppliedConditional(
+          checks,
+          node,
+          symbol,
+          type,
+          checkDirective
+        );
+        if (remaining) {
+          const values: Outcome[] = [];
+          for (const part of remaining) {
+            values.push(
+              ...(await resolve(
+                checks,
+                binding,
+                checkDirective,
+                part,
+                undefined,
+                seen,
+                options
+              ))
+            );
+          }
           return values;
         }
       }

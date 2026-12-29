@@ -818,3 +818,13 @@ Core SHALL apply the existing ordinary serialization, presence, removal and bool
 - **WHEN** CLI and editor check these bindings with the same settings
 - **THEN** file, rule identifiers, severity, messages and original UTF-16 name ranges agree, excluding any toggle prefix, and fully checked bindings carry no incomplete issue
 - **AND** disabling the responsible rule suppresses its diagnostic without relabeling the failure, producing incomplete coverage or removing independent findings
+
+### Requirement: Directive placement in conditional child alternatives
+
+Core SHALL apply existing placement policy on the original child range to either proven reachable callback of a three-argument Lit `when`. It MUST preserve unrelated diagnostics and coverage gaps.
+
+#### Scenario: Adding or removing a fallback
+
+- **WHEN** a child selects a misplaced element directive on a reachable branch and the fallback is added, changed or removed
+- **THEN** eager and lazy analysis report one `no-invalid-directive-binding` on the original UTF-16 child expression for the same violation while it remains reachable
+- **AND** disabling or suppressing placement leaves independent errors and opaque outcomes intact without relabeling the placement failure

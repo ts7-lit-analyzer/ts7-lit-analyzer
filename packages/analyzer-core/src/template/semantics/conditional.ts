@@ -8,12 +8,17 @@ import {
 } from 'typescript/async';
 import {
   isArrowFunction,
+  isBlock,
+  isCallExpression,
+  isParenthesizedExpression,
+  type Expression,
   isFunctionDeclaration,
   isFunctionExpression,
   isTemplateSpan,
   type CallExpression,
 } from 'typescript/ast';
 import type {BindingContext} from '../binding-context.js';
+import {directiveExport} from './lit-exports.js';
 import {directLitSignature} from './nodes.js';
 
 /** Recover only the outcomes of a direct Lit when() with the fallback omitted. */
@@ -109,7 +114,12 @@ async function onlyFalsy(type: Type | undefined) {
   );
 }
 
-async function overload(checker: Checker, signature: Signature, input: Type) {
+async function overload(
+  checker: Checker,
+  signature: Signature,
+  input: Type,
+  supplied = false
+) {
   const declaration = await signature.declaration?.resolve();
   const target = await signature.getTarget();
   if (
@@ -133,11 +143,9 @@ async function overload(checker: Checker, signature: Signature, input: Type) {
   );
 
   if (
-    (await no.getDefault())?.flags !== TypeFlags.Undefined ||
     !flag ||
     !first ||
     !fallback ||
-    flag.id !== condition.id ||
     (await singleResult(first))?.id !== yes.id ||
     (await singleResult(await fallback.getNonNullableType()))?.id !== no.id
   ) {
@@ -145,6 +153,23 @@ async function overload(checker: Checker, signature: Signature, input: Type) {
   }
 
   const result = await target.getReturnType();
+  const parameter = await condition.getSymbol();
+  if (!parameter) return;
+  if (
+    supplied &&
+    result.id === yes.id &&
+    flag.isConditionalType() &&
+    (await flag.getTrueType()).flags & TypeFlags.Never &&
+    (await (await flag.getFalseType()).getSymbol())?.id === parameter.id &&
+    (await onlyFalsy(await flag.getExtendsType())) &&
+    (await (await flag.getCheckType()).getSymbol())?.id === parameter.id
+  )
+    return 'truthy';
+  if (
+    flag.id !== condition.id ||
+    (await no.getDefault())?.flags !== TypeFlags.Undefined
+  )
+    return;
   if (
     result.id === no.id &&
     (await onlyFalsy(input)) &&
@@ -153,6 +178,17 @@ async function overload(checker: Checker, signature: Signature, input: Type) {
     return 'falsy';
   }
 
+  if (supplied && result.isConditionalType()) {
+    // A changed Falsy alias can silently exclude a reachable fallback.
+    const falsy = await result.getExtendsType();
+    for (const item of input.isUnionType() ? await input.getTypes() : [input]) {
+      if (
+        (await onlyFalsy(item)) &&
+        !(await checker.isTypeAssignableTo(item, falsy))
+      )
+        return;
+    }
+  }
   if (
     !result.isConditionalType() ||
     (await result.getTrueType()).id !== no.id ||
@@ -164,8 +200,122 @@ async function overload(checker: Checker, signature: Signature, input: Type) {
 
   // The checked type can have a distinct type ID for the same generic parameter.
   const checked = await result.getCheckType();
-  const parameter = await condition.getSymbol();
-  return parameter && (await checked.getSymbol())?.id === parameter.id
+  return (await checked.getSymbol())?.id === parameter.id
     ? 'conditional'
     : undefined;
+}
+
+/** A placement proof is tied to the checked callback and its own call site,
+ * even when several callbacks share one inferred wrapper type. */
+export async function inlineChild(
+  checker: Checker,
+  callback: Expression,
+  expected: Type
+) {
+  if (
+    !isArrowFunction(callback) ||
+    callback.modifiers?.length ||
+    callback.typeParameters ||
+    isBlock(callback.body)
+  )
+    return;
+  const actual = await checker.getTypeAtLocation(callback);
+  const type = await singleResult(actual);
+  if (!type || !(await checker.isTypeAssignableTo(actual, expected))) return;
+  return {type, node: directBody(callback)};
+}
+
+function directBody(callback: Expression) {
+  if (!isArrowFunction(callback) || callback.type) return;
+  let node = callback.body;
+  while (isParenthesizedExpression(node)) node = node.expression;
+  return isCallExpression(node) ? node : undefined;
+}
+
+async function reachability(input: Type) {
+  let yes = false,
+    no = false;
+  for (const item of input.isUnionType() ? await input.getTypes() : [input]) {
+    if (item.flags & (TypeFlags.Null | TypeFlags.Undefined)) no = true;
+    else if (
+      item.isBooleanLiteralType() ||
+      item.isStringLiteralType() ||
+      item.isNumberLiteralType()
+    ) {
+      if (item.value) yes = true;
+      else no = true;
+    } else return;
+  }
+  return {yes, no};
+}
+
+/** For a supplied fallback, annotate only the existing checker result.
+ * An unknown result still permits a separate, proven placement finding. */
+export async function suppliedConditional(
+  checks: BindingContext,
+  call: CallExpression,
+  symbol: Symbol,
+  result: Type,
+  checkDirective: (name: string) => boolean
+) {
+  const {checker} = checks;
+  const [condition, yes, no] = call.arguments;
+  let parent = call.parent;
+  while (isParenthesizedExpression(parent)) parent = parent.parent;
+  if (
+    !(symbol.flags & SymbolFlags.Function) ||
+    call.typeArguments ||
+    call.arguments.length !== 3 ||
+    !isTemplateSpan(parent) ||
+    (!directBody(yes) && !directBody(no))
+  )
+    return;
+  const signature = await directLitSignature(checks, call, symbol);
+  if (!signature) return;
+  const input = await checker.getTypeAtLocation(condition);
+  const reachable = await reachability(input);
+  if (
+    !reachable ||
+    !(await checker.isTypeAssignableTo(
+      input,
+      await checker.getParameterType(signature, 0)
+    ))
+  )
+    return;
+  const branch = await overload(checker, signature, input, true);
+  if (
+    !branch ||
+    (branch === 'falsy' && reachable.yes) ||
+    (branch === 'truthy' && reachable.no)
+  )
+    return;
+  const children = [];
+  for (const index of [1, 2]) {
+    if (index === 1 ? !reachable.yes : !reachable.no) continue;
+    const parameter = await checker.getParameterType(signature, index);
+    const child = await inlineChild(
+      checker,
+      call.arguments[index],
+      await parameter.getNonNullableType()
+    );
+    if (!child) return;
+    children.push(child);
+  }
+  // Only discount a checked outcome if every callback producing it
+  // accounts for the same wrapper. Keep the ordinary checker result
+  // when an unknown branch has absorbed a known placement.
+  const explained = new Set<Type['id']>();
+  const other = new Set<Type['id']>();
+  for (const {type, node} of children) {
+    const directive = node && (await directiveExport(checks, node));
+    if (directive && checkDirective(directive.name) && type.isTypeReference()) {
+      explained.add(type.id);
+    } else {
+      for (const part of type.isUnionType() ? await type.getTypes() : [type])
+        other.add(part.id);
+    }
+  }
+  if (!explained.size) return;
+  const parts = result.isUnionType() ? await result.getTypes() : [result];
+  return parts.filter((part) => !explained.has(part.id) || other.has(part.id));
 }

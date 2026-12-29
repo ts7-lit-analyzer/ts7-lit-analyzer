@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
 import {
+  fileName,
   imports,
   markup,
   project,
@@ -248,3 +249,220 @@ for (const mode of ['lazy', 'eager'] as const) {
     assert.deepEqual(disabled.issues, []);
   });
 }
+
+const placement = 'no-invalid-directive-binding';
+const unavailable = 'binding-type-unavailable';
+const unsupported = 'unsupported-lit-binding-value';
+
+for (const mode of ['lazy', 'eager'] as const) {
+  test(
+    mode + ' supplied conditional branches retain distinct directive evidence',
+    async (t) => {
+      const calls = [
+        'when(ready, () => ref(), () => html`ok`)',
+        'show(ready, () => html`ok`, () => ref())',
+        'conditions.when(ready, () => ref(), () => ref())',
+        'when(true, () => ref(), () => opaque())',
+        'when(false, () => opaque(), () => ref())',
+        'when(ready, () => ref(), () => mystery)',
+        'when(ready, () => mystery, () => ref())',
+        'when(ready, () => ref(), () => opaque())',
+        'when(ready, () => opaque(), () => ref())',
+      ];
+      const opaque = [
+        'when(true, () => opaque(), () => ref())',
+        'when(false, () => ref(), () => opaque())',
+        'local(ready, () => ref(), () => html`ok`)',
+        'when(ready, () => fake.ref(), () => html`ok`)',
+        'when(ready, ():ReturnType<typeof ref> => ref(), () => html`ok`)',
+      ];
+      const suppressed = 'when(ready, () => ref(), () => mystery)';
+      const source = [
+        header,
+        'declare function opaque(): ReturnType<typeof ref>;',
+        'declare const local: typeof when;',
+        "declare const fake:typeof import('lit/directives/ref.js');",
+        ...calls.map(child),
+        ...opaque.map(child),
+        child('when(false, () => ref(), () => html`ok`)'),
+        child('when(true, () => html`ok`, () => ref())'),
+        markup(
+          '<!-- @ts-ignore --><main>${' +
+            suppressed +
+            '}</main><input .value=${42}>'
+        ),
+      ].join('\n');
+      const {analyze} = await project(t, source, mode);
+      for (const level of ['warn', 'off'] as const) {
+        const result = await analyze({rules: {[placement]: level}});
+        assert.deepEqual(
+          result.names,
+          level === 'off' ? ['value'] : [...calls, 'value']
+        );
+        assert.deepEqual(
+          result.ids,
+          level === 'off'
+            ? ['no-incompatible-type-binding']
+            : [...calls.map(() => placement), 'no-incompatible-type-binding']
+        );
+        assert.ok(
+          result.diagnostics.slice(0, -1).every((d) => d.severity === 'warning')
+        );
+        assert.deepEqual(
+          result.issues.map(({code, range}) => [
+            code,
+            range && source.slice(range.start, range.end),
+          ]),
+          [
+            [unavailable, calls[5]],
+            [unavailable, calls[6]],
+            ...[...calls.slice(7), ...opaque].map((name) => [
+              unsupported,
+              name,
+            ]),
+            [unavailable, suppressed],
+          ]
+        );
+      }
+    }
+  );
+
+  test(
+    mode + ' conditional edits keep reachable placements on original ranges',
+    async (t) => {
+      const body = (fallback: string) =>
+        header +
+        'declare function opaque():ReturnType<typeof ref>;\n' +
+        child('when(ready, () => ref()' + fallback + ')');
+      const {registry, analyze} = await project(t, body(''), mode);
+      for (const fallback of [
+        '',
+        ', () => html`ok`',
+        ', () => mystery',
+        ', () => opaque()',
+        '',
+      ]) {
+        const text = body(fallback);
+        await registry.update([{fileName, text}]);
+        const updated = await analyze();
+        const fresh = await (await project(t, text, mode)).analyze();
+        assert.deepEqual(updated.diagnostics, fresh.diagnostics);
+        assert.deepEqual(updated.issues, fresh.issues);
+        assert.deepEqual(updated.ids, [placement]);
+        const {start, end} = updated.diagnostics[0].range;
+        assert.equal(
+          text.slice(start, end),
+          'when(ready, () => ref()' + fallback + ')'
+        );
+        assert.deepEqual(
+          updated.codes,
+          fallback.includes('mystery')
+            ? [unavailable]
+            : fallback.includes('opaque')
+              ? [unsupported]
+              : []
+        );
+      }
+    }
+  );
+}
+
+test('a nested union keeps its opaque alternative even when a sibling explains the same wrapper', async (t) => {
+  const source = [
+    header,
+    'declare const other:boolean, union: ReturnType<typeof ref> | import("lit").TemplateResult;',
+    'declare function opaque(): ReturnType<typeof ref>;',
+    child('when(ready, () => ref(), () => other ? opaque() : undefined)'),
+    child('when(ready, () => other ? undefined : opaque(), () => ref())'),
+    child('when(ready, () => ref(), () => union)'),
+  ].join('\n');
+  const {analyze} = await project(t, source);
+  for (const level of ['error', 'off'] as const) {
+    const result = await analyze({rules: {[placement]: level}});
+    assert.deepEqual(
+      result.ids,
+      level === 'error' ? [placement, placement, placement] : []
+    );
+    assert.deepEqual(result.codes, [unsupported, unsupported, unsupported]);
+  }
+});
+
+for (const mode of ['lazy', 'eager'] as const) {
+  test(
+    mode + ' supplied conditional recovery needs a direct verified call',
+    async (t) => {
+      const wrapped = '(when(ready, () => (ref()), () => html`ok`))';
+      const source = [
+        header,
+        'declare function opaque(): ReturnType<typeof ref>;',
+        'declare const args: [() => string];',
+        'declare const fallback: (()=>string)|undefined;',
+        child(wrapped),
+        child('when(ready, () => html`yes`, () => html`no`)'),
+        child('when(ready, () => opaque(), () => html`ok`)'),
+        child('when(ready, () => ref(), ...args)'),
+        child('when(ready, () => ref(), fallback)'),
+        child('when?.(ready, () => ref(), () => html`ok`)'),
+        child('missing(ready, () => ref(), () => html`ok`)'),
+      ].join('\n');
+      const {analyze} = await project(t, source, mode);
+      const result = await analyze();
+      assert.deepEqual(result.names, [wrapped]);
+      assert.deepEqual(result.codes, [
+        unsupported,
+        unsupported,
+        unsupported,
+        unsupported,
+        unavailable,
+      ]);
+    }
+  );
+  test(
+    mode + ' a changed conditional type cannot prove a fallback',
+    async (t) => {
+      const source =
+        imports +
+        "import {when} from 'lit-html/directives/when.js';import {ref} from 'lit/directives/ref.js'; declare const ready:boolean;" +
+        child("when(ready, () => 'ok', () => ref())");
+      const {analyze} = await project(t, source, mode, {
+        'node_modules/lit-html/package.json':
+          '{"name":"lit-html","type":"module","version":"3.3.3"}',
+        'node_modules/lit-html/directives/when.d.ts':
+          'export declare function when<C,T,F=undefined>(flag:C,yes:(c:C)=>T,no?:(c:C)=>F):C extends 0 ? F : T;',
+      });
+      const result = await analyze();
+      assert.deepEqual(result.ids, []);
+      assert.deepEqual(result.codes, []);
+    }
+  );
+}
+
+test('a supplied fallback preserves a collapsed unknown result', async (t) => {
+  const source = [
+    header,
+    "import {repeat} from 'lit/directives/repeat.js';",
+    'declare function opaque():ReturnType<typeof ref>;',
+    child('when(ready, () => repeat([1], () => html`ok`), () => opaque())'),
+    child(
+      'when(ready, () => ({invalid:true}), () => repeat([1], () => html`ok`))'
+    ),
+    child('when(ready, () => repeat([1], () => html`ok`), () => ref())'),
+  ].join('\n');
+  const {analyze} = await project(t, source);
+  const result = await analyze();
+  assert.deepEqual(result.ids, [placement]);
+  assert.deepEqual(result.codes, [unavailable, unavailable, unavailable]);
+});
+
+test('a permissive sibling cannot suppress a proven placement', async (t) => {
+  const source = [
+    header,
+    'declare const dynamic:any;',
+    child('when(ready, () => ref(), () => dynamic)'),
+    child('when(ready, () => dynamic, () => ref())'),
+  ].join('\n');
+  const {analyze} = await project(t, source);
+  const result = await analyze();
+  assert.deepEqual(result.ids, [placement, placement]);
+  assert.deepEqual(result.codes, []);
+});
