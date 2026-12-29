@@ -221,10 +221,24 @@ export function bind(
     [...claims, ...remaining],
     (a) => a.name
   )) {
+    // A class-level @attr also emits a same-name field placeholder.
+    // Count that field only when an independent mapping confirms it.
+    const placeholder =
+      standalone.has(name) &&
+      !claims.some(
+        (claim) => claim.name === name && claim.fieldName === name
+      ) &&
+      !configurations.some(
+        (config) =>
+          !config.supplemental &&
+          config.memberName === name &&
+          'name' in config.attribute &&
+          config.attribute.name === name
+      );
     const fields = new Set(
       items
         .map((a) => a.fieldName)
-        .filter((field) => field && !(field === name && standalone.has(name)))
+        .filter((field) => field && !(field === name && placeholder))
     );
     if (fields.size > 1) {
       incomplete = true;
@@ -240,11 +254,7 @@ export function bind(
       continue;
     }
     const item = {...items[0]};
-    if (
-      standalone.has(name) &&
-      item.fieldName === name &&
-      !claims.some((claim) => claim.name === name)
-    ) {
+    if (placeholder && item.fieldName === name) {
       delete item.fieldName;
     }
     const description = items.find((a) => a.description)?.description;

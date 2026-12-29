@@ -35,6 +35,208 @@ import {
 
 for (const mode of modes) {
   test(
+    mode +
+      ' class documentation preserves a source mapping above an installed base',
+    async (t) => {
+      const {app, check, file, cli} = await setup(t.onTestFinished, {
+        installed: true,
+        runtime: false,
+      });
+      const component = join(app, 'card.ts');
+      const card = (field: string) =>
+        [
+          "import {Direct} from 'metadata-kit/cards';",
+          "import {property} from 'lit/decorators.js';",
+          '/**',
+          ` * @${mode === 'lazy' ? 'attr' : 'attribute'} {string} ready - Ready to ship.`,
+          ' * @attribute plain',
+          ' */',
+          'class Card extends Direct {',
+          field,
+          'plain="";',
+          '}',
+          'customElements.define("x-card", Card);',
+        ].join('\n');
+      const mapped = '@property({type:Boolean}) accessor ready=false;';
+      const competing =
+        "@property({attribute:'ready',type:Boolean}) accessor other=false;";
+      const markup = [
+        "import {html} from 'lit';",
+        "import './card.js';",
+        'html`😀<x-card ready></x-card>`;',
+        'html`<x-card ?ready=${true}></x-card>`;',
+        'html`<x-card ?ready=${"oops"}></x-card>`;',
+      ].join('\n');
+      await writeFile(component, card(mapped));
+      await writeFile(file, markup);
+      const mismatch = 'no-incompatible-type-binding';
+      function read({view, result}: Pick<CheckContext, 'view' | 'result'>) {
+        const current = view.byTagName('x-card')!;
+        assert.ok(current.analysis.incomplete & AnalysisCapability.attributes);
+        assert.equal(
+          resolveAttribute(current, 'plain')?.attribute.fieldName,
+          undefined
+        );
+        const other = current.declaration.members?.find(
+          (m) => m.kind === 'field' && m.name === 'other'
+        );
+        return {
+          ready: resolveAttribute(current, 'ready')?.attribute,
+          alias: resolveAttribute(current, 'is-ready')?.attribute.fieldName,
+          other: resolveAttribute(current, 'is-other')?.attribute.fieldName,
+          otherAttribute:
+            other && 'attribute' in other ? other.attribute : undefined,
+          diagnostics: result.diagnostics.map(({source, range}) => [
+            source,
+            range,
+          ]),
+          coverage: result.issues.map(({code, range}) => [code, range]),
+        };
+      }
+      await check(mode, async (ctx) => {
+        const initial = read(ctx);
+        const start = markup.lastIndexOf('ready');
+        assert.equal(initial.ready?.fieldName, 'ready');
+        assert.equal(initial.ready?.description, 'Ready to ship.');
+        assert.deepEqual(initial.diagnostics, [
+          [mismatch, {start, end: start + 5}],
+        ]);
+        assert.deepEqual(initial.coverage, []);
+
+        for (const [field, expected] of [
+          ['ready=false;', undefined],
+          ['@property({attribute:false}) accessor ready=false;', undefined],
+          [
+            '@property({attribute:Math.random()>0.5}) accessor ready=false;',
+            undefined,
+          ],
+          [
+            "@property({attribute:'is-ready',type:Boolean}) accessor ready=false;",
+            undefined,
+          ],
+          ['@property({converter:()=>false}) accessor ready=false;', 'ready'],
+          [competing, 'other'],
+          [mapped + ' ' + competing, undefined],
+          [competing + ' ' + mapped, undefined],
+          [
+            mapped +
+              '\n/** @attr ready */\n@property({attribute:false}) accessor other=false;',
+            'ready',
+          ],
+          [
+            mapped +
+              "\n/** @attr ready */\n@property({attribute:'is-other'}) accessor other=false;",
+            'ready',
+          ],
+          [mapped, 'ready'],
+        ] as const) {
+          const text = card(field);
+          await writeFile(component, text);
+          await ctx.registry.update([{fileName: component, text}]);
+          const analysis = await ctx.analyze();
+          const updated = read(analysis);
+          assert.deepEqual(updated, await check(mode, read), field);
+          assert.equal(updated.ready?.fieldName, expected, field);
+          if (!field.includes(competing)) {
+            assert.equal(updated.ready?.description, 'Ready to ship.');
+          }
+          if (field.includes('is-ready')) assert.equal(updated.alias, 'ready');
+          if (field.includes('converter')) {
+            assert.deepEqual(updated.diagnostics, []);
+            assert.deepEqual(
+              updated.coverage.map(([code]) => code),
+              [
+                'attribute-conversion-unavailable',
+                'binding-type-unavailable',
+                'binding-type-unavailable',
+              ]
+            );
+          }
+          if (field.includes('/** @attr')) {
+            const tag = analysis.view
+              .byTagName('x-card')
+              ?.documentationEvidence?.find(
+                (entry) =>
+                  entry.memberName === 'other' && entry.name === 'ready'
+              );
+            const start = text.lastIndexOf('ready */');
+            assert.deepEqual(tag?.identifierRange, {start, end: start + 5});
+            assert.deepEqual(updated.diagnostics, initial.diagnostics);
+            assert.deepEqual(updated.coverage, []);
+            const active = field.includes('is-other');
+            assert.equal(updated.other, active ? 'other' : undefined);
+            assert.equal(
+              updated.otherAttribute,
+              active ? 'is-other' : undefined
+            );
+          }
+          if (field.includes(competing) && field.includes(mapped)) {
+            assert.equal(updated.ready, undefined);
+            assert.deepEqual(updated.diagnostics, []);
+            assert.equal(updated.coverage.length, 3);
+          }
+          if (field === mapped) assert.deepEqual(updated, initial);
+        }
+      });
+      await check(
+        mode,
+        (ctx) => {
+          const muted = read(ctx);
+          assert.deepEqual(muted.diagnostics, []);
+          assert.deepEqual(muted.coverage, []);
+        },
+        {},
+        {[mismatch]: 'off'}
+      );
+      if (mode === 'lazy') {
+        const run = cli('--show-incomplete', 'view.ts');
+        assert.equal(run.status, 1, run.stderr || run.stdout);
+        assert.match(
+          run.stdout,
+          /view.ts:5:15–5:20  error  .*\(no-incompatible-type-binding\)/
+        );
+        assert.doesNotMatch(run.stdout, /Incomplete coverage/);
+      }
+    }
+  );
+
+  test(
+    mode +
+      ' a real installed field still conflicts with a documented source alias',
+    async (t) => {
+      const {app, check, file} = await setup(t.onTestFinished, {
+        installed: true,
+        baseSource: base.replace(
+          "plain = '';",
+          '@property({type:Boolean}) ready=false;'
+        ),
+      });
+      await writeFile(
+        join(app, 'card.ts'),
+        [
+          "import {Direct} from 'metadata-kit/cards';",
+          "import {property} from 'lit/decorators.js';",
+          '/** @attr ready */',
+          'class Card extends Direct {',
+          "@property({attribute:'ready',type:Boolean}) accessor other=false;",
+          '}',
+          'customElements.define("x-card", Card);',
+        ].join('\n')
+      );
+      await writeFile(
+        file,
+        "import {html} from 'lit'; import './card.js';html`<x-card ?ready=${true}></x-card>`;"
+      );
+      await check(mode, ({view, result}) => {
+        const record = view.byTagName('x-card')!;
+        assert.equal(resolveAttribute(record, 'ready'), undefined);
+        assert.ok(record.analysis.incomplete & AnalysisCapability.attributes);
+        assert.deepEqual(result.diagnostics, []);
+        assert.equal(result.issues.length, 1);
+      });
+    }
+  );
+  test(
     mode + ' bundled Boolean bindings follow the installed declaring base',
     async (t) => {
       const {app, pkg, dist, check, file, cli} = await setup(t.onTestFinished, {
