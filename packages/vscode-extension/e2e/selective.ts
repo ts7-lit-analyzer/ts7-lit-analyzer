@@ -579,10 +579,15 @@ async function createSharedRegistration(
     await until('registration creation event', () =>
       notifications.some((event) => event.structural)
     );
-    // Opening the observer before TypeScript processes the glob change can
-    // leave the native consumer program missing this root. Wait for the
-    // server only. Lit must still have its old membership until replay.
+    // A native watcher can miss the new root on Linux. A real didOpen
+    // lets TypeScript discover it before the observer loads it (#66082).
+    // No tab is shown, so Lit still has only the consumer's old inputs.
+    const registration = await vscode.workspace.openTextDocument(file);
+    assert.equal(registration.getText(), text);
+    assert.equal(owner.tracker.get(registration.uri), undefined);
     await canonical(host, document, file, text, true);
+    // Release the native overlay so later deletion exercises the disk file.
+    await vscode.languages.setTextDocumentLanguage(registration, 'plaintext');
     const observer = await open('observer/index.ts', vscode.ViewColumn.Three);
     const other = await until('observer project', () => {
       const key = owner.associations.get(observer.uri.toString(true)) ?? '';
