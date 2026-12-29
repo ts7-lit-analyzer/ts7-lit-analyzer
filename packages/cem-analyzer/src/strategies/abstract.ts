@@ -200,7 +200,7 @@ export async function classFromSymbol(
   for (const handle of symbol.declarations) {
     const declaration = await handle.resolve();
     if (declaration && isClassDeclaration(declaration)) {
-      return declaration;
+      return hasClassIdentity(declaration) ? declaration : undefined;
     }
   }
   return undefined;
@@ -362,9 +362,35 @@ interface FrameworkNodes {
 // Native source objects are immutable. Never cache resolved symbols here.
 const syntax = new WeakMap<SourceFile, FrameworkNodes>();
 
+// A file#name fragment belongs to the module class. Filter both the
+// metadata scan and checker-resolved registrations before either can merge.
+const moduleClasses = new WeakMap<SourceFile, Set<string>>();
+
+function hasClassIdentity(declaration: ClassLikeDeclaration): boolean {
+  if (!declaration.name || declaration.parent.kind === SyntaxKind.SourceFile) {
+    return true;
+  }
+  const file = declaration.getSourceFile();
+  let names = moduleClasses.get(file);
+  if (!names) {
+    names = new Set();
+    for (const statement of file.statements) {
+      if (isClassDeclaration(statement) && statement.name) {
+        names.add(statement.name.text);
+      }
+    }
+    moduleClasses.set(file, names);
+  }
+  return !names.has(declaration.name.text);
+}
+
 export function strategyNodes(context: FrameworkStrategyContext) {
   return context.sourceFiles.map((file) => {
-    if (!context.supplementary) return frameworkNodes(file);
+    if (!context.supplementary) {
+      const nodes = frameworkNodes(file);
+      if (nodes.classes.every(hasClassIdentity)) return nodes;
+      return {...nodes, classes: nodes.classes.filter(hasClassIdentity)};
+    }
     const nodes: FrameworkNodes = {
       classes: [],
       calls: [],

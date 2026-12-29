@@ -112,3 +112,62 @@ test('static DOM registrations retain only proven tags across edits', async (t) 
     }
   }
 });
+
+test('a shadowing class cannot supply registrations or metadata to its module namesake', async (t) => {
+  const outer = `
+    export class Card<T> extends HTMLElement {
+      static get observedAttributes() { return ['outer']; }
+      get outer() { return ''; }
+    }
+    { customElements.define('outer-card', Card); }
+  `;
+  const block = `{
+    class Card extends HTMLElement {
+      static get observedAttributes() { return ['inner']; }
+      get inner() { return ''; }
+    }
+    window.customElements.define('inner-card', Card);
+    const tag = 'second-inner';
+    customElements.define(tag, Card);
+  }`;
+  const first = outer + block;
+  const lazy = await createDiscoverySession({
+    ...options(first),
+    eagerness: 'lazy',
+  });
+  t.onTestFinished(() => lazy.dispose());
+  let result = await lazy.collectScope([fileName]);
+  for (const text of [first, block + outer, outer]) {
+    if (text !== first) result = await lazy.update([{fileName, text}]);
+    const eager = await createDiscoverySession({
+      ...options(text),
+      eagerness: 'eager',
+    });
+    try {
+      const enriched = await lazy.enrich(
+        result.components.map((record) => record.declarationEvidence.id)
+      );
+      for (const view of [result, enriched, await eager.collect()]) {
+        assert.equal(view.components.length, 1);
+        const [owner] = view.components;
+        assert.ok(owner);
+        assert.equal(
+          owner.declarationEvidence.range.start,
+          text.indexOf('export class')
+        );
+        assert.deepEqual(
+          owner.registrations.map(({tagName}) => tagName),
+          ['outer-card']
+        );
+        if (view !== result) {
+          assert.deepEqual(
+            owner.declaration.attributes?.map(({name}) => name),
+            ['outer']
+          );
+        }
+      }
+    } finally {
+      await eager.dispose();
+    }
+  }
+});

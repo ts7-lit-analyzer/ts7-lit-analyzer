@@ -1373,6 +1373,11 @@ test('checks static DOM registrations at their original arguments in both profil
     'class Third extends HTMLElement {}',
     "customElements.define('third-card', Third);",
     "declare global { interface HTMLElementTagNameMap { 'third-card': Third } }",
+    'export class Card<T> extends HTMLElement {}',
+    '{',
+    '  class Card extends HTMLElement {}',
+    "  window.customElements.define('inner-card', Card);",
+    '}',
   ].join('\n');
   const cwd = fixture(t, {[view]: registration});
   const flag = '--rules.no-missing-element-type-definition=warn';
