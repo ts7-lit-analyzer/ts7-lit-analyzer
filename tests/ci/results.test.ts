@@ -35,6 +35,41 @@ test('both Vitest launchers keep annotations and separate JUnit files with one q
   }
 });
 
+test('desktop preparation exits after a successful retry and propagates installation errors', ({
+  onTestFinished,
+}) => {
+  const {root, write} = createTestProject(onTestFinished);
+  const script = '.github/actions/prepare/desktop.mjs';
+  write(script, readFileSync(script, 'utf8'));
+  write(
+    'packages/vscode-extension/test/helpers/native-preview.ts',
+    `export async function nativePreview() {
+      // Simulate an earlier extraction still waiting for input.
+      setInterval(() => {}, 60000);
+      if (process.argv[2] === 'fail') throw new Error('archive rejected');
+      return {executable: '/verified/code'};
+    }`
+  );
+
+  function prepare(mode: string) {
+    return spawnSync(process.execPath, [script, mode], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 3000,
+    });
+  }
+
+  const retry = prepare('retry');
+  expect(retry.error).toBeUndefined();
+  expect(retry.status).toBe(0);
+  expect(retry.stdout.trim()).toBe('/verified/code');
+
+  const failure = prepare('fail');
+  expect(failure.error).toBeUndefined();
+  expect(failure.status).toBe(1);
+  expect(failure.stderr).toContain('archive rejected');
+});
+
 test('performance steps redirect only the benchmark stdout inside Xvfb', () => {
   for (const [file, count] of [
     ['checks', 1],
