@@ -1,6 +1,15 @@
+import {literalKey} from './bundled-class.js';
+import {callsOf, preservesLocalBase} from './local-mixin.js';
 import type {Checker} from 'typescript/async';
 import {
   isIdentifier,
+  isTypeReferenceNode,
+  isPropertyDeclaration,
+  isPrivateIdentifier,
+  isMethodDeclaration,
+  isGetAccessorDeclaration,
+  isSetAccessorDeclaration,
+  isConstructorDeclaration,
   isTypeQueryNode,
   isFunctionDeclaration,
   isVariableStatement,
@@ -13,11 +22,12 @@ import {
 import {getImplementationFileName} from '../graph/module-graph.js';
 import {
   declarationEvidence,
+  getInstanceType,
+  isStatic,
   type ClassLikeDeclaration,
   type MutableFragment,
 } from '../strategies/abstract.js';
 import {
-  callsOf,
   heritage,
   factorySurface,
   forwardsSurface,
@@ -95,6 +105,8 @@ export async function installedFields(
   checker: Checker,
   intersection: IntersectionTypeNode,
   cls: ClassLikeDeclaration,
+  klass: ClassLikeDeclaration,
+  checkerSources: Set<string>,
   declaration: ModuleSyntax,
   runtime: ModuleSyntax,
   signatureFor: ReturnType<typeof mixinExports>,
@@ -124,6 +136,75 @@ export async function installedFields(
   const added = intersection.types.filter((t) => t !== parent);
   if (added.length !== chain.calls.length) {
     return;
+  }
+
+  if (
+    chain.calls.length > 1 &&
+    chain.calls.every(
+      (call) =>
+        isIdentifier(call.expression) &&
+        !runtime.imports.has(call.expression.text)
+    )
+  ) {
+    if (declaration.unsafe.has(parent.exprName.text)) return;
+    const helpers = [];
+    for (const call of chain.calls) {
+      if (
+        !isIdentifier(call.expression) ||
+        runtime.unsafe.has(call.expression.text)
+      )
+        return;
+      helpers.push(call.expression);
+    }
+    const additions = [];
+    for (const type of added) {
+      if (!isTypeReferenceNode(type) || type.typeArguments?.length !== 1)
+        return;
+      additions.push(type.typeArguments[0]);
+    }
+    checkerSources.add(declaration.file.fileName);
+    const own = new Set<string>();
+    for (const member of klass.members) {
+      if (isConstructorDeclaration(member)) continue;
+      if (
+        isPropertyDeclaration(member) ||
+        isMethodDeclaration(member) ||
+        isGetAccessorDeclaration(member) ||
+        isSetAccessorDeclaration(member)
+      ) {
+        if (isStatic(member) || isPrivateIdentifier(member.name)) continue;
+        const name = literalKey(member.name);
+        if (name === undefined) return;
+        own.add(name);
+      } else return;
+    }
+    if (
+      !(await preservesLocalBase(
+        checker,
+        intersection,
+        additions,
+        helpers,
+        chain.base.text,
+        own
+      ))
+    )
+      return;
+    const instance = await getInstanceType(checker, klass);
+    if (!instance) return;
+    const ownDecorators = new Set<string>();
+    for (const member of klass.members) {
+      if (!isPropertyDeclaration(member) || !isIdentifier(member.name))
+        continue;
+      const name = member.name.text;
+      const field = await publicField(
+        instance,
+        name,
+        declaration.file.fileName
+      );
+      if (field?.start === member.getStart()) ownDecorators.add(name);
+    }
+    if (!ownDecorators.size) return;
+    return {base: chain.base.text, plans: [], ownDecorators};
   }
 
   const base = await checker.getTypeFromTypeNode(parent);

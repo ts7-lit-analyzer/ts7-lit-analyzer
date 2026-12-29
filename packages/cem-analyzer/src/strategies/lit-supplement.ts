@@ -1,3 +1,4 @@
+import {stableFactory} from '../recovery/local-mixin.js';
 import {createHash} from 'node:crypto';
 import {
   installedClassName,
@@ -100,7 +101,8 @@ export async function verifiedHelpers(
           isIdentifier(variable.name) &&
           variable.name.text === '__decorate' &&
           variable.initializer &&
-          isLegacyHelper(variable.initializer, file)
+          isLegacyHelper(variable.initializer, file) &&
+          stableFactory(file, variable.name.text)
         ) {
           const symbol = await checker.getSymbolAtLocation(variable.name);
           if (symbol?.declarations.length === 1) ids.add(symbol.id);

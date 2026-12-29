@@ -27,6 +27,8 @@ import {
   isTypeReferenceNode,
   isTypeQueryNode,
   SyntaxKind,
+  type CallExpression,
+  type Expression,
   type FunctionDeclaration,
   type Identifier,
   type IntersectionTypeNode,
@@ -224,6 +226,23 @@ export function stableFactory(file: SourceFile, name: string) {
   return !writes.has('*') && !writes.has(name);
 }
 
+export function callsOf(base: Expression | undefined) {
+  const calls: CallExpression[] = [];
+  while (
+    base &&
+    isCallExpression(base) &&
+    isIdentifier(base.expression) &&
+    !base.questionDotToken &&
+    base.arguments.length === 1 &&
+    calls.length < 24
+  ) {
+    calls.push(base);
+    base = base.arguments[0];
+  }
+
+  return calls.length && base && isIdentifier(base) ? {calls, base} : undefined;
+}
+
 interface LocalHelpers {
   candidates: Map<string, Set<string>>;
   inputs: Set<string>;
@@ -251,16 +270,11 @@ function localHelpers(file: SourceFile) {
       }
     } else if (isClassDeclaration(statement)) {
       const heritage = statement.heritageClauses?.[0]?.types[0];
-      if (
-        heritage &&
-        'expression' in heritage &&
-        isCallExpression(heritage.expression)
-      ) {
-        allowed.add(heritage.expression.expression);
-        const input = heritage.expression.arguments[0];
-        if (input && isIdentifier(input)) {
-          inputs.add(input.text);
-        }
+      const chain =
+        heritage && 'expression' in heritage && callsOf(heritage.expression);
+      if (chain) {
+        for (const call of chain.calls) allowed.add(call.expression);
+        inputs.add(chain.base.text);
       }
     }
   }
@@ -300,16 +314,8 @@ function localHelpers(file: SourceFile) {
   return result;
 }
 
-export async function preservesLocalBase(
-  checker: Checker,
-  intersection: IntersectionTypeNode,
-  added: TypeNode,
-  helper: Identifier,
-  input: string
-) {
-  const base = intersection.types.find(isTypeQueryNode);
+async function declaredFields(checker: Checker, added: TypeNode) {
   if (
-    !base ||
     !isTypeReferenceNode(added.parent) ||
     !isTypeLiteralNode(added) ||
     !added.members.length ||
@@ -317,48 +323,63 @@ export async function preservesLocalBase(
       (member) =>
         isPropertySignatureDeclaration(member) && isIdentifier(member.name)
     )
-  ) {
-    return false;
-  }
+  )
+    return;
+  const wrapper = await checker.getTypeFromTypeNode(added.parent);
+  const signatures = await wrapper.getConstructSignatures();
+  if (signatures.length !== 1) return;
+  const instance = await checker.getReturnTypeOfSignature(signatures[0]);
+  const expected = await checker.getTypeFromTypeNode(added);
+  if (instance.id !== expected.id) return;
+  const properties = await instance.getProperties();
+  if (properties.length !== added.members.length) return;
+  return properties.map((property) => property.name);
+}
 
-  const {candidates, inputs} = localHelpers(helper.getSourceFile());
-  const fields = candidates.get(helper.text);
-  if (!fields || !inputs.has(input)) {
+export async function preservesLocalBase(
+  checker: Checker,
+  intersection: IntersectionTypeNode,
+  additions: readonly TypeNode[],
+  helpers: readonly Identifier[],
+  input: string,
+  own: ReadonlySet<string> = new Set()
+) {
+  const base = intersection.types.find(isTypeQueryNode);
+  if (!base || !helpers.length || additions.length !== helpers.length)
     return false;
+  const {candidates, inputs} = localHelpers(helpers[0].getSourceFile());
+  if (!inputs.has(input)) return false;
+
+  // Check disjointness independently in the implementation and declaration.
+  // Their field names and initializer types need not coincide.
+  const fields = new Set<string>();
+  for (const helper of helpers) {
+    const names = candidates.get(helper.text);
+    if (!names) return false;
+    for (const name of names) {
+      if (fields.has(name) || own.has(name)) return false;
+      fields.add(name);
+    }
   }
 
   const constructor = await checker.getTypeFromTypeNode(base);
   const symbol = await constructor.getSymbol();
-  if (!symbol || !(symbol.flags & SymbolFlags.Class)) {
-    return false;
-  }
-
-  const wrapper = await checker.getTypeFromTypeNode(added.parent);
-  const signatures = await wrapper.getConstructSignatures();
+  if (!symbol || !(symbol.flags & SymbolFlags.Class)) return false;
   const bases = await constructor.getConstructSignatures();
-  if (signatures.length !== 1 || bases.length !== 1) {
-    return false;
-  }
-
-  const instance = await checker.getReturnTypeOfSignature(signatures[0]);
-  const expected = await checker.getTypeFromTypeNode(added);
-  if (instance.id !== expected.id) {
-    return false;
-  }
-
-  const properties = await instance.getProperties();
+  if (bases.length !== 1) return false;
   const inherited = await checker.getReturnTypeOfSignature(bases[0]);
-  if (
-    properties.length !== added.members.length ||
-    properties.some((property) => identityMember(property.name)) ||
-    (await inherited.getIndexInfos()).length
-  ) {
-    return false;
-  }
+  if ((await inherited.getIndexInfos()).length) return false;
 
-  // Either an emitted initializer or a declared contribution could
-  // displace a base member. The declarations alone own the public types.
-  const declared = new Set(properties.map((property) => property.name));
+  const declared = new Set<string>();
+  for (const added of additions) {
+    const names = await declaredFields(checker, added);
+    if (!names) return false;
+    for (const name of names) {
+      if (identityMember(name) || declared.has(name) || own.has(name))
+        return false;
+      declared.add(name);
+    }
+  }
   const members = await inherited.getProperties();
   return !members.some(({name}) => fields.has(name) || declared.has(name));
 }

@@ -28,6 +28,9 @@ export function bind(
     !!receiver && (receiver.status !== 'read' || !!receiver.ambiguous);
   const lineage = new Set([record.declarationEvidence.id, ...bases]);
   const configurations = record.memberConfigurations ?? [];
+  const scoped =
+    !!receiver?.ownDecorators ||
+    bases.some((id) => owners.get(id)?.ownDecorators);
   for (const member of record.members) {
     const name = member.memberName;
     const ownerId = member.declaration.id.replace(/\.[^.]+$/, '');
@@ -124,7 +127,8 @@ export function bind(
       !owner.ambiguous &&
       (!config || ownerOptionsUnknown) &&
       !observed &&
-      !receiver?.ambiguous
+      !receiver?.ambiguous &&
+      !scoped
     ) {
       const aliases =
         local && indirect && local !== indirect

@@ -1,3 +1,4 @@
+import {callsOf} from './local-mixin.js';
 import {SymbolFlags} from 'typescript/async';
 import {
   isCallExpression,
@@ -12,7 +13,6 @@ import {
   strategyNodes,
   type FrameworkStrategyContext,
 } from '../strategies/abstract.js';
-import {callsOf} from './returned-class.js';
 import {bundledClass} from './bundled-class.js';
 
 interface Parent {
