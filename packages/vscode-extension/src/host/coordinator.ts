@@ -119,6 +119,7 @@ export class EditorAnalysisCoordinator implements Disposable {
     options: DiscoveryOptions & {eagerness: 'lazy'}
   ) => Promise<LazyRegistrySession>;
   private readonly tracker: DocumentTracker;
+  private readonly acceptance: RunAcceptance;
   private readonly activeSubscription: Disposable;
   private readonly registry: ProjectAssociationRegistry;
   private readonly scheduler: AnalysisScheduler;
@@ -162,7 +163,7 @@ export class EditorAnalysisCoordinator implements Disposable {
         !!this.server && (!admission || !this.registry.needsEviction(runtime)),
       logger: this.logger,
     });
-    const acceptance = new RunAcceptance({
+    this.acceptance = new RunAcceptance({
       tracker: this.tracker,
       lifetime: this.lifetime.signal,
       ...(options.offerRecovery && {offerRecovery: options.offerRecovery}),
@@ -181,7 +182,12 @@ export class EditorAnalysisCoordinator implements Disposable {
     });
     this.server =
       options.server &&
-      new ServerAnalysis(options.server, acceptance, this.logger, this.work);
+      new ServerAnalysis(
+        options.server,
+        this.acceptance,
+        this.logger,
+        this.work
+      );
     if (this.server) {
       this.server.startupReady = (runtime) =>
         this.firstPublication.scheduled(runtime);
@@ -206,7 +212,7 @@ export class EditorAnalysisCoordinator implements Disposable {
         this.tracker.get(Uri.parse(document.uri))?.lifetime ===
           document.lifetime,
     });
-    this.executor = new ProjectRunExecutor(acceptance, this.server);
+    this.executor = new ProjectRunExecutor(this.acceptance, this.server);
     this.activeSubscription = window.onDidChangeActiveTextEditor((editor) => {
       const document = editor && this.tracker.get(editor.document.uri);
       if (document) void this.activate(document);
@@ -409,6 +415,7 @@ export class EditorAnalysisCoordinator implements Disposable {
 
   private untracked(file: string): void {
     if (!this.server || this.disposed) return;
+    this.acceptance.recoveryInputChanged(file);
     for (const runtime of this.runtimes.values()) {
       if (!runtime.resident || !runtime.openFiles.size) continue;
       const contributes = activeInputs(runtime).some((input) =>
@@ -428,6 +435,7 @@ export class EditorAnalysisCoordinator implements Disposable {
   private changed(document: TrackedDocument): void {
     this.logger.verbose('document.changed', this.documentFields(document));
     if (this.server) {
+      this.acceptance.recoveryInputChanged(document.fileName);
       const defer = this.settings.trigger === 'onSave';
       const event = this.work.event('edit', document, defer);
       const routing =
@@ -479,6 +487,7 @@ export class EditorAnalysisCoordinator implements Disposable {
   private saved(document: TrackedDocument): void {
     this.logger.verbose('document.saved', this.documentFields(document));
     if (this.server) {
+      this.acceptance.recoveryInputChanged(document.fileName);
       this.reconcile(document, 'save');
       return;
     }
@@ -1199,6 +1208,7 @@ export class EditorAnalysisCoordinator implements Disposable {
     directory?: string
   ): void {
     if (!this.server || this.disposed) return;
+    this.acceptance.recoveryInputChanged(file);
     const key = pathKey(file);
     const physical = physicalPath(file);
     const tracked = this.tracker

@@ -452,6 +452,9 @@ export async function run() {
         return actions[0];
       },
       execute: (command) => vscode.commands.executeCommand(command),
+      async inform(message) {
+        return assert.fail('Unexpected stale restart: ' + message);
+      },
       async open() {
         return assert.fail('Unexpected external link');
       },

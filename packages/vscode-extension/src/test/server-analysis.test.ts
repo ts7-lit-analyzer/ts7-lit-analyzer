@@ -699,6 +699,12 @@ suite('Canonical server analysis', () => {
             );
             return response.promise;
           },
+          async inform(message) {
+            assert.match(message, /skipped the restart/);
+            assert.match(message, /Command Palette/);
+            effects.push('stale');
+            return undefined;
+          },
           async execute(command) {
             effects.push(command);
             if (choice === 'reject') throw new Error('Restart failed');
@@ -728,7 +734,9 @@ suite('Canonical server analysis', () => {
         assert.deepEqual(effects, [
           'https://github.com/microsoft/TypeScript/issues/66082',
         ]);
-      } else if (choice === 'dismiss' || choice === 'retired') {
+      } else if (choice === 'retired') {
+        assert.deepEqual(effects, ['stale']);
+      } else if (choice === 'dismiss') {
         assert.deepEqual(effects, []);
       } else {
         assert.deepEqual(effects, ['typescript.native-preview.restart']);

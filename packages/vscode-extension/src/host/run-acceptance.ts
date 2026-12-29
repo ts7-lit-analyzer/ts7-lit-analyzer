@@ -1,4 +1,5 @@
 import type {RegistryView} from '@ts7-lit-analyzer/analyzer-core';
+import type {ServerProjectInputs} from '@ts7-lit-analyzer/analyzer-core/server';
 
 import type {DocumentTracker, TrackedDocument} from './documents.js';
 import type {CoordinatorLogger} from './logging.js';
@@ -43,6 +44,29 @@ export interface RunAcceptanceOptions {
   offerRecovery?(current: () => boolean): Promise<void>;
 }
 
+// A failed refresh can discover dependencies that the resident project
+// does not yet track. Keep them only for the lifetime of the warning.
+class PendingRecovery {
+  private current: (() => boolean) | undefined;
+  private inputs: ServerProjectInputs | undefined;
+
+  constructor(current: () => boolean, inputs: ServerProjectInputs | undefined) {
+    this.current = current;
+    this.inputs = inputs;
+  }
+
+  isCurrent = () => this.current?.() ?? false;
+
+  inputChanged(file: string): void {
+    if (this.inputs && mayContribute(this.inputs, file)) this.release();
+  }
+
+  release = () => {
+    this.current = undefined;
+    this.inputs = undefined;
+  };
+}
+
 /** Decides whether an analysis run and its candidate view remain current. */
 export class RunAcceptance {
   private readonly tracker: Pick<DocumentTracker, 'documents'>;
@@ -53,6 +77,7 @@ export class RunAcceptance {
   private readonly logger: CoordinatorLogger;
   private readonly lifetime: AbortSignal | undefined;
   private offerRecovery: RunAcceptanceOptions['offerRecovery'];
+  private pendingRecovery?: PendingRecovery;
 
   constructor(options: RunAcceptanceOptions) {
     this.tracker = options.tracker;
@@ -157,6 +182,10 @@ export class RunAcceptance {
     return true;
   }
 
+  recoveryInputChanged(file: string): void {
+    this.pendingRecovery?.inputChanged(file);
+  }
+
   private recoveryGuard(
     {runtime, revision, versions, controller: {signal}}: AnalysisRun,
     {candidateInputs, message}: SynchronizationRetriesExhausted
@@ -215,7 +244,16 @@ export class RunAcceptance {
         if (!current()) return;
         const offer = this.offerRecovery;
         this.offerRecovery = undefined;
-        void presentRecovery(offer, this.lifetime, this.logger, current);
+        this.pendingRecovery = new PendingRecovery(
+          current,
+          error.candidateInputs
+        );
+        void presentRecovery(
+          offer,
+          this.lifetime,
+          this.logger,
+          this.pendingRecovery
+        );
       }
     }
   }
@@ -226,14 +264,12 @@ async function presentRecovery(
   offer: NonNullable<RunAcceptanceOptions['offerRecovery']>,
   lifetime: AbortSignal | undefined,
   logger: CoordinatorLogger,
-  current: (() => boolean) | undefined
+  recovery: PendingRecovery
 ) {
-  const release = () => {
-    current = undefined;
-  };
+  const {release} = recovery;
   lifetime?.addEventListener('abort', release, {once: true});
   try {
-    await offer(() => current?.() ?? false);
+    await offer(recovery.isCurrent);
   } catch {
     if (!lifetime?.aborted) logger.error('synchronization.recoveryFailed');
   } finally {

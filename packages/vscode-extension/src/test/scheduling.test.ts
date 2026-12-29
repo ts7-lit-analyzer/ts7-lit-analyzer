@@ -1103,6 +1103,10 @@ suite('Editor scheduling with a controlled clock', () => {
             actions.push(...items);
             return choice.promise;
           },
+          async inform(message) {
+            actions.push(message);
+            return undefined;
+          },
           async execute(command) {
             actions.push(command);
           },
@@ -1134,7 +1138,8 @@ suite('Editor scheduling with a controlled clock', () => {
       assert.deepEqual(publications, ['recovered']);
       choice.resolve(actions[0]!);
       await warning;
-      assert.equal(actions.length, 2);
+      assert.equal(actions.length, 3);
+      assert.match(actions[2]!, /skipped the restart/);
     } finally {
       choice.resolve('');
       await coordinator.dispose();
@@ -2166,6 +2171,8 @@ suite('Selective editor invalidation', () => {
     'reopen',
     'live edit',
     'late open',
+    'transient import',
+    'transient unrelated tab',
     'unrelated edit',
   ]) {
     test(`restart after a failed new import checks a subsequent ${change}`, async () => {
@@ -2181,6 +2188,11 @@ suite('Selective editor invalidation', () => {
             warn: (_, restart) => {
               assert.equal(restart, 'Restart TS Server');
               return choice.promise;
+            },
+            async inform(message) {
+              assert.match(message, /skipped the restart/);
+              commands.push('stale');
+              return undefined;
             },
             async execute(command) {
               commands.push(command);
@@ -2211,8 +2223,11 @@ suite('Selective editor invalidation', () => {
           return doc;
         };
         const imported = tab(other);
-        if (change === 'late open') tracker['open'].delete(imported.uri);
+        if (change === 'late open' || change === 'transient import')
+          tracker['open'].delete(imported.uri);
         const unrelated = tab('/independent/c.ts');
+        if (change === 'transient unrelated tab')
+          tracker['open'].delete(unrelated.uri);
         const host = coordinator['host']!;
         const next = {...inputs, sources: [...inputs.sources, other]};
         host.connection.refreshProject = async (
@@ -2235,19 +2250,29 @@ suite('Selective editor invalidation', () => {
         } else if (change === 'reopen' || change === 'late open') {
           tab(other);
         } else {
-          const doc = change === 'edit' ? imported : unrelated;
+          const transient = change.startsWith('transient');
+          const target = change.includes('unrelated') ? unrelated : imported;
+          const doc = transient ? tab(target.fileName) : target;
           const changed = {...doc, text: 'updated', version: 2, isDirty: true};
           tracker['open'].set(doc.uri, changed);
           tracker['dirty'].set(doc.uri, changed);
           coordinator['changed'](changed);
+          if (transient) {
+            const saved = {...changed, isDirty: false};
+            tracker['dirty'].delete(doc.uri);
+            tracker['open'].set(doc.uri, saved);
+            coordinator['saved'](saved);
+            tracker['open'].delete(doc.uri);
+            coordinator['closed'](saved);
+          }
         }
         choice.resolve('Restart TS Server');
         await warning;
         assert.deepEqual(
           commands,
-          change === 'unrelated edit'
+          change.includes('unrelated')
             ? ['typescript.native-preview.restart']
-            : []
+            : ['stale']
         );
       } finally {
         choice.resolve('');

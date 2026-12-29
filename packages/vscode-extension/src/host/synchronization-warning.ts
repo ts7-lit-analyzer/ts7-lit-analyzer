@@ -14,6 +14,7 @@ const issue = 'View TypeScript Issue #66082';
 const editor = {
   warn: (message: string, ...actions: string[]) =>
     window.showWarningMessage(message, ...actions),
+  inform: (message: string) => window.showInformationMessage(message),
   execute: (command: string) => commands.executeCommand(command),
   open: (uri: Uri) => env.openExternal(uri),
 };
@@ -28,7 +29,13 @@ export async function offerSynchronizationRecovery(
     issue
   );
 
-  if (action === restart && current()) {
+  if (action === restart) {
+    if (!current()) {
+      await ui.inform(
+        'Lit skipped the restart because the project or TypeScript server changed since this warning. If problems persist, restart the TypeScript server from the Command Palette.'
+      );
+      return;
+    }
     await ui.execute('typescript.native-preview.restart');
   } else if (action === issue) {
     await ui.open(
