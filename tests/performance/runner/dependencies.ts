@@ -156,18 +156,23 @@ export function graph(lock: Lock, read: (folder: string) => Manifest) {
   );
   const inputs: Record<string, unknown> = {settings};
   const leaves = new Map<string, Leaf>();
+  const sdkPins = new Set<string>();
   const links = new Set<string>();
-  const visited = new Set<string>();
+  const resolutions = new Map<
+    string,
+    {entry: Lock['packages'][string]; snapshot: Snapshot}
+  >();
   function visit(key: string) {
-    if (visited.has(key)) {
+    if (resolutions.has(key)) {
       return;
     }
 
-    visited.add(key);
     const snapshot = snapshots[key];
     const entry = entries[key.split('(')[0]];
     assert.ok(snapshot && entry, 'Missing locked dependency ' + key);
-    inputs[key] = {entry, snapshot};
+    const resolution = {entry, snapshot};
+    resolutions.set(key, resolution);
+    inputs[key] = resolution;
     for (const [name, version] of Object.entries({
       ...snapshot.dependencies,
       ...snapshot.optionalDependencies,
@@ -219,6 +224,7 @@ export function graph(lock: Lock, read: (folder: string) => Manifest) {
             'Unexpected discovery resolution'
           );
         }
+        if (name === 'typescript') sdkPins.add(key);
         if (entry.specifier.startsWith('workspace:')) {
           const target = name.split('/').at(-1)!;
           assert.ok(
@@ -247,7 +253,15 @@ export function graph(lock: Lock, read: (folder: string) => Manifest) {
     }
   }
 
-  return {inputs, leaves, links, discovery};
+  return {
+    inputs,
+    leaves,
+    links,
+    discovery,
+    resolutions,
+    sdkPins,
+    sdk: importers['.'].devDependencies?.typescript?.version,
+  };
 }
 
 export function productGraph(
@@ -331,5 +345,97 @@ export function ownership(
     installed: from,
     base: before?.to ?? from,
     head: after?.to ?? from,
+  };
+}
+
+type ProductGraph = ReturnType<typeof graph>;
+
+// Only project out the version and integrity of the SDK and its native leaves.
+// All owner keys, platform metadata and unrelated resolutions remain comparable.
+function withSharedSdk(product: ProductGraph, version: string) {
+  assert.match(
+    version,
+    /^7\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)(?:\.(?:0|[1-9]\d*))?)?$/
+  );
+  const inputs = {...product.inputs};
+  for (const key of product.sdkPins) {
+    assert.deepEqual(
+      inputs[key],
+      {specifier: version, version},
+      'Mixed TypeScript pins at ' + key
+    );
+    inputs[key] = 'shared TypeScript';
+  }
+
+  function artifact(name: string) {
+    const key = name + '@' + version;
+    const resolved = product.resolutions.get(key);
+    assert.ok(resolved, 'Missing SDK package ' + key);
+    const {resolution, ...metadata} = resolved.entry;
+    const integrity = resolution?.integrity;
+    assert.ok(
+      integrity && /^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity),
+      'Invalid SDK integrity for ' + key
+    );
+    assert.deepEqual(resolution, {integrity});
+    delete inputs[key];
+    return {metadata, snapshot: resolved.snapshot};
+  }
+
+  const compiler = artifact('typescript');
+  const native = compiler.snapshot.optionalDependencies;
+  assert.ok(
+    native && Object.keys(native).length,
+    'Missing native TypeScript packages'
+  );
+  assert.deepEqual(compiler.snapshot, {optionalDependencies: native});
+  const platforms = new Map<string, unknown>();
+  for (const [name, pin] of Object.entries(native)) {
+    assert.match(name, /^@typescript\/typescript-[a-z0-9]+-[a-z0-9]+$/);
+    assert.equal(pin, version);
+    const distribution = artifact(name);
+    assert.deepEqual(distribution.snapshot, {optional: true});
+    platforms.set(name, distribution.metadata);
+  }
+  assert.ok(
+    platforms.has(
+      '@typescript/typescript-' + process.platform + '-' + process.arch
+    ),
+    'Missing active SDK platform'
+  );
+  inputs['shared TypeScript'] = {compiler: compiler.metadata, platforms};
+  return {...product, inputs};
+}
+
+export function comparisonDependencies(
+  checkout: ProductGraph,
+  installed: ProductGraph,
+  base: ProductGraph,
+  head: ProductGraph
+) {
+  if (base.sdk === head.sdk)
+    return {
+      transfer: ownership(checkout, installed, base, head),
+      sharedSdk: undefined,
+    };
+
+  assert.ok(base.sdk && head.sdk, 'Missing TypeScript pin');
+  assert.equal(
+    checkout.discovery.name,
+    installed.discovery.name,
+    'Stale installed discovery'
+  );
+  assert.equal(checkout.discovery.name, head.discovery.name);
+  assert.equal(base.discovery.name, head.discovery.name);
+  requireCompatible(checkout, installed, 'installed dependencies');
+  requireCompatible(checkout, head, 'head');
+  requireCompatible(
+    withSharedSdk(base, base.sdk),
+    withSharedSdk(head, head.sdk),
+    'base and head'
+  );
+  return {
+    transfer: undefined,
+    sharedSdk: {base: base.sdk, head: head.sdk, effective: head.sdk},
   };
 }

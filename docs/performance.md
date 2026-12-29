@@ -64,6 +64,10 @@ A capture stores local product inputs under `.test-dist/perf-snapshots/`. Keep t
 
 Only compare trusted revisions. The runner checks the installed and requested product dependency graphs, including the SDK and build tools. A test-only lockfile difference can be compatible. Missing driver APIs, incompatible dependencies or mismatched samples fail the check. To compare two generations of the runner itself, run each revision's own suite separately and check the inputs and work counts before comparing the two independent series.
 
+When only the exact TypeScript 7 pins and matching native distributions change, the runner builds both revisions with the installed head SDK. The checkout, installation and head must agree. Each workspace package must keep the same dependency role, and the native platform set and all other build and product inputs must match. Both builds and all selected correctness checks must pass.
+
+The report lists the declared base and head versions and the effective SDK in `inputs.sharedSdk`. The timing difference measures source changes under that SDK. To study the compiler upgrade itself, run independent measurements with each pinned toolchain.
+
 ### Check the comparison inputs
 
 The installed product graph must match the checkout. Each revision builds with its own declared dependencies. One pinned runtime library may move between two directly connected workspace packages if each revision has exactly one runtime owner. The runner requires the same registry package, SHA-512 integrity and empty dependency snapshot. The installed link must point directly to the exact unpatched package in pnpm 12's isolated virtual store. Changes to peer or transitive resolutions, optional dependencies, tools or workspace links fail the comparison. The JSON field `inputs.ownership` identifies the package, version and owners on both revisions and in the installation. Test helpers resolve their own tools outside the product build.

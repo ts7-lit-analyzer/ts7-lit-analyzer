@@ -1361,3 +1361,103 @@ test('CSS and configured SCSS share rule and flag precedence', async (t) => {
     /no-invalid-css/
   );
 });
+
+test('checks static DOM registrations at their original arguments in both profiles', async (t) => {
+  const view = 'views/register.ts';
+  const registration = [
+    'export class First extends HTMLElement {}',
+    "window.customElements.define('first-card', First);",
+    "const tag = 'second-card';",
+    'class Second extends HTMLElement {}',
+    'customElements.define(tag, Second);',
+    'class Third extends HTMLElement {}',
+    "customElements.define('third-card', Third);",
+    "declare global { interface HTMLElementTagNameMap { 'third-card': Third } }",
+    'export class Card<T> extends HTMLElement {}',
+    '{',
+    '  class Card extends HTMLElement {}',
+    "  window.customElements.define('inner-card', Card);",
+    '}',
+  ].join('\n');
+  const cwd = fixture(t, {[view]: registration});
+  const flag = '--rules.no-missing-element-type-definition=warn';
+  for (const profile of [[], ['--strict']]) {
+    const args = [view, '--format', 'list', ...profile];
+    assert.doesNotMatch(check(cwd, 0, ...args), /warning  Declare/);
+    const report = check(cwd, 0, ...args, flag);
+    assert.match(report, /2:30–2:42  warning  Declare 'first-card'/);
+    assert.match(report, /5:23–5:26  warning  Declare 'second-card'/);
+    assert.match(report, /0 errors. 2 warnings/);
+  }
+  const first =
+    registration +
+    "\ndeclare global {interface HTMLElementTagNameMap {'first-card':First}}";
+  await writeFile(join(cwd, view), first);
+  const mixed = check(cwd, 0, view, '--format', 'list', flag);
+  assert.match(mixed, /Declare 'second-card'/);
+  assert.match(mixed, /0 errors. 1 warning/);
+  await writeFile(
+    join(cwd, view),
+    first +
+      "\ndeclare global {interface HTMLElementTagNameMap {'second-card':Second}}"
+  );
+  assert.doesNotMatch(
+    check(cwd, 0, view, '--format', 'list', flag),
+    /warning  Declare/
+  );
+});
+
+test('reports destructured explicit unknown writes without incomplete coverage', (t) => {
+  const view = 'views/destructured.ts';
+  const cwd = fixture(t, {
+    [view]:
+      tag +
+      [
+        'class Action { constructor(public img: unknown) {} }',
+        'declare const record: Action, data: {"cover-url": unknown};',
+        'const {img} = record;',
+        'const {"cover-url": url} = data;',
+        'html`<img .src=${img}><img .src=${url}>`;',
+      ].join('\n'),
+  });
+  for (const profile of [[], ['--strict']]) {
+    const report = check(
+      cwd,
+      1,
+      view,
+      '--format',
+      'list',
+      '--show-incomplete',
+      ...profile
+    );
+    assert.equal(report.match(/no-incompatible-type-binding/g)?.length, 2);
+    assert.doesNotMatch(report, /binding-type-unavailable/);
+  }
+});
+
+test('explicit unknown property writes and child coverage have independent exit policies', async (t) => {
+  const declaration = tag + 'declare const raw: unknown;\n';
+  const property = 'views/property.ts';
+  const child = 'views/child.ts';
+  const cwd = fixture(t, {
+    [property]:
+      declaration + 'html`<counter-element .count=${raw}></counter-element>`;',
+    [child]: declaration + 'html`<div>${raw}</div>`;',
+  });
+  for (const profile of [[], ['--strict']]) {
+    for (const fail of [false, true]) {
+      const args = ['--format', 'list', ...profile];
+      if (fail) args.push('--fail-on-incomplete');
+      const report = check(cwd, 1, property, ...args);
+      assert.match(
+        report,
+        /4:24–4:29  error  Type 'unknown' is not assignable to 'number'.  \(no-incompatible-type-binding\)/
+      );
+      assert.match(report, /Checked 1 file\. 1 error\./);
+      assert.doesNotMatch(report, /Incomplete coverage/);
+      const control = check(cwd, fail ? 1 : 0, child, ...args);
+      assert.match(control, /binding-type-unavailable/);
+      assert.doesNotMatch(control, /no-incompatible-type-binding/);
+    }
+  }
+});

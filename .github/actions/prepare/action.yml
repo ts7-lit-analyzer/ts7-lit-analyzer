@@ -69,8 +69,5 @@ runs:
         curl --fail --location --compressed --retry 3 --max-time 120 \
           'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/TypeScriptTeam/vsextensions/native-preview/1.0.2/vspackage?targetPlatform=linux-x64' \
           --output "$NATIVE_PREVIEW_VSIX"
-        xvfb-run -a node --import tsx/esm --input-type=module -e '
-          import {nativePreview} from "./packages/vscode-extension/test/helpers/native-preview.ts";
-          console.log((await nativePreview()).executable);
-        '
+        xvfb-run -a node --import tsx/esm .github/actions/prepare/desktop.mjs
         echo "NATIVE_PREVIEW_VSIX=$NATIVE_PREVIEW_VSIX" >> "$GITHUB_ENV"

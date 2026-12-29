@@ -176,3 +176,22 @@ test('replay rejects malformed or unsupported evidence', () => {
     )
   ).toThrow('Invalid');
 });
+
+test('a shared SDK report distinguishes the source comparison from an SDK upgrade', async () => {
+  const report = await example();
+  const sharedSdk = {
+    base: '7.1.0-beta',
+    head: '7.1.1-rc',
+    effective: '7.1.1-rc',
+  };
+  report.inputs = {sharedSdk};
+  expect(JSON.parse(render(report, 'json')).inputs.sharedSdk).toEqual(
+    sharedSdk
+  );
+  for (const format of ['terminal', 'markdown'] as const) {
+    const text = render(report, format);
+    expect(text).toContain('base 7.1.0-beta, head 7.1.1-rc');
+    expect(text).toContain('Both revisions use TypeScript 7.1.1-rc');
+    expect(text).toContain('excludes the SDK upgrade');
+  }
+});

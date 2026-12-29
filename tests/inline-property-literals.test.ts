@@ -518,6 +518,239 @@ for (const mode of ['lazy', 'eager'] as const) {
   });
 }
 
+const surface = `
+export declare class OptionsSurface {
+  options?: {events: ('click' | 'view')[]};
+}
+type Constructor = new (...args: any[]) => HTMLElement;
+export declare function mix<T extends Constructor>(base: T):
+  T & (new (...args: any[]) => OptionsSurface);
+`;
+
+const derived = [
+  imports,
+  "import {mix} from './surface.js';",
+  'class MyHeader extends mix(HTMLElement) {}',
+  'customElements.define("my-header", MyHeader);',
+  'declare global { interface HTMLElementTagNameMap {"my-header": MyHeader} }',
+  'const stored = {events: ["click"]};',
+].join('\n');
+
+const options = ['{events: ["click"]}', '{events: ["typo"]}', 'stored'];
+
+for (const exactOptionalPropertyTypes of [false, true]) {
+  const settings = {exactOptionalPropertyTypes};
+  const declarations = {'surface.d.ts': surface};
+  test(`strict TS7 verifies the mixin surface with exact optional properties ${exactOptionalPropertyTypes}`, async (t) => {
+    const direct = options.map(
+      (value) => `document.createElement('my-header').options = ${value};`
+    );
+    const source = [derived, ...direct].join('\n') + '\n';
+    const {registry} = await project(
+      t,
+      source,
+      'eager',
+      declarations,
+      settings
+    );
+    const view = await registry.collect();
+    await contextFor(registry).read(view, async ({program}) => {
+      const errors = await program.getSemanticDiagnostics(fileName);
+      assert.deepEqual(
+        errors.map(({pos}) =>
+          source.slice(
+            source.lastIndexOf('\n', pos) + 1,
+            source.indexOf('\n', pos)
+          )
+        ),
+        direct.slice(1)
+      );
+    });
+  });
+
+  for (const mode of ['lazy', 'eager'] as const) {
+    test(`${mode} respects a declared mixin field with exact optional properties ${exactOptionalPropertyTypes}`, async (t) => {
+      const source = [
+        derived,
+        ...options.map((value) => write(value, 'options')),
+      ].join('\n');
+      const {analyze} = await project(t, source, mode, declarations, settings);
+      const result = await analyze();
+      assert.deepEqual(result.codes, []);
+      assert.deepEqual(result.ids, [mismatch, mismatch]);
+      assert.deepEqual(
+        result.diagnostics.map(({range}) => range),
+        [...source.matchAll(/\.options=/g)].slice(1).map(({index}) => ({
+          start: index + 1,
+          end: index + 8,
+        }))
+      );
+    });
+  }
+}
+
+for (const mode of ['lazy', 'eager'] as const) {
+  test(`${mode} maps inherited setters through their own projected file`, async (t) => {
+    const base = [
+      imports,
+      write("['back']"),
+      write("['search']"),
+      'export class Base extends HTMLElement {',
+      '  get leftIcons(): number { return 1; }',
+      '  set leftIcons(value: ("back" | "search")[]) {}',
+      '}',
+    ].join('\n');
+    const source = [
+      imports,
+      "import {Base} from './base.js';",
+      write("['back']"),
+      'class MyHeader extends Base {}',
+      'customElements.define("my-header", MyHeader);',
+      'declare global { interface HTMLElementTagNameMap {"my-header": MyHeader} }',
+      write("['typo']"),
+    ].join('\n');
+    const {registry} = await project(t, source, mode, {'base.ts': base});
+    const files = [fileName, join(currentDirectory, 'src/base.ts')];
+    if (mode === 'lazy') {
+      await (registry as LazyRegistrySession).collectScope(files);
+    }
+
+    const update = vi.spyOn(Snapshot.prototype, 'update');
+    t.onTestFinished(() => {
+      update.mockRestore();
+    });
+    const results =
+      await createTemplateAnalysisSession(registry).analyzeFiles(files);
+    assert.deepEqual(
+      results.flatMap((result) => result.issues),
+      []
+    );
+    assert.deepEqual(
+      results.map((result) => result.diagnostics.map((d) => d.range.start)),
+      [[source.lastIndexOf('leftIcons')], []]
+    );
+    assert.equal(update.mock.calls.length, 1);
+    assert.deepEqual(
+      Object.keys(update.mock.calls[0][0].fileSystem!.files).sort(),
+      files.toSorted()
+    );
+  });
+
+  test(`${mode} inherited fields follow edits and concrete overrides`, async (t) => {
+    const valid = [
+      imports,
+      'class Base extends HTMLElement {leftIcons!: ("back" | "search")[];}',
+      'class MyHeader extends Base {}',
+      'customElements.define("my-header", MyHeader);',
+      write("['back']"),
+    ].join('\n');
+    const {registry} = await project(t, valid, mode);
+    const session = createTemplateAnalysisSession(registry);
+    assert.deepEqual((await session.analyzeFile(fileName)).diagnostics, []);
+    const narrow = valid.replace('"back" | ', '');
+    const override = valid.replace(
+      'Base {}',
+      'Base {declare leftIcons: "search"[];}'
+    );
+    for (const text of [narrow, valid, override, valid]) {
+      await registry.update([{fileName, text}]);
+      const next = await session.analyzeFile(fileName);
+      const fresh = await project(t, text, mode);
+      assert.deepEqual(next.diagnostics, (await fresh.analyze()).diagnostics);
+      assert.equal(next.diagnostics.length, text === valid ? 0 : 1);
+      assert.deepEqual(next.issues, []);
+    }
+  });
+}
+
+for (const mode of ['lazy', 'eager'] as const) {
+  test(`${mode} refreshes an inherited field when only its declaration file changes`, async (t) => {
+    const source = derived + '\n' + write(options[0], 'options');
+    const {registry} = await project(t, source, mode, {
+      'surface.d.ts': surface,
+    });
+    const session = createTemplateAnalysisSession(registry);
+    assert.deepEqual((await session.analyzeFile(fileName)).diagnostics, []);
+
+    const narrow = surface.replace("'click' | ", '');
+    for (const text of [narrow, surface]) {
+      await registry.update([
+        {fileName: join(currentDirectory, 'src/surface.d.ts'), text},
+      ]);
+      const next = await session.analyzeFile(fileName);
+      const fresh = await project(t, source, mode, {'surface.d.ts': text});
+      assert.deepEqual(next.diagnostics, (await fresh.analyze()).diagnostics);
+      assert.equal(next.diagnostics.length, text === narrow ? 1 : 0);
+      assert.deepEqual(next.issues, []);
+    }
+  });
+
+  test(`${mode} excludes ambiguous, structural and generic inherited declarations`, async (t) => {
+    const source = [
+      imports,
+      'type Icons = ("back" | "search")[];',
+      'declare class Field {leftIcons: Icons;}',
+      'interface Shape {leftIcons: Icons;}',
+      'type Mix<T> = new (...args: any[]) => T;',
+      'declare const Combined: typeof HTMLElement & Mix<Field> & Mix<Shape>;',
+      'declare const Structural: typeof HTMLElement & Mix<Shape>;',
+      'class Generic<T> extends HTMLElement {leftIcons!: Icons;}',
+      'class Inferred extends HTMLElement {leftIcons = [] as Icons;}',
+      ...['Combined', 'Structural', 'Generic<string>', 'Inferred'].flatMap(
+        (base, index) => [
+          `class Item${index} extends ${base} {}`,
+          `customElements.define("test-${index}", Item${index});`,
+          write("['back']").replaceAll('my-header', 'test-' + index),
+        ]
+      ),
+    ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze();
+    assert.deepEqual(result.ids, [mismatch, mismatch, mismatch, mismatch]);
+    assert.deepEqual(
+      result.diagnostics.map(({range}) => range),
+      [...source.matchAll(/\.leftIcons=/g)].map(({index}) => ({
+        start: index + 1,
+        end: index + 10,
+      }))
+    );
+  });
+
+  test(`${mode} skips projection for inherited writes with no eligible failure`, async (t) => {
+    const source = [
+      derived,
+      'const typed: OptionsSurface["options"] = {events: ["click"]};',
+      'import type {OptionsSurface} from "./surface.js";',
+      write('typed', 'options'),
+      write('stored', 'options'),
+      markup(
+        '<!-- @ts-ignore --><my-header .options=${{events: ["click"]}}></my-header>'
+      ),
+    ].join('\n');
+    const files = {'surface.d.ts': surface};
+    const active = await project(t, source, mode, files);
+    const off = await project(
+      t,
+      derived + '\n' + write(options[0], 'options'),
+      mode,
+      files
+    );
+    if (mode === 'lazy') {
+      for (const {registry} of [active, off]) {
+        await (registry as LazyRegistrySession).collectScope([fileName]);
+      }
+    }
+
+    const update = vi.spyOn(Snapshot.prototype, 'update');
+    t.onTestFinished(() => {
+      update.mockRestore();
+    });
+    assert.deepEqual((await active.analyze()).ids, [mismatch]);
+    assert.deepEqual((await off.analyze({rules: {[mismatch]: 'off'}})).ids, []);
+    assert.equal(update.mock.calls.length, 0);
+  });
+}
+
 test('private failures preserve ordinary diagnostics, cancellation publishes nothing', async (t) => {
   const {registry} = await project(t, header + write("['back']"), 'eager');
   const session = createTemplateAnalysisSession(registry);

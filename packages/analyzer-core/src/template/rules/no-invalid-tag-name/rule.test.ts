@@ -10,6 +10,12 @@ customElements.define("x-panel-2", Panel);`,
   invalid: [
     {
       code: `class Example extends HTMLElement {}
+const tag = 'invalid';
+customElements.define([|tag|], Example);`,
+      message: "Invalid custom element name 'invalid'.",
+    },
+    {
+      code: `class Example extends HTMLElement {}
 customElements.define([|"broken"|], Example);`,
       message: "Invalid custom element name 'broken'.",
     },

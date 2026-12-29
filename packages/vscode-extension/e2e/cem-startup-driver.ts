@@ -454,7 +454,7 @@ export async function run() {
 
     const sdk = sdks.at(-1);
     assert.ok(sdk?.packageJsonPath);
-    assert.equal(sdk?.version, '7.1.0-beta');
+    assert.equal(sdk?.version, '7.1.1-rc');
     assert.equal(
       await realpath(sdk.packageJsonPath),
       await realpath(join(process.env.LIT_CEM_SDK!, 'package.json'))

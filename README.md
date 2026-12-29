@@ -29,7 +29,7 @@ The extension uses the Node.js runtime bundled with desktop VS Code.
 
 - **VS Code** — Desktop version 1.140.0 or later in the 1.x series.
 - **TypeScript Native Preview** — Install and enable the extension. We tested version 1.0.2.
-- **TypeScript SDK** — Select a compatible version starting at 7.1.0-beta.
+- **TypeScript SDK** — Select a compatible version starting at 7.1.1-rc.
 
 ### Check Lit templates
 
@@ -51,7 +51,7 @@ pnpm exec ts7-lit-analyzer
 
 The CLI finds `tsconfig.json` in the current directory or a parent and scans the current directory recursively.
 
-- **TypeScript** — The CLI uses its own copy of 7.1.0-beta.
+- **TypeScript** — The CLI uses its own copy of 7.1.1-rc.
 - **Node.js** — We tested the built CLI on 22.23.4 and 26.12.1. It has no declared minimum version.
 
 ## For developers

@@ -265,7 +265,7 @@ async function verifyRuntime(root: string) {
   ]) {
     assert.ok(text.includes(name + '@'), 'Missing license for ' + name);
   }
-  assert.ok(text.includes('typescript@7.1.0-beta'));
+  assert.ok(text.includes('typescript@7.1.1-rc'));
   assert.equal(
     text,
     await readFile(join(extensionRoot, 'dist', notices), 'utf8')

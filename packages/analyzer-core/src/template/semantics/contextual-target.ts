@@ -12,6 +12,7 @@ import {
   isClassDeclaration,
   isFunctionLikeDeclaration,
   isFunctionTypeNode,
+  isGetAccessorDeclaration,
   isJSDocNodeKind,
   isParenthesizedExpression,
   isPropertyDeclaration,
@@ -177,9 +178,23 @@ export async function declaredWrite(
     declaration.typeParameters?.length ||
     !declaration.name ||
     !member ||
-    member.parent !== declaration
+    !isClassDeclaration(member.parent) ||
+    member.parent.typeParameters?.length
   ) {
     return;
+  }
+
+  if (member.parent !== declaration && property.declarations.length > 1) {
+    const getter = property.declarations.find((handle) =>
+      isGetAccessorDeclaration.Handle(handle)
+    );
+    if (
+      !isSetAccessorDeclaration(member) ||
+      property.declarations.length !== 2 ||
+      (await getter?.resolve())?.parent !== member.parent
+    ) {
+      return;
+    }
   }
 
   // Field symbols include the compiler's optional-property semantics.

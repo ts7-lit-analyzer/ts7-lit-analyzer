@@ -73,30 +73,170 @@ test('the built-in rule matrix stays exhaustive and session overrides are valida
 });
 
 for (const mode of ['lazy', 'eager'] as const) {
-  test(`${mode} reports the generic registration once at the configured level`, async (t) => {
+  test(`${mode} checks only direct explicit unknown property values`, async (t) => {
     const source =
       imports +
-      `
-class List<T = string> extends HTMLElement { items!: T[]; }
-customElements.define('x-list', List);
-`;
+      [
+        "import {live} from 'lit/directives/live.js';",
+        "import {repeat} from 'lit/directives/repeat.js';",
+        'type Action = { img: unknown };',
+        'declare const config: Record<string, Action>, key: string, action: Action;',
+        'const {img} = config[key];',
+        'declare const raw: unknown, bad: Missing;',
+        'declare function infer<T>(): T;',
+        'const copy = raw;',
+        'class Field extends HTMLElement {',
+        '  field: unknown; accepted: unknown; loose: any;',
+        '  get open(): number { return 1 } set open(v: unknown) {}',
+        '  get narrow(): unknown { return 1 } set narrow(v: number) {}',
+        '  get fixed() { return 1 }',
+        '}',
+        'customElements.define("x-field", Field);',
+        'declare const obj: Field;',
+        markup(
+          '<img .src=${action.img}><img .src=${img}><img .src=${obj.field}>'
+        ),
+        markup(
+          '<x-field .accepted=${raw} .loose=${raw} .open=${raw} .narrow=${(raw)}></x-field>'
+        ),
+        'function show(input: unknown) {',
+        markup('<input .value=${input}>'),
+        'if (typeof input === "string") {',
+        markup('<input .value=${input}>'),
+        '}}',
+        markup('<img .src=${live(42)}><img .src=${repeat([],()=>1)}>'),
+        markup(
+          '<img .src=${live(raw)}><input .value=${infer()}><div .title=${copy}></div>'
+        ),
+        markup('<input .checked=${bad}><x-field .fixed=${raw}></x-field>'),
+        markup('<div>${raw}</div>'),
+      ].join('\n');
     const {analyze} = await project(t, source, mode);
-    const id = 'no-missing-generic-element-type-definition';
-    const general = 'no-missing-element-type-definition';
-
-    for (const strict of [false, true]) {
-      const result = await analyze({strict});
-      assert.deepEqual(result.ids, [id]);
-      assert.deepEqual(result.names, ["'x-list'"]);
-      assert.equal(result.diagnostics[0].severity, 'error');
+    for (const level of ['error', 'warn', 'off'] as const) {
+      const result = await analyze({rules: {[mismatch]: level}});
+      const rejected =
+        level === 'off' ? [] : ['src', 'src', 'src', 'narrow', 'value', 'src'];
+      assert.deepEqual(result.names, [...rejected, 'src']);
+      assert.deepEqual(result.ids, [...rejected.map(() => mismatch), invalid]);
+      assert.deepEqual(
+        result.diagnostics.slice(0, -1).map((d) => d.severity),
+        rejected.map(() => (level === 'warn' ? 'warning' : 'error'))
+      );
+      assert.deepEqual(result.codes, Array(6).fill('binding-type-unavailable'));
     }
-
-    const warning = await analyze({rules: {[general]: 'error', [id]: 'warn'}});
-    assert.deepEqual(warning.ids, [id]);
-    assert.equal(warning.diagnostics[0].severity, 'warning');
-    const muted = await analyze({rules: {[general]: 'error', [id]: 'off'}});
-    assert.deepEqual(muted.ids, []);
   });
+
+  test(`${mode} resolves imported and destructured explicit unknown inputs`, async (t) => {
+    const source =
+      imports +
+      [
+        "import {raw as imported} from './source.js';",
+        'type Action = {img: unknown};',
+        'declare const config: Record<string, Action>, key: string;',
+        'const {img: value}: Action = config[key];',
+        'const {img: fallback = "ok"} = config[key];',
+        'const copy = imported;',
+        markup('<img .src=${imported}><input .value=${value}>'),
+        markup('<div .title=${copy} .id=${fallback}></div>'),
+      ].join('\n');
+    const {analyze} = await project(t, source, mode, {
+      'source.ts': 'export declare const raw: unknown;',
+    });
+    const result = await analyze();
+    assert.deepEqual(result.names, ['src', 'value']);
+    assert.deepEqual(result.ids, [mismatch, mismatch]);
+    assert.deepEqual(
+      result.issues.map(({code, range}) => {
+        assert.ok(range);
+        return [code, source.slice(range.start, range.end)];
+      }),
+      [
+        ['binding-type-unavailable', 'title'],
+        ['binding-type-unavailable', 'id'],
+      ]
+    );
+  });
+
+  test(`${mode} checks destructured parameter properties and string keys`, async (t) => {
+    const source =
+      imports +
+      [
+        'class Action { constructor(public img: unknown) {} }',
+        'declare const record: Action, data: {"cover-url": unknown};',
+        'const {img: picture} = record;',
+        'const {"cover-url": url} = data;',
+        'const {["cover-url"]: literal} = data;',
+        'const {"cover-url": fallback = ""} = data;',
+        'const key = "cover-url";',
+        'const {[key]: dynamic} = data;',
+        markup(
+          '<img .src=${record.img}><img .src=${picture}><img .src=${url}>'
+        ),
+        markup('<img .src=${literal}>'),
+        'if (typeof picture === "string" && typeof url === "string") {',
+        markup('<img .src=${picture}><img .src=${url}>'),
+        '}',
+        markup('<div .id=${fallback} .title=${dynamic}></div>'),
+      ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze();
+    assert.deepEqual(
+      result.diagnostics.map(({range}) => range.start),
+      ['record.img', 'picture', 'url', 'literal'].map((name) =>
+        source.indexOf('src=${' + name + '}')
+      )
+    );
+    assert.deepEqual(result.ids, Array(4).fill(mismatch));
+    assert.deepEqual(result.codes, Array(2).fill('binding-type-unavailable'));
+  });
+
+  test(`${mode} checks explicit unknown against the current snapshot`, async (t) => {
+    const input = (type: string) =>
+      imports +
+      `declare const raw: ${type};\n` +
+      markup('<input .value=${raw}>');
+    const {registry} = await project(t, input('unknown'), mode);
+    const session = createTemplateAnalysisSession(registry);
+    for (const type of ['unknown', 'string', 'unknown']) {
+      const text = input(type);
+      await registry.update([{fileName, text}]);
+      const current = await session.analyzeFile(fileName);
+      const fresh = await (await project(t, text, mode)).analyze();
+      assert.deepEqual(current.diagnostics, fresh.diagnostics);
+      assert.deepEqual(current.issues, []);
+      assert.deepEqual(fresh.ids, type === 'unknown' ? [mismatch] : []);
+    }
+  });
+
+  for (const argument of ["'x-list'", 'tag']) {
+    test(`${mode} reports the generic registration once at ${argument} at the configured level`, async (t) => {
+      const source =
+        imports +
+        `
+class List<T = string> extends HTMLElement { items!: T[]; }
+const tag = 'x-list';
+customElements.define(${argument}, List);
+`;
+      const {analyze} = await project(t, source, mode);
+      const id = 'no-missing-generic-element-type-definition';
+      const general = 'no-missing-element-type-definition';
+
+      for (const strict of [false, true]) {
+        const result = await analyze({strict});
+        assert.deepEqual(result.ids, [id]);
+        assert.deepEqual(result.names, [argument]);
+        assert.equal(result.diagnostics[0].severity, 'error');
+      }
+
+      const warning = await analyze({
+        rules: {[general]: 'error', [id]: 'warn'},
+      });
+      assert.deepEqual(warning.ids, [id]);
+      assert.equal(warning.diagnostics[0].severity, 'warning');
+      const muted = await analyze({rules: {[general]: 'error', [id]: 'off'}});
+      assert.deepEqual(muted.ids, []);
+    });
+  }
 
   test(
     mode +
@@ -868,7 +1008,8 @@ test('decorators, state and cross-file tag maps use canonical symbols', async (t
       '@prop({type:Number}) text="";',
       '@prop({attribute:false}) private privateData=1;',
       '}',
-      'const name="unresolved";customElements.define(name,Local);',
+      'const name="invalid";customElements.define(name,Local);',
+      'const dynamic = String("unresolved");customElements.define(dynamic,Local);',
       'const fake={define(...args:unknown[]) {}};fake.define("bad",Local);',
     ].join('\n');
   const {analyze} = await project(
@@ -887,7 +1028,8 @@ test('decorators, state and cross-file tag maps use canonical symbols', async (t
     rules: {'no-missing-element-type-definition': 'error'},
   });
 
-  assert.deepEqual(result.names, ['count', 'Number']);
+  assert.deepEqual(result.names, ['count', 'Number', 'name']);
+  assert.equal(result.ids.at(-1), 'no-invalid-tag-name');
 });
 
 test('local and type-only registration evidence and conflicting scopes stay separate', async (t) => {

@@ -6,6 +6,11 @@ const list = 'class List<T = string> extends HTMLElement { items: T[] = []; }';
 
 testRule('no-missing-generic-element-type-definition', {
   valid: [
+    `export class List<T> extends HTMLElement {}
+{
+  class List extends HTMLElement {}
+  window.customElements.define('x-list', List);
+}`,
     ...['List', 'List<number>', 'Names'].map(
       (entry) => `${list}
 type Names = List<string>;
@@ -26,6 +31,23 @@ customElements.define('x-list', List);
 customElements.define('x-list', Other);`,
   ],
   invalid: [
+    {
+      code: `{
+  class List extends HTMLElement {}
+  const tag = 'x-inner';
+  customElements.define(tag, List);
+}
+export class List<T> extends HTMLElement {}
+customElements.define([|'x-list'|], List);`,
+      message,
+    },
+    {
+      code: `${list}
+const tag = 'x-list';
+if (Math.random()) customElements.define([|'x-list'|], List);
+else window.customElements.define(tag, class extends HTMLElement {});`,
+      message,
+    },
     {
       code: `${list}
 customElements.define([|'x-list'|], List);`,

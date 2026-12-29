@@ -10,6 +10,7 @@ import type {ServerConnection} from '@ts7-lit-analyzer/analyzer-core/server';
 import type {TrackedDocument} from '../src/host/documents.js';
 import type {ConnectionState} from '../src/host/native-connection.js';
 import type {NativeProjectAssociation} from '../src/host/native-project-router.js';
+import {offerSynchronizationRecovery} from '../src/host/synchronization-warning.js';
 import {compareCanonicalReads} from './canonical.js';
 import {ProjectAssociationRegistry} from '../src/host/project-association-registry.js';
 import {NativeConnection} from '../src/host/native-connection.js';
@@ -331,7 +332,7 @@ async function checkReassociation(
 
 export async function run() {
   const manifest = new URL(import.meta.resolve('typescript/package.json'));
-  const version = '7.1.0-beta';
+  const version = '7.1.1-rc';
   assert.equal(JSON.parse(await readFile(manifest, 'utf8')).version, version);
   assert.equal(vscode.version, '1.140.0');
   const native = vscode.extensions.getExtension<ExtensionAPI>(
@@ -397,7 +398,7 @@ export async function run() {
         'old SDK rejection',
         () => status?.status === 'unavailable' && status
       );
-      assert.match(failure.message, /7\.0\.2.*7\.1\.0-beta/);
+      assert.match(failure.message, /7\.0\.2.*7\.1\.1-rc/);
       assert.equal(owner.current(), undefined);
       return;
     }
@@ -445,7 +446,19 @@ export async function run() {
     const retained = await resident.templates.analyzeFile(consumer.fileName);
     assert.deepEqual(retained.issues, []);
     assert.deepEqual(retained.diagnostics, []);
-    await vscode.commands.executeCommand('typescript.native-preview.restart');
+    await offerSynchronizationRecovery(() => owner.current() === previous, {
+      async warn(_message, ...actions) {
+        assert.equal(actions[0], 'Restart TS Server');
+        return actions[0];
+      },
+      execute: (command) => vscode.commands.executeCommand(command),
+      async inform(message) {
+        return assert.fail('Unexpected stale restart: ' + message);
+      },
+      async open() {
+        return assert.fail('Unexpected external link');
+      },
+    });
     await eventually(
       'ready replacement connection',
       () =>

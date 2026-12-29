@@ -2,10 +2,20 @@ import type {RegistryView} from '@ts7-lit-analyzer/analyzer-core';
 
 import type {DocumentTracker, TrackedDocument} from './documents.js';
 import type {CoordinatorLogger} from './logging.js';
-import {affected} from './project-inputs.js';
+import {SynchronizationRetriesExhausted} from './synchronization-warning.js';
+import {affected, mayContribute} from './project-inputs.js';
 import type {ProjectRuntime} from './project-runtime.js';
 
 export type DocumentVersions = ReadonlyMap<string, TrackedDocument>;
+
+function sameVersion(old: TrackedDocument, doc: TrackedDocument) {
+  return (
+    old.lifetime === doc.lifetime &&
+    old.version === doc.version &&
+    old.isDirty === doc.isDirty &&
+    old.fileName === doc.fileName
+  );
+}
 
 export interface AnalysisRun {
   runtime: ProjectRuntime;
@@ -19,24 +29,36 @@ export interface RunAcceptanceOptions {
   tracker: Pick<DocumentTracker, 'documents'>;
   isDisposed(): boolean;
   isDeferred?(uri: string): boolean;
+  live?(documents: readonly TrackedDocument[]): boolean;
   owns(runtime: ProjectRuntime): boolean;
   logger: CoordinatorLogger;
+  lifetime?: AbortSignal;
+  connectionCurrent(): boolean;
+  offerRecovery?(connectionCurrent: () => boolean): Promise<void>;
 }
 
 /** Decides whether an analysis run and its candidate view remain current. */
 export class RunAcceptance {
   private readonly tracker: Pick<DocumentTracker, 'documents'>;
   private readonly isDeferred: RunAcceptanceOptions['isDeferred'];
+  private readonly live: RunAcceptanceOptions['live'];
   private readonly owns: RunAcceptanceOptions['owns'];
   private readonly isDisposed: () => boolean;
   private readonly logger: CoordinatorLogger;
+  private readonly lifetime: AbortSignal | undefined;
+  private offerRecovery: RunAcceptanceOptions['offerRecovery'];
+  private readonly connectionCurrent: () => boolean;
 
   constructor(options: RunAcceptanceOptions) {
     this.tracker = options.tracker;
     this.isDisposed = options.isDisposed;
+    this.live = options.live;
     this.owns = options.owns;
     this.isDeferred = options.isDeferred;
     this.logger = options.logger;
+    this.lifetime = options.lifetime;
+    this.connectionCurrent = options.connectionCurrent;
+    this.offerRecovery = options.offerRecovery;
   }
 
   captureVersions(): DocumentVersions {
@@ -90,12 +112,22 @@ export class RunAcceptance {
   isCurrent(run: AnalysisRun): boolean {
     const {runtime, revision, versions, controller} = run;
     return (
+      this.ownsRevision(runtime, revision, controller.signal) &&
+      this.inputsCurrent(runtime, versions)
+    );
+  }
+
+  private ownsRevision(
+    runtime: ProjectRuntime,
+    revision: number,
+    signal: AbortSignal
+  ) {
+    return (
       !this.isDisposed() &&
       runtime.resident &&
       this.owns(runtime) &&
       runtime.revision === revision &&
-      !controller.signal.aborted &&
-      this.inputsCurrent(runtime, versions)
+      !signal.aborted
     );
   }
 
@@ -113,20 +145,35 @@ export class RunAcceptance {
       // after its deferred version was captured as an unrelated tab.
       if (this.isDeferred?.(doc.uri) && relevant(doc)) return false;
       const old = versions.get(doc.uri);
-      if (
-        old &&
-        old.lifetime === doc.lifetime &&
-        old.version === doc.version &&
-        old.isDirty === doc.isDirty &&
-        old.text === doc.text &&
-        old.fileName === doc.fileName
-      )
-        continue;
+      if (old && sameVersion(old, doc) && old.text === doc.text) continue;
       if (relevant(doc) || (old && relevant(old))) return false;
     }
     for (const old of versions.values())
       if (!seen.has(old.uri) && relevant(old)) return false;
     return true;
+  }
+
+  // Check newly discovered contributors before offering recovery. Once the
+  // warning appears, the action belongs to the connection alone.
+  private warningInputsCurrent(
+    {runtime, versions}: AnalysisRun,
+    {candidateInputs}: SynchronizationRetriesExhausted
+  ): boolean {
+    if (!runtime.openFiles.size) return false;
+    const relevant = (doc: TrackedDocument) =>
+      runtime.openFiles.has(doc.uri) ||
+      affected(runtime, doc.fileName) ||
+      (candidateInputs && mayContribute(candidateInputs, doc.fileName));
+    const current = this.tracker.documents().filter(relevant);
+    let expected = 0;
+    for (const doc of versions.values()) if (relevant(doc)) expected++;
+    if (current.length !== expected) return false;
+    for (const doc of current) {
+      const old = versions.get(doc.uri);
+      if (!old || !sameVersion(old, doc) || this.isDeferred?.(doc.uri))
+        return false;
+    }
+    return this.live?.(current) ?? true;
   }
 
   handleFailure(run: AnalysisRun, error: unknown): void {
@@ -143,6 +190,41 @@ export class RunAcceptance {
         projectKey: runtime.association.key,
         error: runtime.error,
       });
+      if (
+        error instanceof SynchronizationRetriesExhausted &&
+        this.offerRecovery
+      ) {
+        if (!this.warningInputsCurrent(run, error)) return;
+        const offer = this.offerRecovery;
+        this.offerRecovery = undefined;
+        void presentRecovery(
+          offer,
+          this.lifetime,
+          this.logger,
+          this.connectionCurrent
+        );
+      }
     }
+  }
+}
+
+// A notification can outlive its coordinator in the notification center.
+async function presentRecovery(
+  offer: NonNullable<RunAcceptanceOptions['offerRecovery']>,
+  lifetime: AbortSignal | undefined,
+  logger: CoordinatorLogger,
+  connectionCurrent: (() => boolean) | undefined
+) {
+  const release = () => {
+    connectionCurrent = undefined;
+  };
+  lifetime?.addEventListener('abort', release, {once: true});
+  try {
+    await offer(() => connectionCurrent?.() ?? false);
+  } catch {
+    if (!lifetime?.aborted) logger.error('synchronization.recoveryFailed');
+  } finally {
+    lifetime?.removeEventListener('abort', release);
+    release();
   }
 }

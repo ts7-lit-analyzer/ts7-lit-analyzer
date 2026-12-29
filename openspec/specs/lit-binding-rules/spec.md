@@ -431,7 +431,7 @@ The core SHALL diagnose proven declaration mistakes only in the requested eligib
 #### Scenario: Missing mapping for a generic class
 
 - **WHEN** a valid global TypeScript registration names an unambiguous class with its own type parameters, including defaulted parameters, and the available global map has no entry for the tag
-- **THEN** `no-missing-generic-element-type-definition` reports once at the original tag literal, even without templates, and explains that a global `HTMLElementTagNameMap` entry supplies the type arguments for property bindings
+- **THEN** `no-missing-generic-element-type-definition` reports once at the original tag literal or the supported local constant identifier at the call site, even without templates, and explains that a global `HTMLElementTagNameMap` entry supplies the type arguments for property bindings
 - **AND** the general registration rule never duplicates or takes over this missing-entry diagnostic, even when the generic rule is muted
 - **AND** muting or downgrading the rule does not change binding coverage or move the registration diagnostic to a consumer
 
@@ -729,3 +729,62 @@ Core SHALL check the whole write first. After an ordinary mismatch, it SHALL rec
 - **WHEN** an icon is edited from valid to invalid and back, followed by narrowing the target to exclude it
 - **THEN** the editor adds, removes and restores the one error at the current property name and the CLI agrees for the same saved inputs
 - **AND** disabling the property rule produces no substitute diagnostic and does not change listener, toggle or attribute behavior
+
+### Requirement: Global type diagnostics for static DOM calls
+
+The enabled global type registration rules SHALL use the supported DOM registry calls and local tag constants from discovery, preserving eligibility, conflict and map checks. They SHALL report the original UTF-16 range of the first call argument, including an identifier use when that supplies the tag.
+
+#### Scenario: Missing and present types
+
+- **WHEN** an eligible module registers two concrete classes through window with a literal and through the bare global with a local tag constant, with the missing-element-type-definition rule set to warning
+- **THEN** the CLI reports one warning per missing entry, including without templates
+- **AND** declaring either matching global map entry leaves only the other warning, and declaring both clears the warnings
+
+#### Scenario: Limits and profiles
+
+- **WHEN** the rule is disabled by the default or strict profile, or only shadowed or dynamic global candidates exist
+- **THEN** the CLI emits no missing-element-type-definition warning for those calls
+- **AND** explicit enablement works in either profile without changing ordinary literal behavior
+
+### Requirement: Diagnostics for rejected explicit unknown writes
+
+The property rule SHALL report a checker-rejected direct explicit unknown write as one `no-incompatible-type-binding` diagnostic under the ordinary rule policy. The proven write MUST NOT add incomplete evidence. Independently established placement violations MUST retain their own rule and location.
+
+#### Scenario: Property gate and child control
+
+- **WHEN** a template writes a directly declared unknown to a writable number property
+- **THEN** the default and strict CLI report one error on the property name with the source and target types and exit 1 with or without fail-on-incomplete
+- **AND** for a template containing only the same unknown as child content the CLI reports incomplete coverage with no error and exits 0 unless fail-on-incomplete is set
+
+#### Scenario: Policy and directive independence
+
+- **WHEN** the incompatibility rule is downgraded or disabled for the proven rejected write
+- **THEN** the write produces only the configured warning or no diagnostic respectively without becoming incomplete
+- **AND** a separately proven misplaced directive still reports its placement violation
+
+### Requirement: Fresh property writes on derived elements
+
+For an otherwise eligible fresh literal on a non-generic derived element, core SHALL apply the existing contextual assignment check to a verified inherited field or setter. Only a proven successful assignment MAY clear the original mismatch.
+
+#### Scenario: Inherited options and mixin declarations
+
+- **WHEN** a base class provides an optional options field with events restricted to click or view
+- **THEN** an inline object containing a click array passes while a typo and a stored widened object each report one incompatibility on the original property name
+- **AND** the same distinction holds for a class in a declaration file
+
+#### Scenario: Generic factory with a concrete write surface
+
+- **WHEN** a mapped component extends the result of a generic factory returning `T & (new (...args: any[]) => OptionsSurface)` and the non-generic declared class `OptionsSurface` supplies the annotated options field
+- **THEN** eager and lazy analysis agree with direct strict TS7 assignments through the mapped component for a fresh valid object, a typo and a stored widened object
+- **AND** only the valid object passes, with either setting of exactOptionalPropertyTypes
+
+#### Scenario: Effective write type
+
+- **WHEN** an inherited setter accepts an array of literal names and its getter returns a different type
+- **THEN** the setter parameter determines contextual acceptance and a rejected literal retains its mismatch
+- **AND** a derived override cannot borrow a broader base annotation
+
+#### Scenario: Preserve the fast path
+
+- **WHEN** inherited writes succeed ordinarily, use named values, or have disabled or suppressed diagnostics
+- **THEN** those writes do not request contextual projection

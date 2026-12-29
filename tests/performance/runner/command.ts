@@ -154,6 +154,7 @@ async function measure(
         ...report.inputs,
         workload: builds.workload,
         ownership: builds.ownership,
+        sharedSdk: builds.sharedSdk,
         referenceContracts: builds.referenceContracts,
       };
       const before = await drivers(

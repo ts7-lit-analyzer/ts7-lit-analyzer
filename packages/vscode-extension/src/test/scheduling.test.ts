@@ -18,6 +18,8 @@ import {
   type CoordinatorSettings,
   type CoordinatorLogger,
 } from '../host/coordinator.js';
+import {offerSynchronizationRecovery} from '../host/synchronization-warning.js';
+import type {CoordinatorOptions} from '../host/coordinator.js';
 import {ProjectRuntime} from '../host/project-runtime.js';
 import {MarkupFolding} from '../host/markup-folding.js';
 import {observedPaths} from '../host/project-inputs.js';
@@ -88,7 +90,8 @@ function pause() {
 async function scheduling(
   options = settings,
   initial = 'initial',
-  logger?: CoordinatorLogger
+  logger?: CoordinatorLogger,
+  offerRecovery?: CoordinatorOptions['offerRecovery']
 ) {
   const uri = Uri.file('/app/app.ts');
   let document: TrackedDocument = {
@@ -118,6 +121,7 @@ async function scheduling(
   const coordinator = new EditorAnalysisCoordinator({
     settings: options,
     ...(logger && {logger}),
+    offerRecovery,
     router,
     server: {
       current: () => true,
@@ -207,9 +211,10 @@ function subscription(inputs: ServerProjectInputs) {
 async function observedTabs(
   options = settings,
   initial = 'initial',
-  logger?: CoordinatorLogger
+  logger?: CoordinatorLogger,
+  offerRecovery?: CoordinatorOptions['offerRecovery']
 ) {
-  const controls = await scheduling(options, initial, logger);
+  const controls = await scheduling(options, initial, logger, offerRecovery);
   const {coordinator, uri, starts} = controls;
   const tracker = coordinator['tracker'];
   const host = coordinator['host']!;
@@ -1049,9 +1054,17 @@ suite('Editor scheduling with a controlled clock', () => {
 
   for (const failure of ['lag', 'rule error']) {
     test('one attempt budget for a current ' + failure, async () => {
-      const {coordinator, host, session, edit, runtime} = await observedTabs();
+      const warnings: number[] = [];
+      let attempts = 0;
+      const {coordinator, host, session, edit, runtime} = await observedTabs(
+        settings,
+        'initial',
+        undefined,
+        async () => {
+          warnings.push(attempts);
+        }
+      );
       try {
-        let attempts = 0;
         const refresh = host.connection.refreshProject;
         host.connection.refreshProject = async (...args) => {
           attempts++;
@@ -1065,6 +1078,7 @@ suite('Editor scheduling with a controlled clock', () => {
         clock.tick(500);
         await coordinator.idle();
         assert.equal(attempts, failure === 'lag' ? 5 : 1);
+        assert.deepEqual(warnings, failure === 'lag' ? [5] : []);
         assert.match(
           runtime.error ?? '',
           failure === 'lag' ? /synchronized/ : /test rule failed/
@@ -1074,6 +1088,108 @@ suite('Editor scheduling with a controlled clock', () => {
       }
     });
   }
+
+  test('a successful analysis leaves the same server available for an explicit restart', async () => {
+    const choice = Promise.withResolvers<string>();
+    const actions: string[] = [];
+    let warning: Promise<void> | undefined;
+    const {coordinator, edit, publications} = await scheduling(
+      settings,
+      'initial',
+      undefined,
+      (current) => {
+        warning = offerSynchronizationRecovery(current, {
+          warn: (_, ...items) => {
+            actions.push(...items);
+            return choice.promise;
+          },
+          async inform(message) {
+            actions.push(message);
+            return undefined;
+          },
+          async execute(command) {
+            actions.push(command);
+          },
+          async open() {
+            return assert.fail('Unexpected link');
+          },
+        });
+        return warning;
+      }
+    );
+    const host = coordinator['host']!;
+    try {
+      const refresh = host.connection.refreshProject;
+      host.connection.refreshProject = async () => {
+        throw new ServerSynchronizationError();
+      };
+      edit('lag');
+      clock.tick(500);
+      await coordinator.idle();
+      assert.deepEqual(actions, [
+        'Restart TS Server',
+        'View TypeScript Issue #66082',
+      ]);
+      assert.deepEqual(publications, []);
+      host.connection.refreshProject = refresh;
+      edit('recovered');
+      clock.tick(500);
+      await coordinator.idle();
+      assert.deepEqual(publications, ['recovered']);
+      choice.resolve(actions[0]!);
+      await warning;
+      assert.equal(actions.length, 3);
+      assert.equal(actions[2], 'typescript.native-preview.restart');
+    } finally {
+      choice.resolve('');
+      await coordinator.dispose();
+    }
+  });
+
+  test('a replacement connection can warn and the old choice cannot restart it', async () => {
+    const choices: (() => boolean)[] = [];
+    const hold = pause();
+    const connect = async () => {
+      const session = await scheduling(
+        settings,
+        'initial',
+        undefined,
+        async (current) => {
+          choices.push(current);
+          await hold.wait();
+        }
+      );
+      session.coordinator['host']!.connection.refreshProject = async () => {
+        throw new ServerSynchronizationError();
+      };
+      session.edit('lag');
+      clock.tick(500);
+      await session.coordinator.idle();
+      return session.coordinator;
+    };
+    const previous = await connect();
+    try {
+      assert.equal(choices[0]?.(), true);
+      // The SDK can stay the same while its original connection is replaced.
+      previous['host']!.current = () => false;
+      assert.equal(choices[0]?.(), false);
+      // Exercise disposal independently of the connection check.
+      previous['host']!.current = () => true;
+      assert.equal(choices[0]?.(), true);
+    } finally {
+      await previous.dispose();
+    }
+    const replacement = await connect();
+    try {
+      assert.deepEqual(
+        choices.map((current) => current()),
+        [false, true]
+      );
+    } finally {
+      hold.release();
+      await replacement.dispose();
+    }
+  });
 
   test('two owners can run, a blocked sibling cannot consume a slot and failure releases it', async () => {
     const {coordinator, scheduler} = await scheduling();
@@ -2054,6 +2170,114 @@ suite('Selective editor invalidation', () => {
       return doc;
     }
     return {...controls, runtime, change};
+  }
+
+  for (const change of [
+    'edit',
+    'reopen',
+    'live edit',
+    'late open',
+    'transient import',
+    'transient unrelated tab',
+    'unrelated edit',
+  ]) {
+    test(`the same connection can restart after a failed new import and a subsequent ${change}`, async () => {
+      const choice = Promise.withResolvers<string>();
+      const commands: string[] = [];
+      let warning: Promise<void> | undefined;
+      const {coordinator, edit} = await scheduling(
+        settings,
+        'initial',
+        undefined,
+        (current) => {
+          warning = offerSynchronizationRecovery(current, {
+            warn: (_, restart) => {
+              assert.equal(restart, 'Restart TS Server');
+              return choice.promise;
+            },
+            async inform(message) {
+              return assert.fail('Unexpected skipped restart: ' + message);
+            },
+            async execute(command) {
+              commands.push(command);
+            },
+            async open() {
+              return assert.fail('Unexpected link');
+            },
+          });
+          return warning;
+        }
+      );
+      try {
+        const runtime = coordinator['registry'].runtimes.get(project.id)!;
+        runtime.serverProject!.inputs = () => inputs;
+        const tracker = coordinator['tracker'];
+        const tab = (fileName: string) => {
+          const uri = Uri.file(fileName).toString(true);
+          const doc = {
+            fileName,
+            uri,
+            text: 'initial',
+            version: 1,
+            lifetime: Symbol(),
+            isDirty: false,
+          };
+          tracker['open'].set(uri, doc);
+          coordinator['associations'].set(uri, 'other');
+          return doc;
+        };
+        const imported = tab(other);
+        if (change === 'late open' || change === 'transient import')
+          tracker['open'].delete(imported.uri);
+        const unrelated = tab('/independent/c.ts');
+        if (change === 'transient unrelated tab')
+          tracker['open'].delete(unrelated.uri);
+        const host = coordinator['host']!;
+        const next = {...inputs, sources: [...inputs.sources, other]};
+        host.connection.refreshProject = async (
+          _resident,
+          _files,
+          _signal,
+          options
+        ) => {
+          await options!.inspectInputs!(next);
+          throw new ServerSynchronizationError(other);
+        };
+        edit("import '../independent/b.js';");
+        clock.tick(500);
+        await coordinator.idle();
+        assert.ok(warning);
+        assert.equal(runtime.candidateInputs, undefined);
+        if (change === 'live edit') {
+          host.output.current = (docs) =>
+            !docs.some((doc) => doc.uri === imported.uri);
+        } else if (change === 'reopen' || change === 'late open') {
+          tab(other);
+        } else {
+          const transient = change.startsWith('transient');
+          const target = change.includes('unrelated') ? unrelated : imported;
+          const doc = transient ? tab(target.fileName) : target;
+          const changed = {...doc, text: 'updated', version: 2, isDirty: true};
+          tracker['open'].set(doc.uri, changed);
+          tracker['dirty'].set(doc.uri, changed);
+          coordinator['changed'](changed);
+          if (transient) {
+            const saved = {...changed, isDirty: false};
+            tracker['dirty'].delete(doc.uri);
+            tracker['open'].set(doc.uri, saved);
+            coordinator['saved'](saved);
+            tracker['open'].delete(doc.uri);
+            coordinator['closed'](saved);
+          }
+        }
+        choice.resolve('Restart TS Server');
+        await warning;
+        assert.deepEqual(commands, ['typescript.native-preview.restart']);
+      } finally {
+        choice.resolve('');
+        await coordinator.dispose();
+      }
+    });
   }
 
   test('an excluded edit preserves the deadline, an admitted run and its feature guard', async () => {

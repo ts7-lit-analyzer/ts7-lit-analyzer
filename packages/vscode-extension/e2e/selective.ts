@@ -4,7 +4,7 @@ import {readFile, realpath, writeFile, unlink, rename} from 'node:fs/promises';
 import {basename, dirname, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import * as vscode from 'vscode';
-import type {API} from 'typescript/async';
+import type {API, Project} from 'typescript/async';
 import type {TemplateAnalysisSessionImpl} from '../../analyzer-core/src/template/analysis.js';
 import type {ProjectRuntime} from '../src/host/project-runtime.js';
 import {execute, type TestHost} from '../test/helpers/host-api.js';
@@ -70,20 +70,40 @@ async function features(doc: vscode.TextDocument, type: string | undefined) {
 }
 
 async function canonical(
-  api: API<true>,
+  host: TestHost,
   consumer: vscode.TextDocument,
   path: string,
-  text: string
+  text: string,
+  ensureProgram = false
 ) {
+  const server = host.testing.connection();
+  assert.ok(server);
+  const api = (server as typeof server & {client: API<true>}).client;
   let reads = 0;
-  await until('canonical change', async () => {
-    const snapshot = await api.getCurrentLanguageServerSnapshot();
+  let previous: Project['id'] | undefined;
+  await until('canonical change for ' + basename(path), async () => {
+    // Match external refresh retries: reading the current snapshot alone
+    // can keep returning a dirty program until something requests it.
+    const snapshot = await api.getCurrentLanguageServerSnapshot(
+      ensureProgram && previous ? {ensurePrograms: [previous]} : undefined
+    );
     try {
       reads++;
       const project = await snapshot.getDefaultProjectForFile(
         consumer.fileName
       );
-      return (await project?.program.getSourceFile(path))?.text === text;
+      previous = project?.id;
+      const source = await project?.program.getSourceFile(path);
+      if (ensureProgram && (reads === 1 || reads === 10))
+        console.log('Registration program', {
+          configured: !!project?.configFileName,
+          dirty: project?.dirty,
+          listed: project?.parsedCommandLine.fileNames.some(
+            (name) => name === path
+          ),
+          loaded: !!source,
+        });
+      return source?.text === text;
     } finally {
       await snapshot.dispose();
     }
@@ -395,13 +415,7 @@ export async function run() {
         ] as const) {
           reset();
           await writeFile(path, text, {flag: 'r+'});
-          if (probe)
-            await canonical(
-              (server as typeof server & {client: API<true>}).client,
-              app,
-              path,
-              text
-            );
+          if (probe) await canonical(host, app, path, text);
           if (baseline) await delay(1200);
           else
             await until(
@@ -424,13 +438,7 @@ export async function run() {
           }
         }
       }
-      if (baseline)
-        await canonical(
-          (server as typeof server & {client: API<true>}).client,
-          app,
-          path,
-          initial
-        );
+      if (baseline) await canonical(host, app, path, initial);
     }
     if (!baseline) await verifyNonImports(host, residents[0]);
   } finally {
@@ -531,7 +539,7 @@ async function verifyNonImports(host: TestHost, runtime: ProjectRuntime) {
   const version = doc.version;
   await verify(
     'registration already listed by another project',
-    () => createSharedRegistration(host, runtime, added, initial),
+    () => createSharedRegistration(host, runtime, doc, added, initial),
     'boolean'
   );
   assert.equal(doc.version, version);
@@ -548,6 +556,7 @@ async function verifyNonImports(host: TestHost, runtime: ProjectRuntime) {
 async function createSharedRegistration(
   host: TestHost,
   consumer: ProjectRuntime,
+  document: vscode.TextDocument,
   file: string,
   text: string
 ) {
@@ -570,6 +579,15 @@ async function createSharedRegistration(
     await until('registration creation event', () =>
       notifications.some((event) => event.structural)
     );
+    // A native watcher can miss the new root on Linux. A real didOpen
+    // lets TypeScript discover it before the observer loads it (#66082).
+    // No tab is shown, so Lit still has only the consumer's old inputs.
+    const registration = await vscode.workspace.openTextDocument(file);
+    assert.equal(registration.getText(), text);
+    assert.equal(owner.tracker.get(registration.uri), undefined);
+    await canonical(host, document, file, text, true);
+    // Release the native overlay so later deletion exercises the disk file.
+    await vscode.languages.setTextDocumentLanguage(registration, 'plaintext');
     const observer = await open('observer/index.ts', vscode.ViewColumn.Three);
     const other = await until('observer project', () => {
       const key = owner.associations.get(observer.uri.toString(true)) ?? '';
@@ -588,6 +606,7 @@ async function createSharedRegistration(
     owner.external = external;
   }
 
+  assert.ok(!consumer.stale);
   for (const {path, structural} of notifications)
     owner.external(path, structural);
   assert.ok(consumer.stale);

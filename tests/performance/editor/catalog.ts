@@ -229,7 +229,7 @@ export async function run() {
     await host.orchestration.idle();
     assert.deepEqual(savedProblems(docs), expectedProblems.number);
     const sdk = sessions.at(-1);
-    assert.equal(sdk?.version, '7.1.0-beta');
+    assert.equal(sdk?.version, '7.1.1-rc');
     assert.ok(sdk.packageJsonPath);
     assert.equal(
       await realpath(sdk.packageJsonPath),

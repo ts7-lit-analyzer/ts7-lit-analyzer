@@ -262,6 +262,18 @@ export function formatted(report: Report, markdown: boolean, verbose: boolean) {
         ].join(' · ')
       )
     );
+  const sdk = report.inputs?.sharedSdk;
+  if (
+    record(sdk) &&
+    typeof sdk.base === 'string' &&
+    typeof sdk.head === 'string' &&
+    typeof sdk.effective === 'string'
+  )
+    lines.push(
+      safe(
+        `Declared TypeScript versions — base ${sdk.base}, head ${sdk.head}. Both revisions use TypeScript ${sdk.effective}. This comparison measures code changes only and excludes the SDK upgrade itself.`
+      )
+    );
   const ids: string[] = [];
   for (const [key, item] of Object.entries(report.inputs ?? {})) {
     if (record(item) && typeof item.id === 'string')

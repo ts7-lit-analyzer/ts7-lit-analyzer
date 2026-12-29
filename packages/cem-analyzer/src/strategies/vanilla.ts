@@ -31,6 +31,7 @@ import {
 import {mapInBatches, settledValue} from '../batches.js';
 import {countWork} from '../work.js';
 import type {RegistrationEvidence} from '../contracts.js';
+import {isGlobalRegistry, registrationTag} from './dom-registration.js';
 import {collectClassDocumentation} from '../discovery/jsdoc.js';
 import {
   addFramework,
@@ -552,7 +553,7 @@ async function recognizeDefinition(
   const classArgument = call.arguments[1];
   if (
     !tagName ||
-    !isStringLiteralLikeNode(tagName) ||
+    (!isStringLiteralLikeNode(tagName) && !isIdentifier(tagName)) ||
     !classArgument ||
     !isIdentifier(classArgument)
   ) {
@@ -560,9 +561,11 @@ async function recognizeDefinition(
   }
 
   const receiver = call.expression.expression;
-  if (!isIdentifier(receiver)) {
-    return undefined;
-  }
+  if (
+    supplementary &&
+    (!isIdentifier(receiver) || !isStringLiteralLikeNode(tagName))
+  )
+    return;
   // A look-alike registry can mutate the constructor it receives.
   // Never borrow its implementation metadata to confirm an attribute.
   const unverified = () => {
@@ -575,20 +578,33 @@ async function recognizeDefinition(
   };
   let scope: 'global' | 'custom';
   let registryDeclarationId: string | undefined;
-  if (receiver.text === 'customElements') {
-    if (supplementary) {
-      if (
-        await checker.resolveName(
-          receiver.text,
-          SymbolFlags.Value | SymbolFlags.Alias,
-          receiver,
-          true
-        )
+  if (
+    supplementary &&
+    isIdentifier(receiver) &&
+    receiver.text === 'customElements'
+  ) {
+    if (
+      await checker.resolveName(
+        receiver.text,
+        SymbolFlags.Value | SymbolFlags.Alias,
+        receiver,
+        true
       )
-        return unverified();
-    }
+    )
+      return unverified();
+    scope = 'global';
+  } else if (
+    await isGlobalRegistry(
+      checker,
+      context.program,
+      receiver,
+      // A replacement DOM library can omit the bare registry declaration.
+      isStringLiteralLikeNode(tagName)
+    )
+  ) {
     scope = 'global';
   } else {
+    if (!isIdentifier(receiver) || !isStringLiteralLikeNode(tagName)) return;
     const symbol = await checker.getSymbolAtLocation(receiver);
     let binding = symbol ? registries.get(symbol.id) : undefined;
     // A global script may supply a registry outside the incrementally
@@ -616,8 +632,10 @@ async function recognizeDefinition(
     );
   }
 
+  const tag = await registrationTag(checker, tagName);
+  if (tag === undefined) return;
   const evidence: RegistrationEvidence = {
-    tagName: tagName.text,
+    tagName: tag,
     fileName: call.getSourceFile().fileName,
     range: sourceRange(call),
     scope,

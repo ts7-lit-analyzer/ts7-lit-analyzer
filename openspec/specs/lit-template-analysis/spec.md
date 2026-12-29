@@ -1639,3 +1639,58 @@ Core SHALL use the same project and snapshot to verify package ownership and val
 - **WHEN** a tag or directive receiver resolves through constant aliases, parentheses, non-null assertions or `satisfies` to a namespace import or an awaited literal dynamic import
 - **THEN** automatic HTML, SVG and CSS selection and directive checks preserve the diagnostics and source ranges of direct namespace access
 - **AND** mutable aliases, cycles, borrowed namespace types and unresolved imports cannot establish that origin
+
+### Requirement: Explicit unknown sources in direct property assignments
+
+For a single expression-only property binding, core SHALL preserve the current non-error unknown type as a checker operand when the expression directly references a unique variable, parameter, field or property signature annotated with the unknown keyword. This includes parentheses, a named property access and a simple object binding to an explicitly annotated field of a typed initializer without rest or a default. Both operands MUST come from the same captured project and snapshot.
+
+#### Scenario: Explicit sources and flow
+
+- **WHEN** a variable, parameter, named field or simple destructured field supplies such an unknown to a numeric property
+- **THEN** the checker rejects the write and core has complete evidence
+- **AND** narrowing the same source to number before the write or changing its declaration to number makes it compatible in both incremental and fresh analysis
+
+#### Scenario: Named and destructured fields on a typed record
+
+- **WHEN** `type Action = {img: unknown}`, `action: Action` and `config: Record<string, Action>` supply `action.img` and `img` from `const {img} = config[key]` to separate image `.src` writes
+- **THEN** each write has one error on `src` and neither write is incomplete
+
+#### Scenario: Effective target
+
+- **WHEN** an explicit unknown is written to a property accepting unknown or any, including through a setter whose getter returns a number
+- **THEN** the checker accepts it with complete coverage
+- **AND** a numeric setter rejects the source even with a broader getter, while an unresolved, erroneous or unavailable write type stays incomplete
+
+#### Scenario: No inference from lost information
+
+- **WHEN** an expression type is unavailable, erroneous or inferred as unknown without the supported declaration evidence, including contextual call results, an unconstrained helper or a directive argument
+- **THEN** it remains incomplete without a speculative assignment diagnostic
+- **AND** a direct Lit `live(raw)` with unknown input stays incomplete while `live(42)` still fails against a string property
+- **AND** unknown child, listener, toggle and ordinary attribute values keep their existing coverage policies
+
+### Requirement: Independent proof of an inherited contextual target
+
+Core SHALL verify the concrete receiver and the single effective annotated class field or setter independently in the base and projected programs. Each declaration MUST match its own source file, expected text and mapped UTF-16 span. Within each program the write type MUST match the checker's effective target. A failed proof SHALL retain the ordinary mismatch.
+
+#### Scenario: Separate projected declarations
+
+- **WHEN** preceding literal projections shift a component and its inherited member by different amounts in two files
+- **THEN** each range uses only the projection of its own file and both valid writes can recover in the same request layer
+- **AND** an unprojected declaration file retains its original coordinates
+
+#### Scenario: Effective member changes
+
+- **WHEN** an edit narrows an inherited field or replaces it with a narrower override
+- **THEN** eager and lazy diagnostics match fresh analysis of the current assignment and cannot reuse approval from the previous declaration
+- **AND** a different file, text, span or ambiguous declaration at either proof point cannot establish identity
+
+#### Scenario: Unsupported owners
+
+- **WHEN** the concrete receiver or declaring class has type parameters, or the effective member lacks an explicit write annotation
+- **THEN** inheritance does not enable contextual recovery for an ordinary mismatch
+
+#### Scenario: Competing declarations
+
+- **WHEN** a constructor intersection exposes an inherited field and a structural signature of the same name, even with identical types, or only a structural signature
+- **THEN** contextual checking cannot clear an ordinary mismatch and unavailable evidence remains unavailable
+- **AND** a getter paired with the unique setter in the declaring class is permitted

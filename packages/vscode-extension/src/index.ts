@@ -16,6 +16,7 @@ import {
 import {editorFile, isSupported} from './host/documents.js';
 import {ExtensionLogger} from './host/logging.js';
 import {
+  minimumTypeScriptVersion,
   NativeConnection,
   type ConnectionState,
 } from './host/native-connection.js';
@@ -25,6 +26,7 @@ import {registerHtmlFormatting} from './host/html-formatting.js';
 import {LitProviders} from './host/providers.js';
 import {applyQuickFix} from './host/quick-fixes.js';
 import {StylesheetProviders} from './host/stylesheet-providers.js';
+import {offerSynchronizationRecovery} from './host/synchronization-warning.js';
 import {readSettings} from './host/settings.js';
 
 export interface ExtensionApi {
@@ -105,6 +107,7 @@ export async function activate(
         output: providers,
       },
       settings: readSettings(),
+      offerRecovery: offerSynchronizationRecovery,
       logger,
     });
     coordinator.initialize();
@@ -131,8 +134,7 @@ export async function activate(
   } catch {
     providers.startup.unavailable();
     logger.error('server.unavailable', {
-      message:
-        'Install and enable TypeScript Native Preview with TypeScript 7.1.0-beta or newer, then reload the window.',
+      message: `Install and enable TypeScript Native Preview with TypeScript ${minimumTypeScriptVersion} or newer, then reload the window.`,
     });
   }
 

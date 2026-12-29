@@ -7,6 +7,7 @@ import {
   sourceName,
   physicalPath,
 } from './project-inputs.js';
+import {SynchronizationRetriesExhausted} from './synchronization-warning.js';
 import {transportFailed} from './transport.js';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
@@ -190,7 +191,7 @@ export async function synchronizedProject(
       }
     }
   }
-  throw new ServerSynchronizationError();
+  throw new SynchronizationRetriesExhausted();
 }
 
 export async function diskText(file: string, signal: AbortSignal) {
@@ -798,6 +799,13 @@ export class ServerAnalysis {
           await project.dispose();
       }
     } catch (error) {
+      if (
+        error instanceof SynchronizationRetriesExhausted &&
+        runtime.candidateInputs
+      ) {
+        // A failed refresh never commits its newly discovered dependencies.
+        error.candidateInputs = runtime.candidateInputs;
+      }
       if (
         edit &&
         error instanceof ServerSynchronizationError &&
