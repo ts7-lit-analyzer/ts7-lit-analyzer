@@ -75,11 +75,9 @@ export async function renderingChildren(
 
     // Lit falls back to the second argument even for an explicit undefined.
     const third = args[2];
-    if (
-      !third ||
-      (await checker.getTypeAtLocation(third)).flags & TypeFlags.Undefined
-    ) {
-      return mappedChildren(checker, signature, args, 1);
+    const renderer = third && (await checker.getTypeAtLocation(third));
+    if (!renderer || renderer.flags & TypeFlags.Undefined) {
+      return mappedChildren(checker, signature, args);
     }
 
     const {strictNullChecks, strict} = checks.program.getCompilerOptions();
@@ -89,7 +87,7 @@ export async function renderingChildren(
     ) {
       return;
     }
-    return mappedChildren(checker, signature, args, 2);
+    return mappedChildren(checker, signature, args, renderer);
   }
 
   if (!result.isTypeReference()) {
@@ -122,7 +120,7 @@ export async function renderingChildren(
       return;
     }
 
-    return mappedChildren(checker, signature, args, 1);
+    return mappedChildren(checker, signature, args);
   }
 
   if (!(await matchesDirectiveResult(checker, symbol, result))) {
@@ -370,7 +368,7 @@ async function mappedChildren(
   checker: Checker,
   signature: Signature,
   args: CallExpression['arguments'],
-  renderer: 1 | 2
+  third?: Type
 ): Promise<Child[] | undefined> {
   const input = await checker.getTypeAtLocation(args[0]);
   if (input.flags & TypeFlags.Undefined) {
@@ -387,18 +385,54 @@ async function mappedChildren(
     return;
   }
 
+  const renderer = third ? 2 : 1;
   const callback = args[renderer];
-  const actual = await checker.getTypeAtLocation(callback);
-  const calls = await actual.getCallSignatures();
+  const actual = third ?? (await checker.getTypeAtLocation(callback));
   if (
-    actual.isUnionType() ||
-    calls.length !== 1 ||
-    calls[0].typeParameters?.length ||
     !(await checker.isTypeAssignableTo(
       actual,
       await checker.getParameterType(signature, renderer)
     ))
   ) {
+    return;
+  }
+
+  if (third?.isUnionType()) {
+    const children: Child[] = [];
+    for (const part of await third.getTypes()) {
+      // Only the undefined branch renders the key. Preserve its result even
+      // when another callable has an uncertain result, and vice versa.
+      let child: Child | undefined;
+      if (part.flags & TypeFlags.Undefined) {
+        const second = await checker.getTypeAtLocation(args[1]);
+        const target = await checker.getParameterType(signature, 1);
+        if (await checker.isTypeAssignableTo(second, target)) {
+          child = await mappedResult(second, args[1]);
+        }
+      } else {
+        child = await mappedResult(part);
+      }
+
+      children.push(child ?? {type: undefined});
+    }
+
+    return children;
+  }
+
+  const child = await mappedResult(actual, callback);
+  return child && [child];
+}
+
+async function mappedResult(
+  actual: Type,
+  callback?: Expression
+): Promise<Child | undefined> {
+  if (actual.isUnionType()) {
+    return;
+  }
+
+  const calls = await actual.getCallSignatures();
+  if (calls.length !== 1 || calls[0].typeParameters?.length) {
     return;
   }
 
@@ -408,7 +442,10 @@ async function mappedChildren(
   }
 
   let node =
-    isArrowFunction(callback) && !callback.type && !callback.modifiers?.length
+    callback &&
+    isArrowFunction(callback) &&
+    !callback.type &&
+    !callback.modifiers?.length
       ? callback.body
       : undefined;
   while (node && isParenthesizedExpression(node)) {
@@ -419,7 +456,7 @@ async function mappedChildren(
   if (type.flags & TypeFlags.Unknown && (!node || !isCallExpression(node))) {
     return;
   }
-  return [{type, node}];
+  return {type, node};
 }
 
 async function pendingChildren(
