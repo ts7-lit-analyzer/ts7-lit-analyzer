@@ -507,8 +507,6 @@ async function verifyNonImports(host: TestHost, runtime: ProjectRuntime) {
     );
   }
   await verify('registration deletion', () => unlink(registration));
-  // Exercise the existing wildcard subscription before replacing the config.
-  // A new native watcher may still be starting after configuration exclusion.
   const added = path('new-registration.ts');
   const version = doc.version;
   await verify(
@@ -551,11 +549,14 @@ async function createSharedRegistration(
   // The workspace and the directory watcher may use different spellings
   // of the same path (for example /var and /private/var on macOS).
   const physical = join(await realpath(dirname(file)), basename(file));
-  const notifications: {path: string; structural: boolean}[] = [];
-  owner.external = (path: string, structural: boolean) => {
-    if (path === file || path === physical)
-      notifications.push({path, structural});
-    else external.call(owner, path, structural);
+  const config = join(dirname(file), 'tsconfig.json');
+  const physicalConfig = await realpath(config);
+  const notifications: Parameters<typeof external>[] = [];
+  owner.external = (...event) => {
+    const [path] = event;
+    if (path === file || path === physical) notifications.push(event);
+    else if (path !== config && path !== physicalConfig)
+      external.call(owner, ...event);
   };
 
   try {
@@ -565,11 +566,13 @@ async function createSharedRegistration(
     await writeFile(staged, text);
     await rename(staged, file);
     await until('registration creation event', () =>
-      notifications.some((event) => event.structural)
+      notifications.some(([, structural]) => structural)
     );
-    // Opening the observer before TS 7.1.2 processes the glob change can
-    // leave the native consumer program missing this root. Wait for the
-    // server only. Lit must still have its old membership until replay.
+    // On Linux the native program can miss the creation even before the
+    // observer opens. A whitespace-only config save makes TS rescan its
+    // glob. Keep this setup event out of Lit and replay only the real file
+    // notifications so a config reload cannot satisfy the assertion.
+    await writeFile(config, (await readFile(config, 'utf8')) + '\n');
     await canonical(host, document, file, text);
     const observer = await open('observer/index.ts', vscode.ViewColumn.Three);
     const other = await until('observer project', () => {
@@ -589,8 +592,8 @@ async function createSharedRegistration(
     owner.external = external;
   }
 
-  for (const {path, structural} of notifications)
-    owner.external(path, structural);
+  assert.ok(!consumer.stale);
+  for (const event of notifications) owner.external(...event);
   assert.ok(consumer.stale);
 }
 
