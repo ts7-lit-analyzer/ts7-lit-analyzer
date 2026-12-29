@@ -507,17 +507,8 @@ async function verifyNonImports(host: TestHost, runtime: ProjectRuntime) {
     );
   }
   await verify('registration deletion', () => unlink(registration));
-  await verify(
-    'registration recreation',
-    () => writeFile(registration, initial),
-    'boolean'
-  );
-  const configWithout = JSON.parse(originalConfig);
-  configWithout.exclude.push('registration.ts');
-  await verify('configuration exclusion', () =>
-    writeFile(config, JSON.stringify(configWithout))
-  );
-
+  // Exercise the existing wildcard subscription before replacing the config.
+  // A new native watcher may still be starting after configuration exclusion.
   const added = path('new-registration.ts');
   const version = doc.version;
   await verify(
@@ -528,6 +519,17 @@ async function verifyNonImports(host: TestHost, runtime: ProjectRuntime) {
   assert.equal(doc.version, version);
   assert.ok(runtime.serverProject?.inputs()?.sources.includes(added));
   await verify('new registration deletion', () => unlink(added));
+
+  await verify(
+    'registration recreation',
+    () => writeFile(registration, initial),
+    'boolean'
+  );
+  const configWithout = JSON.parse(originalConfig);
+  configWithout.exclude.push('registration.ts');
+  await verify('configuration exclusion', () =>
+    writeFile(config, JSON.stringify(configWithout))
+  );
 
   await verify(
     'configuration restoration',
@@ -558,7 +560,10 @@ async function createSharedRegistration(
 
   try {
     await host.orchestration.idle();
-    await writeFile(file, text);
+    // Publish complete contents in a single create event.
+    const staged = file + '.tmp';
+    await writeFile(staged, text);
+    await rename(staged, file);
     await until('registration creation event', () =>
       notifications.some((event) => event.structural)
     );
