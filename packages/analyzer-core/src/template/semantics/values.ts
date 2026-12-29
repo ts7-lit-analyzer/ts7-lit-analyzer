@@ -22,6 +22,7 @@ import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
 import {directiveExport} from './lit-exports.js';
+import {chooseChildren} from './choose.js';
 import {conditionalChild, suppliedConditional} from './conditional.js';
 import {directiveInstance, renderingChildren} from './rendering.js';
 
@@ -151,8 +152,11 @@ async function resolve(
         return ['opaque'];
       }
 
-      if (rendering && type) {
-        const children = await renderingChildren(checks, node, symbol, type);
+      const choosing = binding.kind === 'child' && name === 'choose';
+      if ((rendering || choosing) && type) {
+        const children = choosing
+          ? await chooseChildren(checks, node, symbol)
+          : await renderingChildren(checks, node, symbol, type);
         if (children) {
           const values: Outcome[] = [];
           for (const child of children) {

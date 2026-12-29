@@ -1509,6 +1509,8 @@ test('reachable child directives report placement on the full expression', (t) =
   const expressions = [
     'when(shown, () => ref(), () => html`ok`)',
     'when(shown, () => html`ok`, () => ref())',
+    "choose(page, [['a', () => ref()]])",
+    "choose(page, [['a', () => html`A`]], () => ref())",
   ];
   const control = 'when(shown, () => html`ok`, () => html`other`)';
   write(
@@ -1517,8 +1519,9 @@ test('reachable child directives report placement on the full expression', (t) =
       "import {html} from 'lit';",
       "import {when} from 'lit/directives/when.js';",
       "import {ref} from 'lit/directives/ref.js';",
-      'declare const shown:boolean;',
-      ...[...expressions, control].map(
+      "import {choose} from 'lit/directives/choose.js';",
+      "declare const shown:boolean, page:'a'|'b';",
+      ...[...expressions, control, "choose(page, [['a', () => html`A`]])"].map(
         (expression) => 'html`<main>${' + expression + '}</main>`;'
       ),
     ].join('\n')
@@ -1537,7 +1540,7 @@ test('reachable child directives report placement on the full expression', (t) =
     [
       ...expressions.map(
         (expr, i) =>
-          `case.ts:${5 + i}:14–${5 + i}:${14 + expr.length}  error  Invalid placement for the 'ref' directive.  (no-invalid-directive-binding)`
+          `case.ts:${6 + i}:14–${6 + i}:${14 + expr.length}  error  Invalid placement for the 'ref' directive.  (no-invalid-directive-binding)`
       ),
       '',
       `Checked 1 file. ${expressions.length} errors.`,
