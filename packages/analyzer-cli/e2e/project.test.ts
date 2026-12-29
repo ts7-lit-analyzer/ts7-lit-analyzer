@@ -1616,3 +1616,68 @@ test('repeat with a void renderer contract leaves both child results incomplete'
     ].join('\n')
   );
 });
+
+test('optional repeat renderers retain fallback errors and independent incomplete coverage', (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  symlinkSync(
+    join(import.meta.dirname, '../../../tests/fixtures/reference/node_modules'),
+    join(root, 'node_modules'),
+    'dir'
+  );
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  write('package.json', '{"type":"module"}');
+  const expressions = [
+    'repeat([1], () => ref(), maybe)',
+    'repeat([1], () => ref(), uncertain)',
+  ];
+  write(
+    'case.ts',
+    [
+      "import {html} from 'lit';",
+      "import {ref} from 'lit/directives/ref.js';",
+      "import {repeat} from 'lit/directives/repeat.js';",
+      'declare const ready: boolean, mystery: unknown;',
+      "const maybe = ready ? () => 'ok' : undefined;",
+      'const uncertain = ready ? () => mystery : undefined;',
+      ...expressions.map((expr) => 'html`😀${' + expr + '}`;'),
+    ].join('\n')
+  );
+
+  const options = [
+    '--strict',
+    '--no-color',
+    '--format',
+    'list',
+    '--show-incomplete',
+    'case.ts',
+  ];
+  const detail = check(root, 1, ...options);
+  const position = (i: number) =>
+    `case.ts:${7 + i}:10–${7 + i}:${10 + expressions[i].length}`;
+  for (const i of [0, 1]) {
+    assert.ok(
+      detail.includes(
+        `${position(i)}  error  Invalid placement for the 'ref' directive.  (no-invalid-directive-binding)`
+      ),
+      detail
+    );
+  }
+  assert.match(detail, /Checked 1 file\. 2 errors\./);
+
+  const mute = '--rules.no-invalid-directive-binding=off';
+  const muted = check(root, 0, mute, ...options);
+  assert.match(muted, /Checked 1 file\. 0 errors\./);
+  assert.doesNotMatch(muted, /no-invalid-directive-binding/);
+  const policy = check(root, 1, mute, '--fail-on-incomplete', ...options);
+  for (const report of [detail, muted, policy]) {
+    assert.deepEqual(
+      report.split('\n').filter((line) => line.includes('  issue  ')),
+      [
+        `${position(1)}  issue  Cannot establish child semantics at the template root.  (binding-type-unavailable)`,
+      ]
+    );
+  }
+});

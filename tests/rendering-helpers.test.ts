@@ -362,7 +362,6 @@ for (const mode of ['lazy', 'eager'] as const) {
       'repeat([1], render)',
       'repeat([1], n => n, render)',
       'repeat([1], () => Promise.resolve(view))',
-      'repeat([1], n => n, optional)',
       'borrowed.repeat([1], () => ref(createRef()))',
     ];
     const source = [
@@ -372,6 +371,7 @@ for (const mode of ['lazy', 'eager'] as const) {
       'declare const borrowed: typeof lit;',
       'declare const optional: undefined | (() => string);',
       'const render = () => mystery;',
+      child('repeat([1], n => n, optional)'),
       child('repeat([1], n => n)'),
       child('repeat([1], () => ref(createRef()), n => n)'),
       child('repeat([1], () => view, undefined)'),
@@ -400,10 +400,113 @@ for (const mode of ['lazy', 'eager'] as const) {
     assert.deepEqual(muted.issues, result.issues);
   });
 
+  test(`${mode} optional repeat callbacks preserve independent placement and coverage`, async (t) => {
+    const misplaced = [
+      'repeat([1], () => ref(), maybe)',
+      'repeat([1], () => ref(), uncertain)',
+      'repeat([1], () => ref(), optionalUnion)',
+    ];
+    const gaps = [
+      'repeat([1], () => mystery, maybe)',
+      'repeat([1], () => mystery, uncertain)',
+    ];
+    const mixed = 'repeat([1], () => opaque(), uncertain)';
+    const mixedUnion = 'repeat([1], n => n, complex)';
+    const source = [
+      header,
+      'declare const ready: boolean;',
+      "const maybe = ready ? () => 'ok' : undefined;",
+      'const uncertain = ready ? () => mystery : undefined;',
+      'type Render = (() => string) | (() => number);',
+      'declare const optionalUnion: Render | undefined, definiteUnion: Render;',
+      'declare const complex: (() => unknown) | (() => DirectiveResult) | undefined;',
+      ...misplaced.map(child),
+      ...gaps.map(child),
+      child(mixed),
+      child(mixedUnion),
+      child('repeat([1], () => ref(), definiteUnion)'),
+      child('repeat([1], n => n, maybe)'),
+      child('repeat([1], () => ref(), () => view)'),
+    ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze();
+    assert.deepEqual(result.ids, [placement, placement, placement]);
+    assert.deepEqual(
+      result.diagnostics.map(({range}) => range),
+      misplaced.map((expr) => span(source, expr))
+    );
+    assert.deepEqual(
+      result.issues.map(({code, range}) => [code, range]),
+      [
+        ...[misplaced[1], ...gaps].map((expr) => [
+          unavailable,
+          span(source, expr),
+        ]),
+        [unavailable, span(source, mixed)],
+        [unsupported, span(source, mixed)],
+        [unavailable, span(source, mixedUnion)],
+        [unsupported, span(source, mixedUnion)],
+      ]
+    );
+    const muted = await analyze({rules: {[placement]: 'off'}});
+    assert.deepEqual(muted.ids, []);
+    assert.deepEqual(muted.issues, result.issues);
+  });
+
+  test(`${mode} generic or overloaded repeat callbacks remain uncertain`, async (t) => {
+    const calls = [
+      'generic',
+      'overloaded',
+      'optionalGeneric',
+      'optionalOverload',
+    ].map((name) => `repeat([1], () => ref(), ${name})`);
+    const source = [
+      header,
+      'declare const generic: <T>(value: T) => string;',
+      'declare const overloaded: {(): string; (): number};',
+      'declare const optionalGeneric: typeof generic | undefined;',
+      'declare const optionalOverload: typeof overloaded | undefined;',
+      ...calls.map(child),
+    ].join('\n');
+    const {analyze} = await project(t, source, mode);
+    const result = await analyze();
+    assert.deepEqual(result.ids, [placement, placement]);
+    assert.deepEqual(result.names, calls.slice(2));
+    assert.deepEqual(
+      result.issues.map(({code, range}) => [code, range]),
+      calls.map((expr) => [unavailable, span(source, expr)])
+    );
+  });
+
+  test(`${mode} changing whether a repeat key is rendered agrees with fresh analysis`, async (t) => {
+    const source = [
+      header,
+      "import {render} from './item.js';",
+      child('repeat([1], () => ref(), render)'),
+    ].join('\n');
+    const file = 'item.ts';
+    const optional =
+      "declare const ready: boolean; export const render = ready ? () => 'ok' : undefined;";
+    const definite = "export const render = () => 'ok';";
+    const create = (text: string) => project(t, source, mode, {[file]: text});
+    const {registry} = await create(optional);
+    const session = createTemplateAnalysisSession(registry);
+    for (const text of [optional, definite, optional]) {
+      await registry.update([{fileName: join(dirname(fileName), file), text}]);
+      const current = await session.analyzeFile(fileName);
+      const fresh = await (await create(text)).analyze();
+      assert.deepEqual(current.diagnostics, fresh.diagnostics);
+      assert.deepEqual(current.issues, []);
+      assert.deepEqual(fresh.issues, []);
+      assert.deepEqual(fresh.ids, text === optional ? [placement] : []);
+    }
+  });
+
   for (const strictNullChecks of [true, false]) {
     test(`${mode} repeat preserves uncertain fallbacks with strictNullChecks=${strictNullChecks}`, async (t) => {
       const fallback = 'repeat([1], () => mystery, maybe)';
       const explicit = 'repeat([1], () => mystery, undefined)';
+      const possible = 'repeat([1], () => ref(), maybe)';
       const source = [
         header,
         'declare const flag: boolean;',
@@ -411,19 +514,20 @@ for (const mode of ['lazy', 'eager'] as const) {
         'const render = () => view;',
         child(fallback),
         child(explicit),
+        child(possible),
         child('repeat([1], () => mystery, render)'),
         child('repeat([1], () => mystery, () => view)'),
         child('repeat([1], () => view, undefined)'),
       ].join('\n');
       const {analyze} = await project(t, source, mode, {}, {strictNullChecks});
       const result = await analyze();
-      assert.deepEqual(result.ids, []);
+      assert.deepEqual(result.ids, strictNullChecks ? [placement] : []);
       assert.deepEqual(
         result.issues.map(({code, range}) => [code, range]),
-        [fallback, explicit].map((expression) => [
-          unavailable,
-          span(source, expression),
-        ])
+        (strictNullChecks
+          ? [fallback, explicit]
+          : [fallback, explicit, possible]
+        ).map((expression) => [unavailable, span(source, expression)])
       );
     });
   }
