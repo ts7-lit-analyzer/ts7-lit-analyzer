@@ -47,6 +47,30 @@ export interface ModuleSyntax {
   unsafe: Set<string>;
   sideEffects: string[];
   stars: string[];
+  relativeModules?: Set<string>;
+}
+
+/** Named binding tables omit default, namespace and side-effect references. */
+export function relativeModules(info: ModuleSyntax) {
+  if (!info.relativeModules) {
+    const modules = new Set<string>();
+    for (const statement of info.file.statements) {
+      if (!isImportDeclaration(statement) && !isExportDeclaration(statement)) {
+        continue;
+      }
+
+      const source = statement.moduleSpecifier;
+      if (
+        source &&
+        isStringLiteralLikeNode(source) &&
+        source.text.startsWith('.')
+      ) {
+        modules.add(source.text);
+      }
+    }
+    info.relativeModules = modules;
+  }
+  return info.relativeModules;
 }
 
 export function syntax(

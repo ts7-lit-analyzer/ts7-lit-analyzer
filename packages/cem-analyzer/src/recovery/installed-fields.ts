@@ -27,6 +27,7 @@ import {
 import {getImplementationFileName} from '../graph/module-graph.js';
 import {
   declarationEvidence,
+  getInstanceType,
   isStatic,
   type ClassLikeDeclaration,
   type MutableFragment,
@@ -42,7 +43,7 @@ import {
   type Contribution,
 } from './returned-class.js';
 import type {mixinExports} from './mixin.js';
-import type {ModuleSyntax} from './syntax.js';
+import {relativeModules, type ModuleSyntax} from './syntax.js';
 
 function localFactory(info: ModuleSyntax, name: string) {
   const values: Node[] = [];
@@ -134,9 +135,10 @@ export async function installedFields(
     !actual ||
     actual.typeOnly ||
     (expected.from !== actual.from &&
-      (chain.calls.length === 1 ||
-        !expected.from.startsWith('.') ||
-        !actual.from.startsWith('.'))) ||
+      (!expected.from.startsWith('.') ||
+        !actual.from.startsWith('.') ||
+        (chain.calls.length === 1 &&
+          relativeModules(runtime).has(expected.from)))) ||
     expected.name !== actual.name
   ) {
     return;
@@ -201,14 +203,19 @@ export async function installedFields(
       ))
     )
       return;
-    const ownDecorators = await concreteDecorators(checker, klass);
+    const ownDecorators = await concreteDecorators(
+      await getInstanceType(checker, klass),
+      klass
+    );
     if (!ownDecorators) return;
     return {base: chain.base.text, plans: [], ownDecorators};
   }
 
   const base = await checker.getTypeFromTypeNode(parent);
-  const nested: ImportedSubclass[] = [];
-  const single = chain.calls.length === 1;
+  const subclasses: ImportedSubclass[] = [];
+  // A flattened route needs the complete subclass proof even at depth one.
+  const directHelper =
+    chain.calls.length === 1 && expected.from === actual.from;
   const plans: Plan[] = [];
   let direct = true;
   for (const call of chain.calls) {
@@ -234,10 +241,10 @@ export async function installedFields(
     }
 
     const file = signature.getSourceFile().fileName;
-    const checked = single
+    const checked = directHelper
       ? await factorySurface(checker, signature, base)
       : undefined;
-    if (single && !checked) return;
+    if (directHelper && !checked) return;
     const impl = await load(helper.from);
     if (
       !impl.info ||
@@ -245,13 +252,13 @@ export async function installedFields(
       impl.path !== getImplementationFileName(file)
     ) {
       // Single-factory overrides have independent ownership evidence.
-      if (single) return {base: chain.base.text, plans: []};
+      if (directHelper) return {base: chain.base.text, plans: []};
       if (
         impl.path !== getImplementationFileName(file) ||
         expected.from !== actual.from
       )
         return;
-      nested.push({signature});
+      subclasses.push({signature});
       continue;
     }
     const fn = localFactory(impl.info, helper.name);
@@ -259,9 +266,9 @@ export async function installedFields(
     if (!body) {
       return;
     }
-    if (!single) {
+    if (!directHelper) {
       if (!stableFactory(runtime.file, call.expression.text)) return;
-      nested.push({signature, owner: body.owner, decorated: body.names});
+      subclasses.push({signature, owner: body.owner, decorated: body.names});
       if (!body.calls.length) {
         if (body.forwarded) return;
         continue;
@@ -319,8 +326,8 @@ export async function installedFields(
       calls: body.calls.map((c) => c.getStart()),
     });
   }
-  if (nested.length > plans.length) {
-    const missing = nested.some((n) => !n.owner);
+  if (subclasses.length > plans.length) {
+    const missing = subclasses.some((n) => !n.owner);
     if (
       (!missing && (plans.length || !expected.from.startsWith('.'))) ||
       declaration.unsafe.has(parent.exprName.text) ||
@@ -335,7 +342,7 @@ export async function installedFields(
       base,
       chain.base.text,
       intersection,
-      nested
+      subclasses
     );
     if (!proof) return;
     return {base: chain.base.text, plans: [], ...proof};

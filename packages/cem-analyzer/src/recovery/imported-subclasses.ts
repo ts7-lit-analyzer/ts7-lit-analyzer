@@ -109,6 +109,7 @@ function prototypeWrites(file: SourceFile, platformCall: boolean) {
 
 export interface ImportedBase {
   platformCall: boolean;
+  requiresSkippedBarrel: boolean;
 }
 
 export function stableBase(
@@ -131,10 +132,9 @@ export function stableBase(
 async function platformMethod(
   checker: Checker,
   program: Program,
-  klass: ClassLikeDeclaration
+  instance: Type
 ) {
-  const instance = await getInstanceType(checker, klass);
-  const method = await instance?.getProperty('attachInternals');
+  const method = await instance.getProperty('attachInternals');
   if (!method) return false;
   let platform = false;
   for (const {path} of method.declarations) {
@@ -261,7 +261,7 @@ function concreteCounts(klass: ClassLikeDeclaration) {
 }
 
 export async function concreteDecorators(
-  checker: Checker,
+  instance: Type | undefined,
   klass: ClassLikeDeclaration,
   scope?: {
     candidates: ReadonlyMap<string, number>;
@@ -269,7 +269,6 @@ export async function concreteDecorators(
     overrides: ReadonlySet<string> | undefined;
   }
 ) {
-  const instance = await getInstanceType(checker, klass);
   if (!instance) return;
   const own = new Set<string>();
   await mapInBatches(klass.members, 64, async (member) => {
@@ -394,19 +393,27 @@ export async function importedDecorators(
   const name = installedClassName(cls)?.text;
   const writes = prototypeWrites(cls.getSourceFile(), platformCall);
   if (!name || writes.get(name) === null || writes.has(inputName)) return;
-  if (platformCall) {
-    if (
-      excluded.has('attachInternals') ||
-      shadowsInternals(cls) ||
-      !(await platformMethod(checker, program, klass))
-    )
-      return;
-  }
-  const ownDecorators = await concreteDecorators(checker, klass, {
+  if (
+    platformCall &&
+    (excluded.has('attachInternals') || shadowsInternals(cls))
+  )
+    return;
+  const instance = await getInstanceType(checker, klass);
+  if (
+    !instance ||
+    (platformCall && !(await platformMethod(checker, program, instance)))
+  )
+    return;
+  const ownDecorators = await concreteDecorators(instance, klass, {
     candidates,
     excluded,
     overrides,
   });
   if (!ownDecorators) return;
-  return {ownDecorators, imported: missing ? undefined : {platformCall}};
+  return {
+    ownDecorators,
+    imported: missing
+      ? undefined
+      : {platformCall, requiresSkippedBarrel: helpers.length === 1},
+  };
 }

@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
-import {readFileSync, symlinkSync, writeFileSync, unlinkSync} from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  renameSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+  unlinkSync,
+} from 'node:fs';
 import {test, type TestContext} from 'vitest';
 import {
   createRegistrySession,
@@ -91,13 +99,17 @@ function fixture(
     "';\n" +
     body;
   const file = write('app/use.ts', text);
-  async function open(eagerness: 'lazy' | 'eager') {
+  async function open(
+    eagerness: 'lazy' | 'eager',
+    allowRead?: (name: string) => boolean
+  ) {
     const work = {reads: 0, parses: 0};
     const registry = await createRegistrySession({
       mode: 'consumer',
       configFileName,
       eagerness,
       metadata: {
+        ...(allowRead && {allowRead}),
         observe(event) {
           work[event]++;
         },
@@ -1174,5 +1186,359 @@ test('caller-side prototype identity is checked even without platform calls', as
       (await check()).record.declaration.attributes,
       original.record.declaration.attributes
     );
+  }
+});
+
+function singleImportedFixture(t: TestContext, baseFirst: boolean) {
+  const imported = "import {Base} from './barrel.js';";
+  const entry = `
+    import {property} from 'lit/decorators.js';
+    import {first} from './mixin.js';
+    ${imported}
+    export class Field extends first(Base) {
+      @property({type:Boolean}) checked = false;
+      @property({type:String,attribute:'caption'}) label = '';
+      @property({attribute:false}) hiddenValue = '';
+      plain = false;
+    }
+    export class Child extends Field {}
+    ${baseFirst ? "customElements.define('x-field',Field); customElements.define('x-child',Child);" : "customElements.define('x-child',Child); customElements.define('x-field',Field);"}
+    declare global {interface HTMLElementTagNameMap {'x-field':Field; 'x-child':Child}}
+  `;
+  const base = `
+    import {LitElement} from 'lit';
+    import {property} from 'lit/decorators.js';
+    export class Base extends LitElement {
+      @property({attribute:'base-ready',type:Boolean}) ready=false;
+    }
+    customElements.define('x-base',Base);
+    declare global {interface HTMLElementTagNameMap {'x-base':Base}}
+  `;
+  const barrel = `export {Base, Base as default} from './base.js'; import './side.js';`;
+  const side = `export class Side extends HTMLElement {}
+    customElements.define('x-side',Side);`;
+  const result = fixture(
+    t,
+    true,
+    withData.replace(
+      'export type Ctor<T> = new (...args: any[]) => T;',
+      'declare global { type Ctor<T> = new (...args: any[]) => T; }'
+    ),
+    entry,
+    toggles + '\nhtml`<x-field caption="ok"></x-field>`;',
+    {
+      'base.ts': base,
+      'barrel.ts': barrel,
+      'side.ts': side,
+      'other.ts': base.replaceAll('x-base', 'x-other'),
+    }
+  );
+  const path = (file: string) => join(result.helper, '..', file);
+  const js = path('index.js');
+  const implementation = readFileSync(js, 'utf8').replace(
+    './barrel.js',
+    './base.js'
+  );
+  assert.match(
+    readFileSync(path('index.d.ts'), 'utf8'),
+    /Ctor<import\("\.\/mixin\.js"\)\.Data> & typeof Base/
+  );
+  writeFileSync(js, implementation);
+  const baseImport = "import 'fields/base.js';\n";
+  const text =
+    (baseFirst ? baseImport + result.text : result.text + '\n' + baseImport) +
+    'html`<x-base ?base-ready=${true}></x-base><x-child .plain=${true}></x-child>`;';
+  writeFileSync(result.file, text);
+  return {...result, text, path, js, implementation};
+}
+
+const ownAliases = ['caption', 'checked'];
+for (const baseFirst of [true, false]) {
+  test(
+    'one flattened helper preserves only own evidence, base first ' + baseFirst,
+    async (t) => {
+      const {open, text, file, js, path, implementation, fresh} =
+        singleImportedFixture(t, baseFirst);
+      const helper = path('mixin.js');
+      const original = readFileSync(helper, 'utf8');
+      for (const mode of ['lazy', 'eager'] as const) {
+        const {registry, check, work} = await open(mode);
+        const inspect = async (loaded = false) => {
+          const result = await check();
+          const names = (tag: string) =>
+            registry
+              .current()
+              ?.byTagName(tag)
+              ?.declaration.attributes?.map((a) => a.name)
+              .sort();
+          assert.deepEqual(result.codes, []);
+          assert.deepEqual(result.ids, [mismatch, mismatch]);
+          assert.deepEqual(
+            result.result.diagnostics.map(({range}) => range.start),
+            [text.lastIndexOf('?checked') + 1, text.indexOf('.checked') + 1]
+          );
+          assert.deepEqual(names('x-base'), ['base-ready']);
+          for (const tag of ['x-field', 'x-child'])
+            assert.deepEqual(
+              names(tag),
+              loaded ? ['base-ready', ...ownAliases] : ownAliases,
+              tag
+            );
+          assert.equal(
+            !!registry.current()?.byTagName('x-side'),
+            loaded,
+            'barrel registration'
+          );
+          assert.equal(
+            result.record.memberConfigurations?.find(
+              (c) => c.memberName === 'hiddenValue'
+            )?.attribute.kind,
+            'disabled'
+          );
+        };
+        await inspect();
+        const initial = {...work};
+        await registry.update([{fileName: file, text: text + '\n'}]);
+        await inspect();
+        assert.deepEqual(work, initial);
+        for (const entry of [
+          "import './barrel.js';\n" + implementation,
+          implementation.replace('./base.js', './barrel.js'),
+          implementation,
+        ]) {
+          writeFileSync(js, entry);
+          await registry.update([]);
+          await inspect(entry !== implementation);
+        }
+        for (const target of ['first(Base)', 'Field']) {
+          const spread = implementation.replace(
+            'extends ' + target + ' {',
+            'extends ' + target + ' { static properties={...super.properties};'
+          );
+          assert.notEqual(spread, implementation);
+          writeFileSync(js, spread);
+          await registry.update([]);
+          const current = await check();
+          for (const tag of ['x-field', 'x-child']) {
+            const attributes =
+              registry.current()?.byTagName(tag)?.declaration.attributes ?? [];
+            assert.ok(!attributes.some((a) => a.name === 'base-ready'), tag);
+          }
+          assert.deepEqual(current.ids, (await fresh(mode)).ids);
+        }
+        writeFileSync(js, implementation);
+        unlinkSync(helper);
+        await registry.update([]);
+        const missing = await check();
+        assert.deepEqual(missing.ids, [mismatch]);
+        assert.deepEqual(missing.codes, (await fresh(mode)).codes);
+        assert.deepEqual(missing.record.declaration.attributes ?? [], []);
+        writeFileSync(helper, original);
+        await registry.update([]);
+        await inspect();
+      }
+    }
+  );
+}
+test('one flattened helper tracks barrel identity, decorators and factory changes', async (t) => {
+  const {open, fresh, js, implementation, path} = singleImportedFixture(
+    t,
+    true
+  );
+  const barrel = path('barrel.js'),
+    helper = path('mixin.js');
+  const exported = readFileSync(barrel, 'utf8');
+  const body = readFileSync(helper, 'utf8');
+  const signature = path('mixin.d.ts');
+  const types = readFileSync(signature, 'utf8');
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    const initial = await check();
+    assert.deepEqual(initial.ids, [mismatch, mismatch]);
+    for (const [artifact, updated, expected] of [
+      [
+        js,
+        implementation.replace("'caption'", "'label-text'"),
+        ['checked', 'label-text'],
+      ],
+      [
+        js,
+        implementation.replace("attribute: 'caption'", 'attribute: false'),
+        ['checked'],
+      ],
+      [barrel, exported.replace('./base.js', './other.js'), []],
+      [helper, body.replace('this.attachInternals()', 'install(this)'), []],
+      [
+        signature,
+        types.replace(
+          'extends Ctor<LitElement>',
+          'extends Ctor<LitElement & {required: true}>'
+        ),
+        [],
+      ],
+      [
+        signature,
+        types.replace('data: ElementInternals', 'checked: boolean'),
+        ['caption'],
+      ],
+      [js, "import {Base as Extra} from './barrel.js';\n" + implementation, []],
+      [js, "import Side from './barrel.js';\n" + implementation, []],
+      [js, "import './dir/../barrel.js';\n" + implementation, []],
+      ...(existsSync(path('Barrel.js'))
+        ? [[js, "import './Barrel.js';\n" + implementation, []] as const]
+        : []),
+      [
+        js,
+        "import {Base as Extra} from '../fields/barrel.js';\n" + implementation,
+        [],
+      ],
+      [
+        js,
+        "import * as other from './dir/../barrel.js';\n" + implementation,
+        [],
+      ],
+      [js, "export {Base as Extra} from './barrel.js';\n" + implementation, []],
+      [js, "export * from './barrel.js';\n" + implementation, []],
+      [js, implementation + '\nBase.prototype.constructor = Object;', []],
+    ] as const) {
+      const original = readFileSync(artifact, 'utf8');
+      assert.notEqual(updated, original);
+      const update = async (text: string) => {
+        writeFileSync(artifact, text);
+        await registry.update(
+          artifact === signature ? [{fileName: artifact, text}] : []
+        );
+      };
+      await update(updated);
+      const current = await check();
+      const clean = await fresh(mode);
+      const names = (item: typeof current) =>
+        (item.record.declaration.attributes ?? []).map((a) => a.name).sort();
+      assert.deepEqual(names(current), expected, updated);
+      assert.deepEqual(names(current), names(clean));
+      assert.deepEqual(current.ids, clean.ids);
+      assert.deepEqual(current.codes, clean.codes);
+      assert.equal(
+        current.ids.length,
+        expected.some((name) => name === 'checked') ? 2 : 1
+      );
+      await update(original);
+      const restored = await check();
+      assert.deepEqual(names(restored), ownAliases);
+      assert.deepEqual(restored.ids, initial.ids);
+      assert.deepEqual(restored.codes, []);
+    }
+  }
+});
+
+test('one flattened helper tracks the physical targets of other static imports', async (t) => {
+  const {open, fresh, js, implementation, path, app} = singleImportedFixture(
+    t,
+    true
+  );
+  const alias = path('bridge.js');
+  const outside = join(app, 'outside.js');
+  writeFileSync(outside, 'export class Base {}');
+  const redirect = (target: string | undefined) => {
+    if (existsSync(alias)) {
+      unlinkSync(alias);
+    }
+    if (target) {
+      symlinkSync(target, alias, 'file');
+    }
+  };
+  for (const mode of ['lazy', 'eager'] as const) {
+    writeFileSync(js, implementation);
+    const initial = await open(mode);
+    await initial.check();
+    const counts = {...initial.work};
+    await initial.registry.dispose();
+    writeFileSync(
+      js,
+      "import {Base as Extra} from './bridge.js';\n" + implementation
+    );
+    redirect(path('other.js'));
+    const {check, registry, work} = await open(mode);
+    const original = await check();
+    assert.deepEqual(original.ids, [mismatch, mismatch]);
+    assert.deepEqual(work, counts);
+    for (const target of [
+      path('barrel.js'),
+      outside,
+      undefined,
+      path('other.js'),
+    ]) {
+      redirect(target);
+      await registry.update([]);
+      const value = await check();
+      const control = await fresh(mode);
+      assert.deepEqual(value.codes, control.codes);
+      assert.deepEqual(value.ids, control.ids);
+      assert.deepEqual(
+        value.ids,
+        target === path('other.js') ? [mismatch, mismatch] : [mismatch],
+        target ?? 'missing referenced file'
+      );
+      assert.equal(registry.current()?.byTagName('x-side'), undefined);
+    }
+    for (const deniedFile of ['other.js', 'barrel.js']) {
+      const denied = await open(mode, (file) => file !== path(deniedFile));
+      assert.deepEqual((await denied.check()).ids, [mismatch], deniedFile);
+    }
+  }
+});
+
+test('one flattened helper rejects a moved importer or barrel with a different relative base', async (t) => {
+  const {fresh, js, implementation, path} = singleImportedFixture(t, true);
+  mkdirSync(path('dist'));
+  symlinkSync(path('mixin.js'), path('dist/mixin.js'), 'file');
+  symlinkSync(path('side.js'), path('dist/side.js'), 'file');
+  symlinkSync(path('other.js'), path('dist/base.js'), 'file');
+  symlinkSync(path('barrel.js'), path('dist/bridge.js'), 'file');
+  symlinkSync(path('other.js'), path('bridge.js'), 'file');
+  writeFileSync(
+    js,
+    "import {Base as Extra} from './bridge.js';\n" + implementation
+  );
+  for (const name of ['barrel.js', 'index.js']) {
+    const source = path(name);
+    const moved = path('dist/' + name);
+    renameSync(source, moved);
+    symlinkSync(moved, source, 'file');
+    for (const mode of ['lazy', 'eager'] as const) {
+      const value = await fresh(mode);
+      assert.deepEqual(value.ids, [mismatch], name);
+      assert.deepEqual(value.record.declaration.attributes ?? [], [], name);
+    }
+    unlinkSync(source);
+    renameSync(moved, source);
+    assert.deepEqual((await fresh('lazy')).ids, [mismatch, mismatch]);
+  }
+});
+
+test('one flattened helper cannot bypass the artifact budget through unrelated import identities', async (t) => {
+  const {open, fresh, js, implementation, path} = singleImportedFixture(
+    t,
+    true
+  );
+  const imports = Array.from({length: 512}, (_, index) => {
+    const name = 'extra-' + index + '.js';
+    writeFileSync(path(name), 'export {};');
+    return "import {} from './" + name + "';";
+  });
+  const oversized = [...imports, implementation].join('\n');
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    const original = await check();
+    writeFileSync(js, oversized);
+    await registry.update([]);
+    const current = await check();
+    assert.deepEqual(current.ids, [mismatch]);
+    assert.deepEqual(current.codes, (await fresh(mode)).codes);
+    writeFileSync(js, implementation);
+    await registry.update([]);
+    const restored = await check();
+    assert.deepEqual(restored.ids, original.ids);
+    assert.deepEqual(restored.codes, []);
   }
 });

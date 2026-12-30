@@ -27,6 +27,7 @@ import {Artifacts, local} from './artifacts.js';
 import {readManifest, hints, type Hint, type Manifest} from './manifest.js';
 import {
   exportedClass,
+  relativeModules,
   syntax,
   valueExport,
   type ModuleSyntax,
@@ -413,6 +414,43 @@ export class Recovery {
         : next;
     }
 
+    const referenceFiles = new Map<string, Set<string> | null>();
+    function skipsBarrel(root: string, js: Runtime, barrel: string) {
+      // A linked module can resolve the same relative spelling from a different directory.
+      if (
+        !js.path ||
+        !js.info ||
+        dirname(js.path) !== dirname(js.info.file.fileName)
+      ) {
+        return false;
+      }
+
+      const target = store.identity(root, barrel);
+      if (!target || dirname(target) !== dirname(barrel)) {
+        return false;
+      }
+
+      let references = referenceFiles.get(js.path);
+      if (references === undefined) {
+        references = new Set<string>();
+        const dir = dirname(js.path);
+        for (const from of relativeModules(js.info)) {
+          const path = local(root, dir, from);
+          const file = path && store.identity(root, path);
+          if (!file) {
+            references = null;
+            break;
+          }
+          references.add(program.getCanonicalFileName(file));
+        }
+        referenceFiles.set(js.path, references);
+      }
+      return (
+        references !== null &&
+        !references.has(program.getCanonicalFileName(target))
+      );
+    }
+
     async function flattenedBase(
       root: string,
       source: BaseRoute,
@@ -483,6 +521,13 @@ export class Recovery {
       ) {
         return;
       }
+      if (
+        importedSubclass?.requiresSkippedBarrel &&
+        !skipsBarrel(root, js, barrel.path)
+      ) {
+        return;
+      }
+
       if (loaded) {
         // A real side-effect import can bring more registered owners into scope.
         return {file: barrelFile, js: barrel, depth: depth + 1};
@@ -712,7 +757,7 @@ export class Recovery {
         const path = js.path ?? getImplementationFileName(file)!;
         if (matched && cls) {
           const key = path + '#' + ref.name;
-          if (mixinBase) verifiedBases.set(key, mixinBase);
+          if (mixinBase && !ownDecorators) verifiedBases.set(key, mixinBase);
           staticOwners.set(key, {
             node: cls,
             setup: matched.setup.get(ref.name),
