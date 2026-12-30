@@ -1,6 +1,6 @@
 {
   "name": "@ts7-lit-analyzer/cem-analyzer",
-  "version": "1.0.0-alpha.2",
+  "version": "1.0.0-alpha.3",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

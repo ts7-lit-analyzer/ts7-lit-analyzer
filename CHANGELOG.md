@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-alpha.3] - 2026-12-30
+
+### Added
+
+- Check HTML attribute values against JSDoc `@attr` and `@attribute` declarations for strings, booleans and unions of string literals.
+- Check directive placement in reachable branches of `when` and `choose`, optional `repeat` renderers and `guard` callbacks.
+
+### Changed
+
+- In VS Code, hovering over a property binding shows the type accepted by its setter and marks confirmed read-only properties.
+- Incomplete analysis reports identify unnamed expressions by their position and enclosing element when available.
+- The CLI shares discovery work across selected files. Incremental analysis reuses verified registrations when a template edit leaves them unchanged.
+
+### Fixed
+
+- Recover reactive attributes from mixins and installed packages while respecting renamed and disabled attributes.
+- Check stored `classMap` and `styleMap` directives at each use. Recognize element-only directives from installed packages when their update is proven to return `noChange`.
+- Distinguish genuine Lit exports from unrelated packages and same-named symbols in conditional `ref` bindings.
+- Prevent stale component registrations when the TypeScript server still lists a deleted file.
+
 ## [1.0.0-alpha.2] - 2026-12-29
 
 ### Added
@@ -38,7 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Analyze bindings, index markup references and query code actions through the core API.
 - Install the VS Code extension from a VSIX to get diagnostics, navigation and quick fixes.
 
-[Unreleased]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/compare/v1.0.0-alpha.2...HEAD
+[Unreleased]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/compare/v1.0.0-alpha.3...HEAD
+[1.0.0-alpha.3]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.3
 [1.0.0-alpha.2]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.2
 [1.0.0-alpha.1]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.1
 [1.0.0-alpha.0]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.0

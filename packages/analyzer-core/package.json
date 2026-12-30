@@ -1,6 +1,6 @@
 {
   "name": "@ts7-lit-analyzer/analyzer-core",
-  "version": "1.0.0-alpha.2",
+  "version": "1.0.0-alpha.3",
   "type": "module",
   "sideEffects": false,
   "scripts": {
