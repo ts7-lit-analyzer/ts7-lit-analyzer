@@ -50,6 +50,7 @@ interface ArtifactRead {
 }
 interface Observation {
   root: string;
+  identity?: string | null;
   supplement?: ArtifactRead;
   manifest?: ArtifactRead;
   startupManifest?: ArtifactRead;
@@ -137,7 +138,7 @@ function inspect(
   path: string,
   overlays: ArtifactOverlays,
   options: MetadataOptions,
-  kind: ArtifactKind
+  kind: ArtifactKind | 'identity'
 ) {
   if (!inside(root, path)) return;
   try {
@@ -145,7 +146,9 @@ function inspect(
     try {
       file = realpathSync.native(path);
     } catch (error) {
-      if (!object(error) || error.code !== 'ENOENT') return;
+      if (kind === 'identity' || !object(error) || error.code !== 'ENOENT') {
+        return;
+      }
       if (lstatSync(path, {throwIfNoEntry: false})?.isSymbolicLink()) return;
       const parent = realpathSync.native(dirname(path));
       if (parent !== root && !inside(root, parent)) return;
@@ -153,6 +156,10 @@ function inspect(
     }
     if (!inside(root, file)) return;
     if (options.allowRead?.(file) === false) return {stamp: 'denied'};
+    if (kind === 'identity') {
+      return statSync(file).isFile() ? {file, stamp: file} : undefined;
+    }
+
     const input = overlays.get(file);
     if (input) {
       const {aliases, text} = input;
@@ -238,6 +245,36 @@ export class Artifacts {
       }
     }
   }
+
+  /** A static reference can reach a barrel through a different package link.
+   * Check identity without admitting its contents as implementation evidence. */
+  identity(root: string, path: string) {
+    const prior = this.observations.get(path);
+    if (
+      (prior && prior.root !== root) ||
+      (!prior && this.observations.size >= 512)
+    ) {
+      return;
+    }
+    if (prior?.identity !== undefined) {
+      return prior.identity;
+    }
+
+    const file = inspect(
+      root,
+      path,
+      this.overlays,
+      this.options,
+      'identity'
+    )?.file;
+    this.inputs.add(path);
+    if (file) {
+      this.inputs.add(file);
+    }
+    this.observations.set(path, {...prior, root, identity: file ?? null});
+    return file;
+  }
+
   read(root: string, path: string): Artifact {
     return this.readArtifact(root, path, 'supplement');
   }
@@ -400,6 +437,20 @@ export class Artifacts {
   current(documents: ReadonlyMap<string, string> = this.overlays.documents) {
     const overlays = new ArtifactOverlays(documents);
     for (const [path, observation] of this.observations) {
+      if (observation.identity !== undefined) {
+        countWork('artifactChecks');
+        const file = inspect(
+          observation.root,
+          path,
+          overlays,
+          this.options,
+          'identity'
+        )?.file;
+        if ((file ?? null) !== observation.identity) {
+          return false;
+        }
+      }
+
       for (const kind of artifactKinds) {
         const read = observation[kind];
         if (!read) continue;
