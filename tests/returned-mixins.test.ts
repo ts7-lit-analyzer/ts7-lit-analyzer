@@ -39,7 +39,8 @@ function fixture(
   installed: boolean,
   mixin = factory,
   entry = component,
-  body = uses
+  body = uses,
+  modules: Record<string, string> = {}
 ) {
   const {root, write} = createTestProject(t.onTestFinished);
   const pkg = join(root, 'node_modules/fields');
@@ -65,6 +66,8 @@ function fixture(
   const dir = installed ? 'lib' : 'app';
   write(dir + '/mixin.ts', mixin);
   write(dir + '/index.ts', entry);
+  for (const [path, code] of Object.entries(modules))
+    write(dir + '/' + path, code);
   if (installed) {
     write(
       'lib/tsconfig.json',
@@ -115,7 +118,16 @@ function fixture(
     };
     return {check, registry, session, work};
   }
+  async function fresh(eagerness: 'eager' | 'lazy') {
+    const {check, registry} = await open(eagerness);
+    try {
+      return await check();
+    } finally {
+      await registry.dispose();
+    }
+  }
   return {
+    fresh,
     app,
     file,
     text,
@@ -721,5 +733,446 @@ test('a nested local chain cannot pass unverified inherited options to a descend
         !view.memberConfigurations?.some((c) => c.memberName === 'ready')
       );
     }
+  }
+});
+
+const withData = `
+import {LitElement} from 'lit';
+export type Ctor<T> = new (...args: any[]) => T;
+export declare class Data { data: ElementInternals; }
+export const first = <T extends Ctor<LitElement>>(Base:T) => {
+  class WithData extends Base {
+    data: ElementInternals;
+    constructor(...args:any[]) { super(...args); this.data = this.attachInternals(); }
+  }
+  return WithData as Ctor<Data> & T;
+};`;
+
+const withStatus = `
+import {LitElement} from 'lit';
+import type {Ctor, Data} from './mixin.js';
+export declare class Status { readonly status: boolean; }
+export function second<T extends Ctor<LitElement & Data>>(Base:T) {
+  class WithStatus extends Base {
+    get status() { return true; }
+  }
+  return WithStatus as Ctor<Status> & T;
+}`;
+
+function importedFixture(t: TestContext, flattened = true, extra = false) {
+  const entry = `
+    import {Base} from './base.js';
+    import {property} from 'lit/decorators.js';
+    import {first} from './mixin.js';
+    import {second as outer} from './outer.js';
+    export class Field extends outer(first(Base)) {
+      @property({type:Boolean}) checked = false;
+      @property({attribute:'quantity', type:Number, noAccessor:true})
+      get count():number {return 1}
+      set count(value:string | number) {}
+      static properties = {plain:{type:Boolean}};
+      plain = false;
+    }
+    customElements.define('x-field',Field);
+    declare global {interface HTMLElementTagNameMap {'x-field':Field}}
+  `;
+  const result = fixture(
+    t,
+    true,
+    withData,
+    extra
+      ? entry.replace(
+          'export class Field extends outer(first(Base))',
+          "import {third} from './third.js'; export class Field extends third(outer(first(Base)))"
+        )
+      : entry,
+    toggles +
+      '\nhtml`<x-field .count=${"1"}></x-field><x-field .count=${{}}></x-field>`;',
+    {
+      'third.ts': `
+        import {LitElement} from 'lit';
+        import type {Ctor} from './mixin.js';
+        import type {Status} from './outer.js';
+        export declare class Extra { message():string; }
+        export function third<T extends Ctor<LitElement & Status>>(Base:T) {
+          class WithMessage extends Base { message() { return 'ok'; } }
+          return WithMessage as T & Ctor<Extra>;
+        }`,
+      'base.ts':
+        "import {LitElement} from 'lit'; export class Base extends LitElement {}",
+      'barrel.ts': "export {Base} from './base.js';",
+      'outer.ts': flattened ? withStatus : withStatus.replace(' & Data', ''),
+    }
+  );
+  const path = (file: string) => join(result.helper, '..', file);
+  if (flattened) {
+    const declaration = path('index.d.ts');
+    writeFileSync(
+      declaration,
+      readFileSync(declaration, 'utf8').replace('./base.js', './barrel.js')
+    );
+  }
+  return {...result, path};
+}
+
+for (const [flattened, extra] of [
+  [true, false],
+  [false, false],
+  [true, true],
+] as const) {
+  test(
+    'imported plain subclasses preserve concrete controls with ' +
+      (flattened ? 'dependent' : 'independent') +
+      (extra ? ' constraints and reversed third intersection' : ' constraints'),
+    async (t) => {
+      const {open, fresh, text, file, path} = importedFixture(
+        t,
+        flattened,
+        extra
+      );
+      const barrel = path('barrel.js');
+      writeFileSync(
+        barrel,
+        readFileSync(barrel, 'utf8') +
+          "\nexport class Side extends HTMLElement {} customElements.define('x-side',Side);"
+      );
+      const outer = path('outer.js');
+      const js = readFileSync(outer, 'utf8');
+      for (const mode of ['lazy', 'eager'] as const) {
+        const {check, registry, work} = await open(mode);
+        const {record, result, ids, codes} = await check();
+        assert.deepEqual(codes, []);
+        assert.deepEqual(ids, [mismatch, mismatch, mismatch]);
+        assert.equal(registry.current()?.byTagName('x-side'), undefined);
+        assert.deepEqual(
+          result.diagnostics.map(({range}) => range.start),
+          [
+            text.lastIndexOf('?checked') + 1,
+            text.indexOf('.checked') + 1,
+            text.lastIndexOf('.count') + 1,
+          ]
+        );
+        assert.deepEqual(
+          result.diagnostics.map(({range}) =>
+            text.slice(range.start, range.end)
+          ),
+          ['checked', 'checked', 'count']
+        );
+        assert.deepEqual(
+          record.declaration.attributes?.map((a) => a.name).sort(),
+          ['checked', 'quantity']
+        );
+        assert.ok(
+          record.analysis.issues.some(
+            (i) => i.code === 'attribute-metadata-unavailable'
+          )
+        );
+        const read = await registry.memberType(
+          record.declarationEvidence.id,
+          'count'
+        );
+        const write = await registry.memberWriteType(
+          record.declarationEvidence.id,
+          'count'
+        );
+        assert.ok(read && write);
+        assert.equal(await registry.getTypeText(read.reference), 'number');
+        assert.ok(
+          !(await registry.isAssignable(write.reference, read.reference))
+        );
+        const before = {...work};
+        await registry.update([{fileName: file, text: text + '\n'}]);
+        assert.deepEqual((await check()).ids, ids);
+        assert.deepEqual(work, before);
+        unlinkSync(outer);
+        await registry.update([]);
+        const missing = await check();
+        assert.deepEqual(missing.ids, [mismatch, mismatch]);
+        assert.deepEqual(missing.codes, [
+          'unknown-template-member',
+          'unknown-template-member',
+        ]);
+        assert.deepEqual(missing.record.declaration.attributes ?? [], []);
+        assert.deepEqual(missing.codes, (await fresh(mode)).codes);
+        writeFileSync(outer, js);
+        await registry.update([]);
+        assert.deepEqual((await check()).ids, ids);
+        const leaf = path('base.js');
+        const base = readFileSync(leaf, 'utf8');
+        for (const write of [
+          'if (true) Base = class Other extends HTMLElement {};',
+          'Base.prototype.constructor = Object;',
+          'Base.prototype.attachInternals = () => ({});',
+        ]) {
+          writeFileSync(leaf, base + '\n' + write);
+          await registry.update([]);
+          const updated = await check();
+          assert.deepEqual(
+            updated.record.declaration.attributes ?? [],
+            [],
+            write
+          );
+          assert.deepEqual(updated.codes, (await fresh(mode)).codes);
+        }
+        writeFileSync(leaf, base);
+        await registry.update([]);
+        assert.deepEqual((await check()).ids, ids);
+      }
+    }
+  );
+}
+
+test('imported plain subclasses require matching intermediate types, ownership and current artifacts', async (t) => {
+  const {open, fresh: readFresh, path} = importedFixture(t);
+  const variants = [
+    ['outer.d.ts', 'LitElement & Data', 'LitElement & Status', []],
+    ['outer.d.ts', 'Ctor<Status>', 'Ctor<Data>', []],
+    ['barrel.js', './base.js', './other.js', []],
+    ['mixin.js', 'super(...args);', 'super(...args);return {};', []],
+    ['mixin.js', 'this.data =', 'this.checked =', ['quantity']],
+    [
+      'mixin.js',
+      'return WithData;',
+      'WithData.prototype.attachInternals = () => ({}); return WithData;',
+      [],
+    ],
+    [
+      'mixin.js',
+      'return WithData;',
+      '__decorate([property()],WithData.prototype,"data",void 0); return WithData;',
+      [],
+    ],
+    ['outer.js', 'extends Base', 'extends HTMLElement', []],
+    [
+      'index.js',
+      /$/,
+      '\nField.prototype.attachInternals = function () {this.checked=true; return {};};',
+      [],
+    ],
+    [
+      'index.js',
+      /$/,
+      '\nBase.prototype.attachInternals = function () {this.checked=true; return {};};',
+      [],
+    ],
+    [
+      'base.js',
+      'extends LitElement {',
+      'extends LitElement { constructor(){super(); this.attachInternals = () => ({});}',
+      [],
+    ],
+    [
+      'index.d.ts',
+      /$/,
+      '\ndeclare global {interface HTMLElement {attachInternals():ElementInternals;}}',
+      ['checked', 'quantity'],
+    ],
+    [
+      'index.d.ts',
+      /$/,
+      '\ndeclare global {interface HTMLElement {attachInternals():number;}}',
+      [],
+    ],
+    ['mixin.js', 'this.attachInternals()', 'this.seed()', []],
+    [
+      'outer.js',
+      'get status',
+      'attachInternals(){this.checked=false;} get status',
+      [],
+    ],
+    ['index.js', 'get count', 'attachInternals(){return {};} get count', []],
+    [
+      'index.d.ts',
+      'get count',
+      'attachInternals():ElementInternals; get count',
+      [],
+    ],
+    ['index.js', 'second as outer', 'other as outer', []],
+    ['outer.js', 'get status', 'static get properties', []],
+    ['outer.js', /$/, '\nif(true) second = Base=>Base;', []],
+    ['outer.js', 'get status', 'get count', ['checked']],
+    ['outer.d.ts', 'readonly status', 'readonly checked', ['quantity']],
+    ['index.d.ts', /set count\(value: [^)]+\);/, '', ['checked']],
+    [
+      'index.d.ts',
+      /get count\(\): number;\s+set count\(value: [^)]+\);/,
+      'protected get count():number; protected set count(value:string | number);',
+      ['checked'],
+    ],
+    [
+      'index.d.ts',
+      'get count(): number;',
+      'get count():number; get count():number;',
+      ['checked'],
+    ],
+    [
+      'index.d.ts',
+      /$/,
+      '\ndeclare global {interface HTMLElement {attachInternals():unknown;}}',
+      [],
+    ],
+    [
+      'index.js',
+      'type: Boolean })',
+      'type: Boolean, attribute:"ready" })',
+      ['quantity', 'ready'],
+    ],
+    [
+      'index.js',
+      'type: Boolean })',
+      'type: Boolean, attribute:false })',
+      ['quantity'],
+    ],
+  ] as const;
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    const original = await check();
+    for (const [name, from, to, names] of variants) {
+      const f = path(name);
+      const content = readFileSync(f, 'utf8');
+      const changed = content.replace(from, to);
+      assert.notEqual(changed, content, name);
+      const update = async (value: string) => {
+        writeFileSync(f, value);
+        await registry.update(
+          name.endsWith('.ts') ? [{fileName: f, text: value}] : []
+        );
+        return check();
+      };
+      const next = await update(changed);
+      assert.deepEqual(
+        next.record.declaration.attributes?.map((a) => a.name).sort() ?? [],
+        names,
+        changed
+      );
+      const fresh = await readFresh(mode);
+      assert.deepEqual(
+        next.record.declaration.attributes,
+        fresh.record.declaration.attributes
+      );
+      assert.deepEqual(next.ids, fresh.ids);
+      assert.deepEqual(next.codes, fresh.codes);
+      const restored = await update(content);
+      assert.deepEqual(
+        restored.record.declaration.attributes,
+        original.record.declaration.attributes
+      );
+      assert.deepEqual(restored.ids, original.ids);
+    }
+  }
+});
+
+test('missing nested decorators preserve only independent concrete overrides', async (t) => {
+  const mixin =
+    factory +
+    factory
+      .slice(factory.indexOf('export declare'))
+      .replaceAll('Surface', 'Note')
+      .replaceAll('label', 'note')
+      .replace('withLabel', 'withNote');
+  const entry =
+    "import {property} from 'lit/decorators.js';\n" +
+    component.replace('{withLabel}', '{withLabel,withNote}').replace(
+      'withLabel(LitElement) {}',
+      `withNote(withLabel(LitElement)) {
+    @property({attribute:'caption'}) override label?:string;
+    @property({attribute:false}) override note?:string;
+    @property() unrelated='';
+  }`
+    );
+  const {helper, open, fresh} = fixture(
+    t,
+    true,
+    mixin,
+    entry,
+    uses + 'html`<x-field caption=${{}}></x-field>`;'
+  );
+  const js = readFileSync(helper, 'utf8');
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    const original = await check();
+    assert.deepEqual(
+      original.record.declaration.attributes?.map((a) => a.name).sort(),
+      ['caption', 'unrelated']
+    );
+    unlinkSync(helper);
+    await registry.update([]);
+    const current = await check();
+    assert.deepEqual(
+      current.record.declaration.attributes?.map((a) => a.name),
+      ['caption']
+    );
+    assert.deepEqual(current.ids, [mismatch, complex]);
+    assert.deepEqual(current.ids, (await fresh(mode)).ids);
+    writeFileSync(helper, js);
+    await registry.update([]);
+    assert.deepEqual(
+      (await check()).record.declaration.attributes,
+      original.record.declaration.attributes
+    );
+  }
+});
+
+test('a present plain helper cannot become override evidence when a different helper disappears', async (t) => {
+  const {open, fresh, path} = importedFixture(t, false);
+  const surface = path('mixin.d.ts');
+  writeFileSync(
+    surface,
+    readFileSync(surface, 'utf8').replace(
+      'data: ElementInternals;',
+      'checked: boolean;'
+    )
+  );
+  const outer = path('outer.js');
+  const js = readFileSync(outer, 'utf8');
+  for (const mode of ['lazy', 'eager'] as const) {
+    const {check, registry} = await open(mode);
+    const original = await check();
+    assert.deepEqual(
+      original.record.declaration.attributes?.map((a) => a.name),
+      ['quantity']
+    );
+    unlinkSync(outer);
+    await registry.update([]);
+    const current = await check();
+    assert.deepEqual(current.record.declaration.attributes ?? [], []);
+    assert.deepEqual(current.ids, (await fresh(mode)).ids);
+    writeFileSync(outer, js);
+    await registry.update([]);
+    assert.deepEqual(
+      (await check()).record.declaration.attributes,
+      original.record.declaration.attributes
+    );
+  }
+});
+
+test('caller-side prototype identity is checked even without platform calls', async (t) => {
+  const {open, fresh, path} = importedFixture(t, false);
+  const inner = path('mixin.js');
+  writeFileSync(
+    inner,
+    readFileSync(inner, 'utf8').replace('this.attachInternals()', 'null')
+  );
+  const entry = path('index.js');
+  const js = readFileSync(entry, 'utf8');
+  for (const mode of ['lazy', 'eager'] as const) {
+    writeFileSync(entry, js + '\nBase.prototype.attachInternals=()=>({});');
+    const {check, registry} = await open(mode);
+    const original = await check();
+    assert.deepEqual(
+      original.record.declaration.attributes?.map((a) => a.name).sort(),
+      ['checked', 'quantity']
+    );
+    writeFileSync(entry, js + '\nBase.prototype.constructor = Object;');
+    await registry.update([]);
+    const current = await check();
+    assert.deepEqual(current.record.declaration.attributes ?? [], []);
+    assert.deepEqual(current.codes, (await fresh(mode)).codes);
+    writeFileSync(entry, js);
+    await registry.update([]);
+    assert.deepEqual(
+      (await check()).record.declaration.attributes,
+      original.record.declaration.attributes
+    );
   }
 });
