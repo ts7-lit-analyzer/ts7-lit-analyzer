@@ -525,7 +525,7 @@ list.items = flags;
         );
       }
 
-      for (const name of ['price', ...restricted]) {
+      for (const name of ['price', 'dependent', ...restricted]) {
         assert.equal(
           (await registry.memberType(owner, name))?.text,
           'number',
@@ -535,7 +535,25 @@ list.items = flags;
           fileName,
           source.indexOf('.' + name + '=') + 2
         );
+        // The first binding is on the unverified x-open receiver.
         assert.equal(hover?.typeText, 'number', name);
+        assert.equal(!!hover?.readonly, restricted.includes(name), name);
+
+        const offset = source.lastIndexOf('.' + name + '=') + 2;
+        const mapped = await session.hoverProperty(fileName, offset);
+        const markupHover = await session.hover(fileName, offset);
+        assert.equal(
+          mapped?.typeText,
+          name === 'price' ? 'string | number' : 'number',
+          name
+        );
+        assert.equal(markupHover?.typeText, mapped?.typeText, name);
+        assert.equal(!!mapped?.readonly, restricted.includes(name), name);
+        assert.equal(
+          markupHover?.signature.includes('readonly .'),
+          restricted.includes(name),
+          name
+        );
       }
     });
   }
@@ -569,6 +587,24 @@ list.items = flags;
         (await registry.memberWriteType(id, 'price'))?.text,
         text === dependent ? undefined : 'string | number'
       );
+      const position = source.indexOf('.price') + 1;
+      const hover = await session.hoverProperty(fileName, position);
+      const full = await session.hover(fileName, position);
+      assert.equal(
+        hover?.typeText,
+        text === dependent ? 'number' : 'string | number'
+      );
+      assert.equal(hover?.readonly, undefined);
+      assert.equal(full?.typeText, hover?.typeText);
+      const fresh = await project(t, source, mode, {[file]: text});
+      assert.deepEqual(
+        await createTemplateAnalysisSession(fresh.registry).hover(
+          fileName,
+          position
+        ),
+        full
+      );
+
       assert.deepEqual(
         result.diagnostics.map((d) => d.source),
         text === dependent ? [] : [mismatch]

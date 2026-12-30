@@ -12,7 +12,7 @@ import {renameTag, type TagRename} from './tag-rename.js';
 import {automaticClose} from './markup-closing.js';
 import {formatHtml, type HtmlFormattingOptions} from './markup-formatting.js';
 import {bindingOrder} from './binding-order.js';
-import {propertyCandidates} from './semantics/targets.js';
+import {propertyCandidates, Targets} from './semantics/targets.js';
 import {markupActions, type MarkupCodeAction} from './markup-actions.js';
 import {
   markupDefinition,
@@ -116,6 +116,8 @@ export interface PropertyCompletionItem {
 
 export interface PropertyHover {
   name: string;
+  /** Present only for confirmed read-only access. */
+  readonly?: true;
   range: SourceRange;
   typeText: string;
   documentation?: string;
@@ -1287,19 +1289,20 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
       return undefined;
     }
 
-    const type = await this.registry.memberType(
-      component.declarationEvidence.id,
-      binding.name,
-      currentSnapshotOnly(options)
-    );
-    throwIfCancelled(options);
-    assertCurrentView(this.registry, view);
-    if (!type) return undefined;
-    return deepFreeze({
-      name: binding.name,
-      range: binding.nameRange,
-      typeText: type.text,
-      ...(member.description ? {documentation: member.description} : {}),
+    const {name, nameRange} = binding;
+    const tag = binding.elementTagName ?? '';
+    return this.readFeature(fileName, view, options, async (input) => {
+      const property = await new Targets(input).propertyForHover(tag, name);
+      if (!property?.text) {
+        return;
+      }
+      return {
+        name,
+        range: nameRange,
+        typeText: property.text,
+        ...(property.readonly && {readonly: true as const}),
+        ...(member.description ? {documentation: member.description} : {}),
+      };
     });
   }
 

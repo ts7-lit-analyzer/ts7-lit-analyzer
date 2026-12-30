@@ -421,7 +421,7 @@ With VS Code 1.140.0, Native Preview 1.0.2 and SDK 7.1.0-beta, the native docume
 
 | Area                           | What to expect                                                                                                                                                                                                                                          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accessors                      | Writes and inbound conversions use the setter. Open generics, getter-only and [readonly members](research/2026-12-30-readonly-reactive-bindings.md) can leave a write incomplete. Hover shows the getter type.[^property-hover]                         |
+| Accessors                      | Writes and inbound conversions use the setter. Open generics, getter-only and [readonly members](research/2026-12-30-readonly-reactive-bindings.md) can leave a write incomplete. Hover prefers the write type.[^property-hover]                        |
 | Inline property literals       | [Contextual rechecks](architecture.md#contextual-property-writes) can recover failed array and object writes to annotated fields and setters, including verified inherited members on non-generic classes. Stored values keep the ordinary result.      |
 | Generic fields                 | A generic component needs a [global mapping](#generic-element-registration) for property bindings. TS7 supplies the instantiated field type. Exposed errors, including errors inside arrays, make a write incomplete.                                   |
 | Attributes                     | In a mixed attribute, `null` and `undefined` contribute empty text. Lit's `noChange` preserves the previous value. An unknown converter can prevent value suggestions.                                                                                  |
@@ -640,7 +640,7 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 
 [^migration]: [Migrate a project from lit-analyzer](cli-migration.md).
 
-[^property-hover]: [Issue #49 proposes showing the write type in hover when available](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/49).
+[^property-hover]: [Property hover](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/49) shows `string | number` for a numeric getter with a setter accepting both types. The [editor checks](../packages/vscode-extension/e2e/providers.ts) also cover `.textContent` accepting `null`, read-only members and a generic fallback after a server restart. A read fallback is for display only. Ordinary attribute hover retains the read type.
 
 [^boolean]: [Three skipped legacy scenarios](../tests/fixtures/legacy/src/test/rules/no-invalid-boolean-binding.test.ts) and [TS7 Boolean target tests](../packages/analyzer-core/src/template/rules/no-invalid-boolean-binding/rule.test.ts).
 

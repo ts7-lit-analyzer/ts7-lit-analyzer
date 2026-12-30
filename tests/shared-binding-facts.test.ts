@@ -15,6 +15,129 @@ import {
 const modes = ['eager', 'lazy'] as const;
 
 for (const mode of modes) {
+  test(
+    mode +
+      ' selects native write types and marks only verified read-only fields',
+    async (t) => {
+      const source =
+        imports +
+        [
+          'declare global { interface HTMLInputElement { readonly frozen: string; get locked(): boolean; get unresolved(): number; set unresolved(value: Absent); get variant(): number; set variant(v: string); } }',
+          markup(
+            '<div .textContent=${null}></div><div .textContent=${42}></div>'
+          ),
+          markup(
+            '<input .variant=${"valid"} .frozen=${42} .locked=${42} .unresolved=${42}>'
+          ),
+        ].join('\n');
+      const {registry, analyze} = await project(t, source, mode);
+      const result = await analyze();
+      assert.deepEqual(result.names, ['textContent']);
+      assert.equal(
+        result.diagnostics[0].range.start,
+        source.lastIndexOf('textContent')
+      );
+      assert.deepEqual(result.codes, Array(3).fill('binding-type-unavailable'));
+
+      const session = createTemplateAnalysisSession(registry, {
+        rules: {'no-incompatible-type-binding': 'off'},
+      });
+      for (const [name, type] of [
+        ['textContent', 'string | null'],
+        ['variant', 'string'],
+        ['frozen', 'string'],
+        ['locked', 'boolean'],
+        ['unresolved', 'number'],
+      ]) {
+        const offset = source.indexOf('.' + name + '=') + 1;
+        const hover = await session.hover(fileName, offset);
+        assert.equal(hover?.typeText, type, name);
+        assert.equal(
+          hover?.signature.includes('readonly .'),
+          name === 'frozen' || name === 'locked',
+          name
+        );
+        assert.equal(hover?.range.start, offset);
+        assert.equal(hover?.range.end, offset + name.length);
+        assert.equal(await session.hoverProperty(fileName, offset), undefined);
+      }
+      assert.equal(
+        await session.hover(fileName, source.indexOf('${null}') + 3),
+        undefined
+      );
+      assert.deepEqual((await analyze()).diagnostics, result.diagnostics);
+    }
+  );
+
+  test(
+    mode +
+      ' keeps independent access evidence without displaying an unresolved type',
+    async (t) => {
+      const source =
+        imports +
+        [
+          'class Sample extends HTMLElement {',
+          '  /** Locked. */',
+          '  readonly locked!: MissingType;',
+          '  readonly bare!: MissingType;',
+          '  /** Unknown. */',
+          '  value!: MissingType;',
+          '}',
+          'customElements.define("x-sample",Sample);',
+          markup(
+            '<x-sample .locked=${42} .bare=${42} .value=${42}></x-sample>'
+          ),
+        ].join('\n');
+      const {registry, analyze} = await project(t, source, mode);
+      const before = await analyze();
+      const session = createTemplateAnalysisSession(registry);
+      assert.deepEqual(before.codes, Array(3).fill('binding-type-unavailable'));
+      for (const [name, signature, documentation] of [
+        ['locked', '(property) readonly .locked', 'Locked.'],
+        ['value', '(property) .value', 'Unknown.'],
+        ['bare', '(property) readonly .bare', undefined],
+      ] as const) {
+        const offset = source.indexOf('.' + name + '=') + 1;
+        const full = await session.hover(fileName, offset);
+        assert.equal(full?.signature, signature);
+        assert.equal(full?.documentation, documentation);
+        assert.equal(full?.typeText, undefined);
+        assert.equal(await session.hoverProperty(fileName, offset), undefined);
+      }
+      const after = await analyze();
+      assert.deepEqual(after.issues, before.issues);
+      assert.deepEqual(after.diagnostics, before.diagnostics);
+    }
+  );
+
+  test(
+    mode + ' shows a verified generic field on an unchanged property binding',
+    async (t) => {
+      const source =
+        imports +
+        [
+          'class List<T> extends HTMLElement { value!:T; }',
+          'customElements.define("x-list",List);',
+          'declare global { interface HTMLElementTagNameMap { "x-list":List<number>; } }',
+          markup('<x-list .value=${false}></x-list>'),
+        ].join('\n');
+      const {registry} = await project(t, source, mode);
+      const session = createTemplateAnalysisSession(registry);
+      const position = source.indexOf('.value=') + 1;
+      const full = await session.hover(fileName, position);
+      const typed = await session.hoverProperty(fileName, position);
+      assert.equal(typed?.typeText, 'number');
+      assert.equal(full?.typeText, typed?.typeText);
+      assert.equal(typed?.readonly, undefined);
+      assert.equal(
+        (await session.analyzeFile(fileName)).diagnostics.some(
+          (d) => d.targetTypeText === 'number'
+        ),
+        true
+      );
+    }
+  );
+
   test(`${mode} shares inherited aliases, accessor writes and generic availability`, async (t) => {
     const source =
       imports +
@@ -59,7 +182,29 @@ for (const mode of modes) {
     const propertyOffset = source.indexOf('.quantity') + 2;
     assert.equal(
       (await session.hover(fileName, propertyOffset))?.typeText,
-      'number'
+      'string'
+    );
+    assert.equal(
+      (await session.hoverProperty(fileName, propertyOffset))?.typeText,
+      'string'
+    );
+    const fixed = source.indexOf('.fixed') + 2;
+    assert.equal(
+      (await session.hover(fileName, fixed))?.signature,
+      '(property) readonly .fixed: number'
+    );
+    assert.equal(
+      (await session.hoverProperty(fileName, fixed))?.readonly,
+      true
+    );
+    const unmapped = source.indexOf('.value') + 2;
+    assert.equal(
+      (await session.hoverProperty(fileName, unmapped))?.readonly,
+      undefined
+    );
+    assert.equal(
+      (await session.hover(fileName, unmapped))?.signature,
+      '(property) .value: T'
     );
 
     const aliasOffset = source.indexOf('amount="7"') + 1;

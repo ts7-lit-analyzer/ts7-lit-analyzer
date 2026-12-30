@@ -69,6 +69,53 @@ test('range and position queries reuse references within one snapshot without a 
   );
 });
 
+test('default type text is reused only after resolving a valid native handle', async () => {
+  const source = 'export class A extends HTMLElement { count = 1; run() {} }';
+  await withSemanticTestProgram(
+    {[fileName]: source},
+    async ({program, snapshotId}) => {
+      const {semantics, collector} = createSnapshotServices({
+        program,
+        project,
+        snapshotId,
+      });
+      const [a] = await collector.collectSourceFile(fileName);
+      const count = a.members.find((member) => member.memberName === 'count')!;
+      const method = a.members.find((member) => member.memberName === 'run')!;
+      assert.ok(count.type && count.writeType && method.signature);
+      assert.notEqual(count.type, count.writeType);
+      const type = await semantics.resolveType(count.writeType);
+      assert.equal(await semantics.resolveType(count.type), type);
+
+      // Default formatting is separate from the contextual text collected above.
+      const display = vi.spyOn(semantics.checker, 'typeToString');
+      display.mockRejectedValueOnce(new Error('display failed'));
+      await assert.rejects(
+        semantics.getTypeText(count.writeType),
+        /display failed/
+      );
+      assert.equal(await semantics.getTypeText(count.writeType), 'number');
+      assert.equal(await semantics.getTypeText(count.writeType), 'number');
+      assert.equal(await semantics.getTypeText(count.type), 'number');
+      assert.equal(display.mock.calls.length, 2);
+      await assert.rejects(
+        semantics.getTypeText(method.signature),
+        /identify a type/
+      );
+      await assert.rejects(
+        semantics.getTypeText({...count.writeType, projectId: 'foreign'}),
+        /different project or snapshot/
+      );
+
+      // Even if the checker supplies the same object, a new owner starts empty.
+      const fresh = new SnapshotSemantics({program, project, snapshotId});
+      const reference = fresh.handles.storeSnapshotType(type);
+      assert.equal(await fresh.getTypeText(reference), 'number');
+      assert.equal(display.mock.calls.length, 3);
+    }
+  );
+});
+
 test('registered expression nodes need no repeat source lookup in the same snapshot', async () => {
   const text = 'const value = 1;';
   await withSemanticTestProgram(

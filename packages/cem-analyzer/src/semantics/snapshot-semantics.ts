@@ -25,6 +25,7 @@ export class SnapshotSemantics {
   readonly project: ProjectIdentity;
   readonly snapshotId: string;
   readonly handles: SemanticHandleStore;
+  private readonly defaultTypeText = new WeakMap<Type, string>();
   private readonly nodesByRange = new Map<string, Map<string, Node>>();
   private readonly fullyIndexedFiles = new Set<string>();
 
@@ -135,7 +136,12 @@ export class SnapshotSemantics {
 
   async getTypeText(reference: SemanticReference): Promise<string> {
     const type = await this.handles.resolveOperationHandle(reference, 'type');
-    return this.checker.typeToString(type);
+    const cached = this.defaultTypeText.get(type);
+    if (cached !== undefined) return cached;
+
+    const text = await this.checker.typeToString(type);
+    this.defaultTypeText.set(type, text);
+    return text;
   }
 }
 

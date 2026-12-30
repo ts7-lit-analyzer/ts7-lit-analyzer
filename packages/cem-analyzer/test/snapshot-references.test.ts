@@ -121,6 +121,8 @@ async function checkSuccessor(
   assert.equal(await session.isAssignable(expression, count), true);
   assert.equal(await session.isAssignable(expression, label.type), true);
   assert.equal(await session.isAssignable(expression, write), false);
+  assert.equal(await session.getTypeText(stale), 'number');
+  assert.equal(await session.getTypeText(write), 'string');
 
   const next = createRegistryView(
     await session.update([
@@ -135,6 +137,7 @@ async function checkSuccessor(
 
   const {collector, semantics} = snapshotState(session);
   const collect = vi.spyOn(collector, 'collectClassSemantics');
+  const display = vi.spyOn(semantics.checker, 'typeToString');
   const invalid = /different project or snapshot/;
   await assert.rejects(session.getTypeText(signature), invalid);
   await assert.rejects(
@@ -175,6 +178,22 @@ async function checkSuccessor(
   );
 
   assert.equal((await method.getParameters())[0].name, 'value');
+  const currentWrite = await semantics.resolveType(write);
+  assert.ok(
+    display.mock.calls.some(
+      ([type, declaration]) => type === currentWrite && !declaration
+    )
+  );
+  display.mockClear();
+  await assert.rejects(
+    session.getTypeText(write, {
+      signal: AbortSignal.abort(new Error('cancelled display')),
+    }),
+    /cancelled display/
+  );
+  assert.equal(await session.getTypeText(write), 'string');
+  assert.equal(display.mock.calls.length, 0);
+  display.mockRestore();
   assert.equal(collect.mock.calls.length, lazyWrite ? 0 : 1);
   collect.mockRestore();
   await assert.rejects(session.getTypeText(expression), invalid);
