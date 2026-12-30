@@ -3,7 +3,15 @@ import {graphUpdate} from '../graph/observed.js';
 import {lookup} from '../graph/lookup.js';
 import {collectSupplementary} from './program.js';
 import {isDeepStrictEqual} from 'node:util';
-import {dirname} from 'node:path';
+import {basename, dirname, relative, sep} from 'node:path';
+import {
+  forwardedName,
+  ownsForwardedClass,
+  plainEdge,
+  plainReference,
+  sameImportedParent,
+  singleStar,
+} from './forwarding.js';
 import {stableBase, type ImportedBase} from './imported-subclasses.js';
 import {InstalledFields, installedFields} from './installed-fields.js';
 import {mixinInput, mixinExports} from './mixin.js';
@@ -71,6 +79,7 @@ interface Runtime {
   info?: ModuleSyntax;
 }
 
+type ForwardingCheck = (tooDeep?: boolean) => boolean;
 interface BaseRoute {
   file: string;
   js: Runtime;
@@ -101,6 +110,19 @@ export class Recovery {
   >();
   readonly owners = new Map<string, Owner>();
   private readonly visitedDeclarations = new Set<string>();
+  private readonly limitedRoots = new Set<string>();
+
+  // An unvisited installed class cannot supply an exhaustive attribute list
+  // after traversal stopped. A verified owner still has its own evidence.
+  limited(file: string) {
+    if (!this.limitedRoots.size || !getImplementationFileName(file))
+      return false;
+    for (let folder = dirname(file); ; folder = dirname(folder)) {
+      if (this.limitedRoots.has(folder)) return true;
+      if (basename(folder) === 'node_modules' || dirname(folder) === folder)
+        return false;
+    }
+  }
   // Both successful and negative mixin decisions depend on the consumer's
   // type environment. Keep file keys, never symbols from a retired checker.
   private readonly checkerSources = new Set<string>();
@@ -112,6 +134,7 @@ export class Recovery {
   private readonly api: API<boolean>;
   private readonly graph: ModuleGraph;
   private readonly conditions: readonly string[];
+  private readonly watchDeclarations: boolean;
   private ready?: Promise<void>;
   private strategies: readonly FrameworkStrategy[] = [];
   private readonly byFile = new Map<string, string[]>();
@@ -120,11 +143,13 @@ export class Recovery {
     graph: ModuleGraph,
     options: MetadataOptions,
     overlays: ReadonlyMap<string, string>,
-    conditions: readonly string[]
+    conditions: readonly string[],
+    watchDeclarations: boolean
   ) {
     this.api = api;
     this.graph = graph;
     this.conditions = conditions;
+    this.watchDeclarations = watchDeclarations;
     this.artifacts = new Artifacts(options, overlays);
   }
 
@@ -302,10 +327,21 @@ export class Recovery {
     // One barrel may expose many names from the same few files. Bound
     // distinct modules and named follow-ups separately from IO and bytes.
     const visitedFiles = new Set<string>();
+    const observeDeclarations = this.watchDeclarations;
+    function reach(root: string, file: string) {
+      if (observeDeclarations && declarations.has(file))
+        store.watchDeclaration(root, file);
+      visitedFiles.add(file);
+    }
     const seen = new Set<string>();
-    const exhausted = (file: string) =>
-      seen.size >= 4096 ||
-      (visitedFiles.size >= 512 && !visitedFiles.has(file));
+    const limitedRoots = this.limitedRoots;
+    const exhausted = (file: string, root?: string) => {
+      const stopped =
+        seen.size >= 4096 ||
+        (visitedFiles.size >= 512 && !visitedFiles.has(file));
+      if (stopped && root) limitedRoots.add(root);
+      return stopped;
+    };
     const conditions = this.conditions;
     const blocked: Runtime = {status: 'blocked'};
     const missing: Runtime = {status: 'absent'};
@@ -398,7 +434,9 @@ export class Recovery {
       const key = JSON.stringify(['mixin', target, name]);
       if (!seen.has(key)) {
         if (exhausted(target)) return;
-        visitedFiles.add(target);
+        // A helper can be imported from another package. The resolver has
+        // identified its exact declaration, not a package tree to explore.
+        reach(dirname(target), target);
         seen.add(key);
       }
       visited.add(target);
@@ -451,6 +489,80 @@ export class Recovery {
       );
     }
 
+    function installedPair(
+      root: string,
+      file: string,
+      js: Runtime
+    ): js is Runtime & {path: string; info: ModuleSyntax} {
+      // The package itself can be linked. Do not follow a second link
+      // between the requested declaration and the implementation.
+      return (
+        !!js.info &&
+        js.path === js.info.file.fileName &&
+        js.path === getImplementationFileName(file) &&
+        !relative(root, file).split(sep).includes('node_modules') &&
+        store.identity(root, file) === file
+      );
+    }
+
+    async function namedStar(
+      root: string,
+      {file, js, depth}: BaseRoute,
+      star: Pick<NamedImport, 'from' | 'position'>,
+      eligible: ForwardingCheck,
+      only?: string
+    ) {
+      if (!js.info) return;
+      const name = forwardedName(js.info, star.from);
+      if (
+        !name ||
+        (only !== undefined && name !== only) ||
+        !eligible(depth >= 24) ||
+        !installedPair(root, file, js)
+      )
+        return;
+      const leaf = declarationEdge(file, {...star, name})?.resolvedFileName;
+      const path = local(root, dirname(js.path), star.from);
+      if (
+        !leaf ||
+        !path ||
+        getImplementationFileName(leaf) !== path ||
+        exhausted(leaf, root)
+      )
+        return;
+      reach(root, leaf);
+      const dts = declared(leaf);
+      if (!ownsForwardedClass(dts, name)) return;
+
+      // A rejected leaf must never contribute registrations or metadata
+      // to another owner in the supplementary program.
+      const candidate = await load(root, path, 'evidence');
+      if (
+        !installedPair(root, leaf, candidate) ||
+        !ownsForwardedClass(candidate.info, name)
+      )
+        return;
+      const jsInfo = candidate.info;
+      const base = dts.bases.get(name);
+      if (!base || dts.unsafe.has(base)) return;
+      const intersection = dts.intersections.get(base);
+      const parent = intersection ? dts.bases.get(base) : base;
+      if (!parent) return;
+      const actual = intersection
+        ? await mixinInput(
+            checker,
+            intersection,
+            jsInfo.classes.get(name)!,
+            jsInfo,
+            signatureFor,
+            checkerSources
+          )
+        : jsInfo.bases.get(name);
+      if (!actual || !sameImportedParent(dts, jsInfo, parent, actual)) return;
+      if (exhausted(leaf, root)) return;
+      return {file: leaf, name, path, info: candidate.info};
+    }
+
     async function flattenedBase(
       root: string,
       source: BaseRoute,
@@ -458,7 +570,8 @@ export class Recovery {
       imported: NamedImport,
       route: string,
       directHeritage: boolean,
-      importedSubclass: ImportedBase | undefined
+      importedSubclass: ImportedBase | undefined,
+      eligible: ForwardingCheck
     ): Promise<BaseRoute | undefined> {
       const {file, js, depth} = source;
       const {from, name} = imported;
@@ -467,12 +580,51 @@ export class Recovery {
         return;
       }
 
-      if (depth >= 24 || exhausted(barrelFile)) {
+      if (depth + 2 > 24) {
+        limitedRoots.add(root);
+        eligible(true);
         return;
       }
-      visitedFiles.add(barrelFile);
-      const declaration = valueExport(declared(barrelFile), name);
+      if (exhausted(barrelFile, root)) return;
+      reach(root, barrelFile);
+      const dts = declared(barrelFile);
+      const declaration = valueExport(dts, name);
       const target = local(root, dirname(js.path), route);
+      const star = loaded && !declaration && singleStar(dts);
+      if (star) {
+        const path = local(root, dirname(js.path), from);
+        if (
+          !path ||
+          !/^\.\.?\//.test(from) ||
+          !/^\.\.?\//.test(route) ||
+          getImplementationFileName(barrelFile) !== path ||
+          !js.info ||
+          !plainEdge(js.info, from, 'effect')
+        )
+          return;
+        const barrel = await load(root, path, 'evidence');
+        const owner = await namedStar(
+          root,
+          {file: barrelFile, js: barrel, depth: depth + 1},
+          star,
+          eligible,
+          name
+        );
+        if (
+          !owner ||
+          owner.path !== target ||
+          (importedSubclass && !stableBase(owner.info, name, importedSubclass))
+        )
+          return;
+        // The entire barrel is a single re-export. Both runtime imports
+        // now reach this exact class and no other owner can be forwarded.
+        await load(root, path);
+        return {
+          file: owner.file,
+          js: await load(root, owner.path),
+          depth: depth + 2,
+        };
+      }
       if (
         !target ||
         !declaration?.from?.startsWith('.') ||
@@ -499,8 +651,7 @@ export class Recovery {
       const leaf = declarationEdge(barrelFile, declaration)?.resolvedFileName;
       if (
         !leaf ||
-        depth + 2 > 24 ||
-        exhausted(leaf) ||
+        exhausted(leaf, root) ||
         getImplementationFileName(barrelFile) !==
           local(root, dirname(file), from) ||
         getImplementationFileName(leaf) !==
@@ -508,6 +659,7 @@ export class Recovery {
       ) {
         return;
       }
+      reach(root, leaf);
       const owner = exportedClass(declared(leaf), name);
       if (!owner) {
         return;
@@ -535,19 +687,38 @@ export class Recovery {
       return {file: leaf, js: implementation, depth: depth + 2};
     }
 
+    // Check declaration identities lazily, only for routes leading to a
+    // named star. A rejected wrapper must not suppress a later valid route.
+    const rejectedRoutes = new Map<string, number>();
     async function visit(
       root: string,
       file: string,
       js: Runtime,
       depth: number,
       only?: string,
-      localBase = false
+      localBase = false,
+      via: ForwardingCheck = () => true
     ): Promise<void> {
-      if (depth > 24 || exhausted(file)) return;
+      if (depth > 24 || exhausted(file)) {
+        limitedRoots.add(root);
+        if (depth > 24) via(true);
+        return;
+      }
       const key = JSON.stringify([file, js.path, js.status, only, localBase]);
-      if (seen.has(key)) return;
-      seen.add(key);
-      visitedFiles.add(file);
+      const eligible: ForwardingCheck = (tooDeep) => {
+        if (tooDeep) limitedRoots.add(root);
+        if (via(tooDeep) && !tooDeep && installedPair(root, file, js))
+          return true;
+        rejectedRoutes.set(key, tooDeep ? depth : Infinity);
+        return false;
+      };
+      if (seen.has(key)) {
+        const bound = rejectedRoutes.get(key);
+        if (bound === undefined || depth >= bound || !eligible()) return;
+        rejectedRoutes.delete(key);
+        seen.add(JSON.stringify(['retry', key, depth]));
+      } else seen.add(key);
+      reach(root, file);
       const dts = declared(file);
       if (!dts) return;
       const dependency = (specifier: string) =>
@@ -584,7 +755,12 @@ export class Recovery {
                 : undefined
             ),
             depth + 1,
-            ref.name
+            ref.name,
+            false,
+            (limit) =>
+              plainReference(dts, valueExport(dts, exported)) &&
+              plainReference(js.info, valueExport(js.info, exported)) &&
+              eligible(limit)
           );
           continue;
         }
@@ -686,7 +862,8 @@ export class Recovery {
             ambiguous ? blocked : js,
             depth + 1,
             parent,
-            true
+            true,
+            eligible
           );
         } else if (imp?.from.startsWith('.')) {
           const next = local(root, dirname(file), imp.from)
@@ -703,7 +880,11 @@ export class Recovery {
                 imp,
                 route,
                 parent === base,
-                importedSubclass
+                importedSubclass,
+                (limit) =>
+                  plainReference(dts, imp) &&
+                  plainReference(js.info, actual) &&
+                  eligible(limit)
               );
             }
             if (!target) {
@@ -727,7 +908,15 @@ export class Recovery {
               )
                 ambiguous = true;
             }
-            await visit(root, target.file, target.js, target.depth, imp.name);
+            await visit(
+              root,
+              target.file,
+              target.js,
+              target.depth,
+              imp.name,
+              false,
+              eligible
+            );
           }
         } else if (imp?.from && !imp.from.startsWith('.') && !ambiguous) {
           if (
@@ -741,7 +930,10 @@ export class Recovery {
           }
         }
         // Keep a gap only if no other entry independently reaches this owner.
-        if (js.status === 'blocked' && !js.path) {
+        if (
+          (js.status === 'blocked' && !js.path) ||
+          (ambiguous && rejectedRoutes.has(key))
+        ) {
           unverified.set(evidence.id, {
             root,
             fragment: createFragment(evidence),
@@ -827,7 +1019,14 @@ export class Recovery {
             js,
             js.info?.sideEffects.includes(from) ? from : undefined
           ),
-          depth + 1
+          depth + 1,
+          undefined,
+          false,
+          (limit) =>
+            !!js.info &&
+            plainEdge(js.info, from, 'effect') &&
+            plainEdge(dts, from, 'effect') &&
+            eligible(limit)
         );
       }
       for (const from of dts.stars) {
@@ -835,12 +1034,38 @@ export class Recovery {
         if (!next || !from.startsWith('.') || !local(root, dirname(file), from))
           continue;
         const runtimeFrom = js.info?.stars.includes(from) ? from : undefined;
+        const star = !runtimeFrom && singleStar(dts);
+        if (star) {
+          const owner = await namedStar(
+            root,
+            {file, js, depth},
+            star,
+            eligible,
+            only
+          );
+          if (owner) {
+            await visit(
+              root,
+              owner.file,
+              await load(root, owner.path),
+              depth + 1,
+              owner.name
+            );
+            continue;
+          }
+        }
         await visit(
           root,
           next,
           await follow(root, js, runtimeFrom),
           depth + 1,
-          only
+          only,
+          false,
+          (limit) =>
+            !!js.info &&
+            plainEdge(js.info, from, 'star') &&
+            plainEdge(dts, from, 'star') &&
+            eligible(limit)
         );
       }
     }
@@ -856,13 +1081,15 @@ export class Recovery {
         edge.implementationFileName ||
         !edge.resolutionInputs?.length ||
         edge.moduleSpecifier.startsWith('.') ||
-        depth > 24 ||
-        exhausted(file) ||
         strategies.some((strategy) =>
           strategy.isFrameworkModule?.(edge.moduleSpecifier)
         )
       )
         return;
+      if (depth > 24 || exhausted(file)) {
+        limitedRoots.add(dirname(edge.resolutionInputs[0]));
+        return;
+      }
       const info = declared(file);
       if (
         !info ||

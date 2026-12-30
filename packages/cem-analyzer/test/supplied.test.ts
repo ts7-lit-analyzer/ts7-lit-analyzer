@@ -4667,3 +4667,35 @@ test('one installed package search lives exactly as long as its directory has an
   assert.ok(observedResolutions(current).paths.includes(manifest));
   assert.ok(!first.paths.includes(manifest));
 });
+
+test('only the supplier can publish a changed installed declaration', async (t) => {
+  const files = inputs();
+  const file = '/src/node_modules/controls/index.d.ts';
+  const declaration =
+    "export declare class Panel extends HTMLElement {count:number} declare global {interface HTMLElementTagNameMap {'x-panel':Panel}}";
+  files.set(
+    '/src/node_modules/controls/package.json',
+    JSON.stringify({name: 'controls', version: '1.0.0', types: './index.d.ts'})
+  );
+  files.set(file, declaration);
+  files.set(a, "import 'controls';\n" + consumer);
+  const {context, session, refresh, compare} = await setup(t, files);
+  const current = context.supplied!;
+  const record = byTag(await session.collect(), 'x-panel');
+  const id = record.declarationEvidence.id;
+  await session.enrich([id]);
+  const count = async () => (await session.getMemberType(id, 'count'))?.text;
+  assert.equal(await count(), 'number');
+  files.set(file, declaration.replace('count:number', 'count:string'));
+  await assert.rejects(session.update([]), /supplied program/);
+  await assert.rejects(
+    session.update([{fileName: a, text: consumer}]),
+    /supplied program/
+  );
+  assert.equal(context.supplied, current);
+  assert.equal(await count(), 'number');
+  await refresh();
+  assert.notEqual(context.supplied!.snapshot, current.snapshot);
+  await compare();
+  assert.equal(await count(), 'string');
+});
