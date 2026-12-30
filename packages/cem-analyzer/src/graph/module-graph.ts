@@ -429,7 +429,12 @@ export async function buildModuleGraph(
     const modules = new Map<string, ModuleRecord>();
     const packageHints = new Map<string, PackageHint>();
     let programRootCount = includedRoots.size;
-    let available: Set<string> | undefined;
+    // Promoting a root can reset a JavaScript import depth limit. Without
+    // automatic inclusion there is no transitive closure to reuse.
+    const canDefer =
+      !options.compilerOptions.noResolve &&
+      !options.compilerOptions.maxNodeModuleJsDepth;
+    let membership: {sources: Set<string>; complete: boolean} | undefined;
     const queued = new Set(rootFiles);
     let moduleResolutionFallbackCount = 0;
     let pending = [...rootFiles];
@@ -454,20 +459,20 @@ export async function buildModuleGraph(
         fresh.length &&
         includedRoots.size !== programRootCount
       ) {
-        // A cold program can already contain the whole import closure.
-        // Defer root promotion for existing members until an input is
-        // missing or the final ordered roots are required. The same proof
-        // avoids repeatedly installing an immutable declaration layer.
-        if (!options.previous || current.leaves?.size) {
-          available ??= new Set(
+        // A replayed sibling can supply ambient declarations to a fresh
+        // importer. Check all proposed roots once per native program, then
+        // extend the proof as more dependencies become reachable.
+        if (canDefer && !membership) {
+          const sources = new Set(
             await current.project.program.getSourceFileNames()
           );
+          membership = {sources, complete: includedRoots.isSubsetOf(sources)};
         }
-        if (!available || fresh.some((file) => !available?.has(file))) {
+        if (!membership?.complete) {
           const next = await options.reload([...includedRoots], current);
           await retire(current.snapshot);
           current = next;
-          available = undefined;
+          membership = undefined;
           programRootCount = includedRoots.size;
         }
       }
@@ -705,7 +710,11 @@ export async function buildModuleGraph(
               : {}),
           });
         }
-        includedRoots.add(canonicalFileName);
+        if (!includedRoots.has(canonicalFileName)) {
+          includedRoots.add(canonicalFileName);
+          if (membership && !membership.sources.has(canonicalFileName))
+            membership.complete = false;
+        }
         if (!queued.has(canonicalFileName)) {
           queued.add(canonicalFileName);
           nextPending.push(canonicalFileName);
