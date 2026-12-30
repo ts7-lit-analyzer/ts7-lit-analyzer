@@ -22,7 +22,7 @@ import {
 import type {BindingContext} from '../binding-context.js';
 import {directiveExport} from './lit-exports.js';
 import {directLitSignature} from './nodes.js';
-import {matchesDirectiveResult} from './rendering.js';
+import {matchingDirectiveInstance} from './rendering.js';
 
 /** The empty DirectiveResult interface can absorb a primitive in a conditional. */
 export async function referenceAlternative(
@@ -79,7 +79,7 @@ export async function referenceAlternative(
     const wrapper = await checker.getTypeAtLocation(call);
     if (
       wrapper.id !== (await signature.getReturnType()).id ||
-      !(await matchesDirectiveResult(checker, symbol, wrapper))
+      !(await matchingDirectiveInstance(checker, symbol, wrapper))
     ) {
       return;
     }

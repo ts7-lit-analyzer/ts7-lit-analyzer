@@ -38,6 +38,7 @@ interface Child {
 const directiveClasses = new Map([
   ['cache', 'CacheDirective'],
   ['ref', 'RefDirective'],
+  ['guard', 'GuardDirective'],
   ['keyed', 'Keyed'],
   ['until', 'UntilDirective'],
 ]);
@@ -123,7 +124,7 @@ export async function renderingChildren(
     return mappedChildren(checker, signature, args);
   }
 
-  if (!(await matchesDirectiveResult(checker, symbol, result))) {
+  if (!(await matchingDirectiveInstance(checker, symbol, result))) {
     return;
   }
 
@@ -136,7 +137,7 @@ export async function renderingChildren(
 }
 
 /** Instantiated constructors can have synthetic symbols. Their instances retain the class. */
-export async function matchesDirectiveResult(
+export async function matchingDirectiveInstance(
   checker: Checker,
   helper: Symbol,
   result: Type
@@ -153,7 +154,7 @@ export async function matchesDirectiveResult(
         'directive.d.ts'
       )
   ) {
-    return false;
+    return;
   }
 
   const instance = await directiveInstance(checker, result);
@@ -164,7 +165,7 @@ export async function matchesDirectiveResult(
     !(implementation.flags & SymbolFlags.Class) ||
     implementation.valueDeclaration?.path !== helper.valueDeclaration?.path
   ) {
-    return false;
+    return;
   }
 
   const owner = await helper.getParent();
@@ -174,14 +175,14 @@ export async function matchesDirectiveResult(
       (entry) => entry.name === implementation.name
     );
   if (!exported) {
-    return false;
+    return;
   }
 
   const target =
     exported.flags & SymbolFlags.Alias
       ? await checker.getAliasedSymbol(exported)
       : exported;
-  return target.id === implementation.id;
+  return target.id === implementation.id ? instance : undefined;
 }
 
 export async function directiveInstance(checker: Checker, type: Type) {

@@ -1732,3 +1732,83 @@ test('Lit placement uses the resolved package name of the declaration', (t) => {
     /real\.ts:3:11–3:16  error .*\(no-invalid-directive-binding\)/
   );
 });
+
+test('guard writes, placement and uncertain outputs use distinct exit policies', (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  symlinkSync(
+    join(import.meta.dirname, '../../../tests/fixtures/reference/node_modules'),
+    join(root, 'node_modules'),
+    'dir'
+  );
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  write('package.json', '{"type":"module"}');
+  const source = (...lines: string[]) =>
+    [
+      "import {html,noChange} from 'lit';",
+      "import {guard} from 'lit/directives/guard.js';",
+      "import {ref} from 'lit/directives/ref.js';",
+      ...lines,
+    ].join('\n');
+  write(
+    'good.ts',
+    source(
+      'html`<input .value=${guard([], () => noChange)}>`;',
+      "html`<input .value=${guard([], () => 'ok')}>`;",
+      'html`<div>${guard([], () => html`ok`)}</div>`;'
+    )
+  );
+  write(
+    'bad.ts',
+    source(
+      'html`<input .value=${guard([], () => 1)}>`;',
+      'html`<div>${guard([], () => ref())}</div>`;'
+    )
+  );
+  write(
+    'unknown.ts',
+    source(
+      'declare const data: unknown;',
+      'html`<div>${guard([], () => data)}</div>`;',
+      "declare const opaque: import('lit/directive.js').DirectiveResult;",
+      'html`<div>${guard([], () => opaque)}</div>`;'
+    )
+  );
+  const flags = [
+    '--strict',
+    '--no-color',
+    '--format',
+    'list',
+    '--show-incomplete',
+  ];
+  for (const fail of [false, true]) {
+    const args = fail ? [...flags, '--fail-on-incomplete'] : flags;
+    assert.equal(
+      check(root, 0, ...args, 'good.ts').trim(),
+      'Checked 1 file. 0 errors.'
+    );
+    const errors = check(root, 1, ...args, 'bad.ts');
+    assert.match(
+      errors,
+      /bad\.ts:4:14–4:19  error .*\(no-incompatible-type-binding\)/
+    );
+    assert.match(
+      errors,
+      /bad\.ts:5:13–5:35  error .*\(no-invalid-directive-binding\)/
+    );
+    assert.doesNotMatch(errors, /Incomplete coverage/);
+    const detail = check(root, fail ? 1 : 0, ...args, 'unknown.ts');
+    assert.match(detail, /Incomplete coverage — 2 issues/);
+    assert.match(
+      detail,
+      /unknown\.ts:7:13–7:36  issue .*\(unsupported-lit-binding-value\)/
+    );
+    assert.match(
+      detail,
+      /unknown\.ts:5:13–5:34  issue .*\(binding-type-unavailable\)/
+    );
+    assert.match(detail, /0 errors/);
+  }
+});
