@@ -48,6 +48,10 @@ interface ArtifactRead {
   savedStamp?: string;
   result: Artifact;
 }
+interface DeclarationRevision {
+  root: string;
+  stamp: string | undefined;
+}
 interface Observation {
   root: string;
   identity?: string | null;
@@ -138,7 +142,7 @@ function inspect(
   path: string,
   overlays: ArtifactOverlays,
   options: MetadataOptions,
-  kind: ArtifactKind | 'identity'
+  kind: ArtifactKind | 'identity' | 'declaration'
 ) {
   if (!inside(root, path)) return;
   try {
@@ -158,6 +162,11 @@ function inspect(
     if (options.allowRead?.(file) === false) return {stamp: 'denied'};
     if (kind === 'identity') {
       return statSync(file).isFile() ? {file, stamp: file} : undefined;
+    }
+    if (kind === 'declaration') {
+      const stat = statSync(file, {bigint: true});
+      if (!stat.isFile() || file !== path) return;
+      return {file, stamp: diskStamp(file, stat)};
     }
 
     const input = overlays.get(file);
@@ -243,6 +252,71 @@ export class Artifacts {
         const result = observation[kind]?.result;
         if (result?.status === 'read') result.text = '';
       }
+    }
+  }
+
+  // Declarations are already part of the consumer program. Record file
+  // revisions only, never read their text or add it to the JS program.
+  private readonly declarations = new Map<string, DeclarationRevision>();
+  private untracked = false;
+
+  private revision(root: string, path: string) {
+    countWork('artifactChecks');
+    const info = inspect(
+      root,
+      path,
+      this.overlays,
+      this.options,
+      'declaration'
+    );
+    if (info?.stamp === 'denied') return;
+    return info?.stamp;
+  }
+
+  watchDeclaration(root: string, path: string) {
+    if (this.declarations.has(path)) return;
+    if (this.declarations.size >= 512) {
+      this.untracked = true;
+      return;
+    }
+    this.declarations.set(path, {root, stamp: this.revision(root, path)});
+  }
+
+  declarationRefresh() {
+    let rebuild = this.untracked;
+    const revisions = new Map<string, DeclarationRevision>();
+    for (const [path, {root, stamp}] of this.declarations) {
+      const current = this.revision(root, path);
+      if (!stamp || stamp !== current) rebuild = true;
+      revisions.set(path, {root, stamp: current});
+    }
+    return {rebuild, revisions};
+  }
+
+  // A deleted declaration can disappear from the new resolution graph.
+  // Retain negative evidence for restoration, not the retired package tree.
+  confirmDeclarations(revisions: ReadonlyMap<string, DeclarationRevision>) {
+    const confirm = (path: string, {root, stamp}: DeclarationRevision) => {
+      if (stamp !== this.revision(root, path))
+        throw new DOMException(
+          'Installed declaration changed during discovery.',
+          'AbortError'
+        );
+    };
+    for (const [path, input] of revisions) confirm(path, input);
+    for (const [path, input] of this.declarations)
+      if (!revisions.has(path)) confirm(path, input);
+    for (const [path, input] of revisions) {
+      if (
+        this.declarations.has(path) ||
+        (input.stamp && input.stamp !== 'absent')
+      )
+        continue;
+      if (this.declarations.size >= 512) {
+        this.untracked = true;
+        return;
+      }
+      this.declarations.set(path, input);
     }
   }
 

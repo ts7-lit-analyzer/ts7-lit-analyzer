@@ -897,11 +897,13 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       overlays,
       removedFileNames
     );
+    const {revisions, rebuild} =
+      previous.recovery.artifacts.declarationRefresh();
     this.baseDocumentationCache.invalidate(changedFiles);
     let next: SessionState | undefined;
     try {
       next = await this.buildSnapshot({
-        previous: removedFileNames.length > 0 ? undefined : previous,
+        previous: rebuild || removedFileNames.length > 0 ? undefined : previous,
         changedFiles,
         options,
         overlays: nextOverlays,
@@ -911,15 +913,17 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       )
         ? manifestChanges(previous.graph, next.graph, changedFiles)
         : undefined;
-      const cache = redirected
-        ? new BaseDocumentationCache()
-        : this.baseDocumentationCache;
+      const cache =
+        redirected || rebuild
+          ? new BaseDocumentationCache()
+          : this.baseDocumentationCache;
       next.result = await createDiscoveryResult(
         this.generation + 1,
         next.graph,
         [...nextOverlays.keys()],
         next,
-        previous.result &&
+        !rebuild &&
+          previous.result &&
           previous.recovery.retainsProof(next.recovery) &&
           previous.recovery.artifacts.current(nextOverlays)
           ? {
@@ -935,6 +939,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
           : undefined,
         {baseDocumentationCache: cache}
       );
+      next.recovery.artifacts.confirmDeclarations(revisions);
       assertNotCancelled(options);
       this.baseDocumentationCache = cache;
       this.replaceOverlays(nextOverlays);
@@ -1175,11 +1180,13 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       overlays,
       removed
     );
+    const {revisions, rebuild} =
+      previous.recovery.artifacts.declarationRefresh();
     this.baseDocumentationCache.invalidate(changedFiles);
     let next: SessionState | undefined;
     try {
       next = await this.buildSnapshot({
-        previous: removed.length > 0 ? undefined : previous,
+        previous: rebuild || removed.length > 0 ? undefined : previous,
         changedFiles,
         options,
         overlays: nextOverlays,
@@ -1187,7 +1194,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       next.index = new RegistrationIndex();
       await this.refreshIndex(
         next,
-        removed.length ? undefined : previous,
+        removed.length || rebuild ? undefined : previous,
         changedFiles
       );
       const graph = previous.indexGraph ?? previous.graph;
@@ -1226,18 +1233,24 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
         }
         this.baseDocumentationCache.invalidate(affectedFiles);
       }
-      assertNotCancelled(options);
-      // Template source membership excludes explicit package roots.
-      this.registry.retainScope(new Set(next.graph.rootFiles));
       if (
-        !previous.recovery.retainsProof(next.recovery) ||
-        !previous.recovery.artifacts.current(nextOverlays)
+        !rebuild &&
+        (!previous.recovery.retainsProof(next.recovery) ||
+          !previous.recovery.artifacts.current(nextOverlays))
       ) {
         for (const owner of previous.recovery.owners.values())
           affectedFiles.add(owner.fragment.declaration.fileName);
       }
+      next.recovery.artifacts.confirmDeclarations(revisions);
+      assertNotCancelled(options);
+      if (rebuild) this.baseDocumentationCache = new BaseDocumentationCache();
+      // Template source membership excludes explicit package roots.
+      this.registry.retainScope(new Set(next.graph.rootFiles));
       this.registry.invalidateAffected(affectedFiles);
-      this.registry.retainIndexed(next.index, previous.index);
+      this.registry.retainIndexed(
+        next.index,
+        rebuild ? undefined : previous.index
+      );
       this.lazyQueries.registerSuccessors(next, this.registry.enrichedIds());
       this.replaceOverlays(nextOverlays);
       this.state = next;

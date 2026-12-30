@@ -471,7 +471,8 @@ export class SnapshotFactory {
           ? []
           : ['node']),
         ...(this.configuration.compiler.customConditions ?? []),
-      ]
+      ],
+      !this.context.supplied
     );
   }
 

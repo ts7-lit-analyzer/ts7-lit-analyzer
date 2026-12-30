@@ -18,14 +18,17 @@ export function bind(
 ) {
   const owners = recovery.owners;
   const receiver = owners.get(record.declarationEvidence.id);
-  if (!owners.size) return;
+  const limited =
+    !receiver && recovery.limited(record.declarationEvidence.fileName);
+  if (!owners.size && !limited) return;
   const evidence: BindingEvidence[] = [];
   const declaration = record.declaration;
   const attributes = declaration.attributes ?? [];
   const displaced = new Set<string>();
   const claims: Attribute[] = [];
   let incomplete =
-    !!receiver && (receiver.status !== 'read' || !!receiver.ambiguous);
+    limited ||
+    (!!receiver && (receiver.status !== 'read' || !!receiver.ambiguous));
   const lineage = new Set([record.declarationEvidence.id, ...bases]);
   const configurations = record.memberConfigurations ?? [];
   const scoped =

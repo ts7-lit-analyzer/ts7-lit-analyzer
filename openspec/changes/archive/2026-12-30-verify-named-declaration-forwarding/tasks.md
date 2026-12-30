@@ -1,0 +1,6 @@
+# Tasks
+
+- [x] 1.1 Reproduce the lost direct and inherited aliases with installed declarations and JavaScript. Record cold and unchanged work and a reversible edit before changing discovery.
+- [x] 1.2 Implement the shared proof with exact edge, owner, path and budget checks. Test valid and invalid writes, disabled, readonly and custom converter controls, denied or redirected inputs, unrelated facts, ambiguity, extra statements, renamed imports, type-only stars, import attributes, a second exported class and skipped barrels.
+- [x] 1.3 Verify the absence of registration from rejected evidence, independent imports in both orders, a supported package link, file and directory redirects, JavaScript-only changes, restoration and unchanged reads. Compare eager and lazy sessions with fresh results. Verify independent entry points at the depth limit, direct import attributes and mixed bases.
+- [x] 1.4 Reproduce a deleted declaration on matching and reduced barrels. Compare an explicit owned refresh with fresh analysis in both modes on replacement, removal and restoration, preserving overlays and bounded reuse. Exercise concurrent template and declaration edits, temporary permission loss, cancellation and rollback. Run discovery, shared integration and applicable quality checks with strict specification validation. Compare focused work after the change.
