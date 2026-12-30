@@ -1,9 +1,10 @@
 import {countWork} from '../work.js';
+import {affectedRoot, declarationLimit} from './declaration-overflow.js';
 import {graphUpdate} from '../graph/observed.js';
 import {lookup} from '../graph/lookup.js';
 import {collectSupplementary} from './program.js';
 import {isDeepStrictEqual} from 'node:util';
-import {basename, dirname, relative, sep} from 'node:path';
+import {dirname, relative, sep} from 'node:path';
 import {
   forwardedName,
   ownsForwardedClass,
@@ -112,17 +113,22 @@ export class Recovery {
   private readonly visitedDeclarations = new Set<string>();
   private readonly limitedRoots = new Set<string>();
 
-  // An unvisited installed class cannot supply an exhaustive attribute list
-  // after traversal stopped. A verified owner still has its own evidence.
-  limited(file: string) {
-    if (!this.limitedRoots.size || !getImplementationFileName(file))
-      return false;
-    for (let folder = dirname(file); ; folder = dirname(folder)) {
-      if (this.limitedRoots.has(folder)) return true;
-      if (basename(folder) === 'node_modules' || dirname(folder) === folder)
-        return false;
-    }
+  get hasBindingEvidence() {
+    return this.owners.size > 0 || this.limitedRoots.size > 0;
   }
+
+  // Unvisited receivers and bases can still supply types. Observe their
+  // declarations when used, without following any more runtime routes.
+  observeLimitedDeclaration(id: string) {
+    if (!this.limitedRoots.size) return false;
+    const file = id.slice(0, id.lastIndexOf('#'));
+    if (!getImplementationFileName(file)) return false;
+    const root = affectedRoot(this.limitedRoots, file);
+    if (!root) return false;
+    if (this.watchDeclarations) this.artifacts.watchDeclaration(root, file);
+    return true;
+  }
+
   // Both successful and negative mixin decisions depend on the consumer's
   // type environment. Keep file keys, never symbols from a retired checker.
   private readonly checkerSources = new Set<string>();
@@ -333,12 +339,27 @@ export class Recovery {
         store.watchDeclaration(root, file);
       visitedFiles.add(file);
     }
+    const maxVisits = 4096;
     const seen = new Set<string>();
     const limitedRoots = this.limitedRoots;
+    const deferred = new Map<
+      string,
+      {root: string; file: string; name: string; depth: number}
+    >();
+    // An erased name can only yield negative evidence here. Leave room
+    // for independent value routes within the same scan and visit limits.
+    function defer(root: string, file: string, name: string, depth: number) {
+      const key = JSON.stringify([root, file, name]);
+      const prior = deferred.get(key);
+      if (prior) prior.depth = Math.min(prior.depth, depth);
+      else if (deferred.size < maxVisits)
+        deferred.set(key, {root, file, name, depth});
+      else limitedRoots.add(root);
+    }
     const exhausted = (file: string, root?: string) => {
       const stopped =
-        seen.size >= 4096 ||
-        (visitedFiles.size >= 512 && !visitedFiles.has(file));
+        seen.size >= maxVisits ||
+        (visitedFiles.size >= declarationLimit && !visitedFiles.has(file));
       if (stopped && root) limitedRoots.add(root);
       return stopped;
     };
@@ -744,6 +765,10 @@ export class Recovery {
             !local(root, dirname(file), ref.from)
           )
             continue;
+          if (js.info && ref.typeOnly && !target) {
+            defer(root, next, ref.name, depth + 1);
+            continue;
+          }
           await visit(
             root,
             next,
@@ -1130,6 +1155,9 @@ export class Recovery {
           processed.add(key);
           await visitPackage(edge, 0);
         }
+      }
+      for (const {root, file, name, depth} of deferred.values()) {
+        await visit(root, file, blocked, depth, name);
       }
       for (const [id, owner] of unverified) {
         if (!owners.has(id)) owners.set(id, owner);
