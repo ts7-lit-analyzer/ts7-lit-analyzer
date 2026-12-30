@@ -187,6 +187,86 @@ function providerRows(series: Series, side: string) {
   return rows;
 }
 
+function startupTables(series: Series, side: string, markdown: boolean) {
+  const setups: string[][] = [];
+  const phases: string[][] = [];
+  const keys = [
+    'startup',
+    'command',
+    'project',
+    'selection',
+    'preflight',
+    'program',
+    'membership',
+    'build',
+    'admission',
+    'index',
+    'enrichment',
+    'analysis',
+    'render',
+    'cleanup',
+  ];
+  for (const [name, item] of Object.entries(series.observations)) {
+    if (
+      !record(item) ||
+      !record(item.work) ||
+      !record(item.versions) ||
+      !record(item.phases)
+    )
+      continue;
+    const {work, versions, phases: intervals} = item;
+    setups.push(
+      [
+        name,
+        side,
+        versions.node,
+        versions.cli,
+        versions.typescript,
+        item.scans,
+        item.consumerBuilds,
+        work.metadataChecks,
+        work.graphModules,
+        work.indexFiles,
+        work.enriched,
+        work.checkedFiles,
+      ].map(String)
+    );
+    phases.push([
+      name,
+      side,
+      ...keys.map((key) => {
+        const phase = intervals[key];
+        return record(phase) && typeof phase.ms === 'number'
+          ? String(phase.calls) + ' / ' + decimal(phase.ms)
+          : '—';
+      }),
+    ]);
+  }
+  if (!setups.length) return [];
+  return [
+    table(
+      [
+        'Fixture',
+        'Side',
+        'Node',
+        'CLI',
+        'TypeScript',
+        'Full scans',
+        'Programs',
+        'Metadata',
+        'Graph visits',
+        'Indexed',
+        'Enriched',
+        'Checked',
+      ],
+      setups,
+      markdown
+    ),
+    'Separate work process · calls / ms · inclusive spans overlap. Startup includes the observation driver.',
+    table(['Fixture', 'Side', ...keys], phases, markdown),
+  ];
+}
+
 function residentTables(series: Series, side: string, markdown: boolean) {
   const setups: string[][] = [];
   const phases: string[][] = [];
@@ -406,6 +486,23 @@ export function formatted(report: Report, markdown: boolean, verbose: boolean) {
         result.attempts.length > 1 ? 'Series ' + (index + 1) : '',
         head.samples.length || base?.samples.length ? count + ' sessions' : '',
       ];
+      if (name === 'legacy-cli-startup') {
+        const {legacy, ts7} = head.observations;
+        if (record(legacy) && record(ts7))
+          detail.push(
+            'Node ' +
+              ts7.node +
+              ' · legacy ' +
+              legacy.version +
+              ' with TypeScript ' +
+              legacy.typescript +
+              ' · CLI ' +
+              ts7.cli +
+              ' with TypeScript ' +
+              ts7.typescript,
+            'Identical paths and strict profiles. Historical output has no incomplete coverage or revision verdict.'
+          );
+      }
       if (head.observations.vscode)
         detail.push(
           'VS Code ' +
@@ -501,6 +598,8 @@ export function formatted(report: Report, markdown: boolean, verbose: boolean) {
         }
       }
       for (const [side, series] of Object.entries({base, head})) {
+        if (name === 'cli-startup' && series)
+          lines.push(...startupTables(series, side, markdown));
         if (name === 'resident' && series)
           lines.push(...residentTables(series, side, markdown));
         if (series?.growth?.length)

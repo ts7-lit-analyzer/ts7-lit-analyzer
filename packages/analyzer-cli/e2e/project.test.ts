@@ -1134,6 +1134,46 @@ test('unresolved extends fails before selection and preserves the report', async
   }
 });
 
+test('both stopping policies check a registration in an independent unselected root', (t) => {
+  const view = "import {html} from 'lit-html';\n";
+  const cwd = fixture(t, {
+    'tsconfig.json': JSON.stringify({
+      compilerOptions: {module: 'NodeNext', strict: true},
+      files: ['views/a.ts', 'views/b.ts', 'registration/owner.ts'],
+    }),
+    'views/a.ts': view + invalid,
+    'views/b.ts': view + valid,
+    'registration/owner.ts':
+      view +
+      'export class Counter extends HTMLElement { count=0; }' +
+      'customElements.define("counter-element",Counter);' +
+      invalid,
+  });
+  const args = [
+    '--format',
+    'list',
+    '--no-color',
+    '--show-incomplete',
+    'views/b.ts',
+    'views/a.ts',
+  ];
+  for (const fast of [false, true]) {
+    const output = check(cwd, 1, ...args, ...(fast ? ['--fail-fast'] : []));
+    assert.match(
+      output,
+      /views\/a\.ts:2:.*not assignable to 'number'.*no-incompatible-type-binding/
+    );
+    assert.doesNotMatch(output, /owner\.ts|views\/b\.ts|Incomplete coverage/);
+    assert.ok(
+      output.includes(
+        fast
+          ? 'Checked 1 of 2 files (stopped early). 1 error.'
+          : 'Checked 2 files. 1 error.'
+      )
+    );
+  }
+});
+
 test('early stop preserves shared metadata, checked prefixes and disposal', async (t) => {
   const cwd = fixture(t, {
     'views/a.ts': tag + 'html`<late-box .count=${"bad"}></late-box><div>`;',

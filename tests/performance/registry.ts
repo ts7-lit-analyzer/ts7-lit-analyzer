@@ -1,3 +1,4 @@
+import {startup} from './scenarios/startup.js';
 import {resident} from './scenarios/resident.js';
 import {metadata} from './scenarios/metadata.js';
 import {editorConsumers} from './consumers.js';
@@ -61,6 +62,7 @@ export const registry: readonly Scenario[] = [
   },
   metadata,
   {...resident, explicitOnly: true},
+  {...startup, explicitOnly: true},
   {
     name: 'memory',
     product: 'core',

@@ -27,9 +27,11 @@ test('full PR checks cover both products and the large CLI graph even with no af
   expect(selected('packages/cem-analyzer/src/index.ts')).toEqual(names);
   expect(selected('packages/analyzer-core/src/index.ts')).toEqual(names);
   expect(names).not.toContain('legacy-cli-compare');
+  expect(names).not.toContain('legacy-cli-startup');
+  expect(names).not.toContain('cli-startup');
   expect(
     pullRequestSelection(['pnpm-workspace.yaml']).map((item) => item.name)
-  ).not.toContain('resident');
+  ).toEqual(names);
 });
 
 test.each([
@@ -43,7 +45,9 @@ test.each([
     expect(selected(path)).toEqual(
       registry
         .filter(
-          (item) => mandatory.includes(item.name) || item.product === product
+          (item) =>
+            !item.explicitOnly &&
+            (mandatory.includes(item.name) || item.product === product)
         )
         .map((item) => item.name)
     );

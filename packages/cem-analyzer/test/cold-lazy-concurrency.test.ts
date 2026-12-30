@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {test} from 'vitest';
+import {test, vi} from 'vitest';
 
 import type {DiscoveryResult} from '../dist/contracts.js';
 import type {InitialProgramCache} from '../dist/session/initial-program.js';
@@ -451,4 +451,131 @@ test('queued removal drops only the import lost from a multi-root project', asyn
   } finally {
     await session.dispose();
   }
+});
+
+test('cold selection shares one membership scan while checking individual source eligibility', async (t) => {
+  const session = await createDiscoverySession(options(true));
+  t.onTestFinished(() => session.dispose());
+  const {snapshots} = session as unknown as {snapshots: SnapshotFactory};
+  const scan = vi.spyOn(snapshots, 'sourceFiles');
+  const results = await Promise.all(
+    [
+      fileName,
+      '/virtual/views/../root.ts',
+      localFile,
+      '/virtual/missing.ts',
+      '/virtual/node_modules/dep/index.ts',
+    ].map((name) => session.validateProjectSourceFile(name))
+  );
+  assert.deepEqual(results, [true, true, true, false, false]);
+  const {program} = scan.mock.calls[0][0].project;
+  const lib = (await program.getSourceFileNames()).find((name) =>
+    name.endsWith('/lib.es5.d.ts')
+  );
+  assert.ok(lib);
+  const declaration = await program.getSourceFile(lib);
+  assert.ok(
+    declaration && (await program.isSourceFileDefaultLibrary(declaration))
+  );
+  assert.equal(await session.validateProjectSourceFile(lib), false);
+  // A positive membership entry must never bypass the SDK's per-source
+  // classification, including linked dependencies outside node_modules.
+  const library = vi.spyOn(program, 'isSourceFileFromExternalLibrary');
+  try {
+    library.mockResolvedValueOnce(true);
+    assert.equal(await session.validateProjectSourceFile(localFile), false);
+  } finally {
+    library.mockRestore();
+  }
+  assert.equal(await session.validateProjectSourceFile(localFile), true);
+  assert.equal(session.isProjectSourceFile(localFile), true);
+  assert.equal(scan.mock.calls.length, 1);
+  assert.equal((await session.collect()).components.length, 0);
+  await session.update([{fileName, text: updated}]);
+  assert.equal(await session.validateProjectSourceFile(localFile), false);
+  assert.equal(session.isProjectSourceFile(localFile), false);
+  assert.equal(scan.mock.calls.length, 2);
+  assert.notEqual(scan.mock.calls[0][0], scan.mock.calls[1][0]);
+});
+
+function pauseInitialScan(session: LazyDiscoverySession) {
+  const {snapshots} = session as unknown as {snapshots: SnapshotFactory};
+  const original = snapshots.sourceFiles.bind(snapshots);
+  const started = deferred();
+  const proceed = deferred();
+  const scan = vi
+    .spyOn(snapshots, 'sourceFiles')
+    .mockImplementationOnce(async (snapshot) => {
+      started.resolve();
+      await proceed.promise;
+      return original(snapshot);
+    });
+  return {scan, started, proceed};
+}
+
+test('retiring a pending validation keeps its reader alive without publishing old membership', async (t) => {
+  const session = await createDiscoverySession(options(true));
+  const {scan, started, proceed} = pauseInitialScan(session);
+  t.onTestFinished(() => session.dispose());
+  const old = session.validateProjectSourceFile(localFile);
+  await started.promise;
+  try {
+    await session.update([{fileName, text: updated}]);
+    assert.equal(await session.validateProjectSourceFile(localFile), false);
+    assert.equal(session.isProjectSourceFile(localFile), false);
+    assert.equal(scan.mock.calls.length, 2);
+    assert.notEqual(scan.mock.calls[0][0], scan.mock.calls[1][0]);
+    assert.equal(scan.mock.calls[0][0].snapshot.isDisposed(), false);
+  } finally {
+    proceed.resolve();
+  }
+  assert.equal(await old, true);
+  assert.equal(session.isProjectSourceFile(localFile), false);
+  assert.equal(await session.validateProjectSourceFile(localFile), false);
+  assert.equal(scan.mock.calls.length, 2);
+});
+
+test('one cancelled reader does not own the other validation or the initial scan', async (t) => {
+  const session = await createDiscoverySession(options(true));
+  t.onTestFinished(() => session.dispose());
+  const {scan, started, proceed} = pauseInitialScan(session);
+  const reader = new AbortController();
+  const reason = new Error('cancel one selection');
+  const cancelled = session.validateProjectSourceFile(fileName, {
+    signal: reader.signal,
+  });
+  await started.promise;
+  const live = session.validateProjectSourceFile(localFile);
+  reader.abort(reason);
+  proceed.resolve();
+  await assert.rejects(cancelled, (error) => error === reason);
+  assert.equal(await live, true);
+  assert.equal(session.isProjectSourceFile(localFile), true);
+  assert.equal(scan.mock.calls.length, 1);
+});
+
+test('a shared scan failure is retryable on the same initial program', async (t) => {
+  const session = await createDiscoverySession(options(true));
+  t.onTestFinished(() => session.dispose());
+  const {snapshots} = session as unknown as {snapshots: SnapshotFactory};
+  const failure = new Error('transient metadata failure');
+  const scan = vi
+    .spyOn(snapshots, 'sourceFiles')
+    .mockRejectedValueOnce(failure);
+  const results = await Promise.allSettled(
+    [fileName, localFile].map((name) => session.validateProjectSourceFile(name))
+  );
+  assert.deepEqual(
+    results.map((r) => r.status === 'rejected' && r.reason),
+    [failure, failure]
+  );
+  assert.equal(scan.mock.calls.length, 1);
+  assert.throws(
+    () => session.isProjectSourceFile(localFile),
+    /not initialized/i
+  );
+  assert.equal(await session.validateProjectSourceFile(localFile), true);
+  assert.equal(await session.validateProjectSourceFile(fileName), true);
+  assert.equal(scan.mock.calls.length, 2);
+  assert.equal(scan.mock.calls[0][0], scan.mock.calls[1][0]);
 });

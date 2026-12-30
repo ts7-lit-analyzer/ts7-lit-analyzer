@@ -14,6 +14,7 @@ const counters = new Set([
   'passes',
   'configured',
   'consumerBuilds',
+  'scans',
   'supplementary',
   'clients',
   'released',

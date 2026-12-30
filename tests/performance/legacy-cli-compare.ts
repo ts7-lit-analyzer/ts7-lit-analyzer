@@ -9,8 +9,10 @@ import {
 } from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
-import {isolated, launch} from './hosts.js';
+import {isolated, json, launch} from './hosts.js';
 import {cliInput, cliTrial, scopeSources} from './scenarios/cli.js';
+import {startupCases, startupFixture} from './startup-fixture.js';
+import {startCli, startupVersions} from './scenarios/startup.js';
 import {summarize, type Sample} from './statistics.js';
 
 const legacyFixture = resolve(import.meta.dirname, '../fixtures/legacy');
@@ -37,10 +39,9 @@ function legacyTrial(bin: string, cwd: string) {
   return elapsed;
 }
 
-export function compareLegacyCli(runs: number) {
+function historicalCommand(override?: string) {
   const bin = resolve(
-    process.env.LIT_LEGACY_CLI ??
-      join(legacyFixture, 'node_modules/lit-analyzer/cli.js')
+    override ?? join(legacyFixture, 'node_modules/lit-analyzer/cli.js')
   );
   assert.ok(
     existsSync(bin) && existsSync(join(legacyFixture, 'node_modules')),
@@ -49,6 +50,48 @@ export function compareLegacyCli(runs: number) {
   const requireLegacy = createRequire(bin);
   const pkg = requireLegacy('./package.json');
   assert.equal(pkg.name, 'lit-analyzer');
+  return {
+    bin,
+    version: pkg.version as string,
+    typescript: requireLegacy('typescript').version as string,
+  };
+}
+
+export function compareLegacyStartup(runs: number) {
+  assert.ok(Number.isSafeInteger(runs) && runs >= 5);
+  const legacy = historicalCommand();
+  const {devDependencies: pinned} = json<{
+    devDependencies: Record<string, string>;
+  }>(join(legacyFixture, 'package.json'));
+  assert.equal(legacy.version, pinned['lit-analyzer']);
+  assert.equal(legacy.typescript, pinned.typescript);
+  return isolated((dir) => {
+    startupFixture(dir);
+    const samples = Array.from({length: runs}, (_, index) => {
+      const sample: Sample = {};
+      for (const trial of startupCases) {
+        const order = index % 2 ? ['ts7', 'legacy'] : ['legacy', 'ts7'];
+        const times: Record<string, number> = {};
+        for (const side of order) {
+          const bin = side === 'legacy' ? legacy.bin : undefined;
+          times[side] = startCli(dir, trial, bin).elapsed;
+        }
+        sample[trial.label + '.legacy'] = [times.legacy];
+        sample[trial.label + '.ts7'] = [times.ts7];
+      }
+      return sample;
+    });
+    return {
+      samples,
+      summary: summarize(samples),
+      observations: {legacy, ts7: startupVersions()},
+    };
+  });
+}
+
+export function compareLegacyCli(runs: number) {
+  const legacy = historicalCommand(process.env.LIT_LEGACY_CLI);
+  const {bin} = legacy;
   return isolated((dir) => {
     const helpers = readdirSync(join(legacyFixture, 'src/test'), {
       recursive: true,
@@ -119,11 +162,7 @@ export function compareLegacyCli(runs: number) {
       selectedFiles: 1,
       fixture: 'legacy',
       observations: {
-        legacy: {
-          bin,
-          version: pkg.version,
-          typescript: requireLegacy('typescript').version,
-        },
+        legacy,
         helperCount: helpers.length,
         unselected: Object.fromEntries(
           Object.entries({
