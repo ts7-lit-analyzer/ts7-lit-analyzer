@@ -581,6 +581,9 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
         hasNewModules = true;
         next.index = new RegistrationIndex();
         await this.refreshIndex(next);
+        next.recovery.artifacts.inheritDeclarations(
+          previous.recovery.artifacts
+        );
       } else {
         next.index = previous.index;
         next.recovery = previous.recovery;
@@ -939,7 +942,11 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
           : undefined,
         {baseDocumentationCache: cache}
       );
-      next.recovery.artifacts.confirmDeclarations(revisions);
+      next.recovery.artifacts.confirmDeclarations(
+        revisions,
+        previous.indexGraph ?? previous.graph,
+        next.indexGraph ?? next.graph
+      );
       assertNotCancelled(options);
       this.baseDocumentationCache = cache;
       this.replaceOverlays(nextOverlays);
@@ -1241,7 +1248,11 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
         for (const owner of previous.recovery.owners.values())
           affectedFiles.add(owner.fragment.declaration.fileName);
       }
-      next.recovery.artifacts.confirmDeclarations(revisions);
+      next.recovery.artifacts.confirmDeclarations(
+        revisions,
+        previous.indexGraph ?? previous.graph,
+        next.indexGraph ?? next.graph
+      );
       assertNotCancelled(options);
       if (rebuild) this.baseDocumentationCache = new BaseDocumentationCache();
       // Template source membership excludes explicit package roots.

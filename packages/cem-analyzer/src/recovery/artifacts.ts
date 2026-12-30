@@ -1,3 +1,5 @@
+import {DeclarationOverflow, declarationLimit} from './declaration-overflow.js';
+import type {ModuleGraph} from '../graph/module-graph.js';
 import {countWork} from '../work.js';
 import {
   realpathSync,
@@ -47,6 +49,10 @@ interface ArtifactRead {
   stamp: string;
   savedStamp?: string;
   result: Artifact;
+}
+interface DeclarationObservations {
+  files: ReadonlyMap<string, DeclarationRevision>;
+  overflow: DeclarationOverflow;
 }
 interface DeclarationRevision {
   root: string;
@@ -258,7 +264,25 @@ export class Artifacts {
   // Declarations are already part of the consumer program. Record file
   // revisions only, never read their text or add it to the JS program.
   private readonly declarations = new Map<string, DeclarationRevision>();
-  private untracked = false;
+  private readonly overflow = new DeclarationOverflow();
+
+  private remember(path: string, input: DeclarationRevision) {
+    if (
+      this.declarations.size >= declarationLimit &&
+      !this.declarations.has(path)
+    )
+      this.overflow.watch(input.root);
+    else this.declarations.set(path, input);
+  }
+
+  // Extending a lazy scope may replace recovery without updating the
+  // consumer program. Keep the original revisions until an explicit update.
+  inheritDeclarations(previous: Artifacts) {
+    if (this === previous) return;
+    this.overflow.inherit(previous.overflow);
+    for (const [path, input] of previous.declarations)
+      this.remember(path, input);
+  }
 
   private revision(root: string, path: string) {
     countWork('artifactChecks');
@@ -275,27 +299,31 @@ export class Artifacts {
 
   watchDeclaration(root: string, path: string) {
     if (this.declarations.has(path)) return;
-    if (this.declarations.size >= 512) {
-      this.untracked = true;
+    if (this.declarations.size >= declarationLimit) {
+      this.overflow.watch(root);
       return;
     }
     this.declarations.set(path, {root, stamp: this.revision(root, path)});
   }
 
   declarationRefresh() {
-    let rebuild = this.untracked;
+    let rebuild = this.overflow.active;
     const revisions = new Map<string, DeclarationRevision>();
     for (const [path, {root, stamp}] of this.declarations) {
       const current = this.revision(root, path);
       if (!stamp || stamp !== current) rebuild = true;
       revisions.set(path, {root, stamp: current});
     }
-    return {rebuild, revisions};
+    return {rebuild, revisions: {files: revisions, overflow: this.overflow}};
   }
 
   // A deleted declaration can disappear from the new resolution graph.
   // Retain negative evidence for restoration, not the retired package tree.
-  confirmDeclarations(revisions: ReadonlyMap<string, DeclarationRevision>) {
+  confirmDeclarations(
+    {files: revisions, overflow}: DeclarationObservations,
+    before: ModuleGraph,
+    graph: ModuleGraph
+  ) {
     const confirm = (path: string, {root, stamp}: DeclarationRevision) => {
       if (stamp !== this.revision(root, path))
         throw new DOMException(
@@ -306,17 +334,13 @@ export class Artifacts {
     for (const [path, input] of revisions) confirm(path, input);
     for (const [path, input] of this.declarations)
       if (!revisions.has(path)) confirm(path, input);
+    this.overflow.retain(overflow, before, graph);
     for (const [path, input] of revisions) {
       if (
-        this.declarations.has(path) ||
-        (input.stamp && input.stamp !== 'absent')
+        !this.declarations.has(path) &&
+        (!input.stamp || input.stamp === 'absent')
       )
-        continue;
-      if (this.declarations.size >= 512) {
-        this.untracked = true;
-        return;
-      }
-      this.declarations.set(path, input);
+        this.remember(path, input);
     }
   }
 

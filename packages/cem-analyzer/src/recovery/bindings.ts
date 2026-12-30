@@ -16,19 +16,16 @@ export function bind(
   bases: readonly string[],
   uncertainMap: ConfigurationWrite | undefined
 ) {
+  if (!recovery.hasBindingEvidence) return;
   const owners = recovery.owners;
   const receiver = owners.get(record.declarationEvidence.id);
-  const limited =
-    !receiver && recovery.limited(record.declarationEvidence.fileName);
-  if (!owners.size && !limited) return;
   const evidence: BindingEvidence[] = [];
   const declaration = record.declaration;
   const attributes = declaration.attributes ?? [];
   const displaced = new Set<string>();
   const claims: Attribute[] = [];
   let incomplete =
-    limited ||
-    (!!receiver && (receiver.status !== 'read' || !!receiver.ambiguous));
+    !!receiver && (receiver.status !== 'read' || !!receiver.ambiguous);
   const lineage = new Set([record.declarationEvidence.id, ...bases]);
   const configurations = record.memberConfigurations ?? [];
   const scoped =
@@ -175,7 +172,10 @@ export function bind(
   }
   for (const id of lineage) {
     const owner = owners.get(id);
-    if (!owner) continue;
+    if (!owner) {
+      if (recovery.observeLimitedDeclaration(id)) incomplete = true;
+      continue;
+    }
     if (owner.status !== 'read') incomplete = true;
     if (
       !owner.manifestFile ||
