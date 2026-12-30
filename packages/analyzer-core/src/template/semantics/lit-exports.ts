@@ -4,6 +4,7 @@ import {
   getTokenAtPosition,
   isAwaitExpression,
   isCallExpression,
+  isElementAccessExpression,
   isIdentifier,
   isIdentifierText,
   isImportClause,
@@ -16,6 +17,7 @@ import {
   isSourceFile,
   isStringLiteralLikeNode,
   isTaggedTemplateExpression,
+  isTypeOnlyImportOrExportDeclaration,
   isVariableDeclaration,
   isVariableDeclarationList,
   NodeFlags,
@@ -23,6 +25,7 @@ import {
   type CallExpression,
   type Expression,
   type Identifier,
+  type Node,
   type StringLiteralLikeNode,
 } from 'typescript/ast';
 import {
@@ -34,7 +37,7 @@ import {
   type Symbol,
 } from 'typescript/async';
 import type {TemplateLanguage} from '../language.js';
-import type {BindingContext} from '../binding-context.js';
+import {settleAll, type BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
 import {importSpecifier, matchesOwner, resolvedOwner} from './lit-package.js';
 
@@ -52,8 +55,37 @@ function unwrap(expression: Expression) {
   return expression;
 }
 
+async function immutableAlias(
+  checker: Checker,
+  symbol: Symbol,
+  declaration: Node,
+  seen: Set<Symbol['id']>
+) {
+  if (
+    !isVariableDeclaration(declaration) ||
+    !isVariableDeclarationList(declaration.parent) ||
+    !(declaration.parent.flags & NodeFlags.Const) ||
+    !declaration.initializer ||
+    seen.has(symbol.id)
+  ) {
+    return;
+  }
+  // An annotation can substitute a structurally compatible module.
+  if (declaration.type) {
+    const declared = await checker.getTypeOfSymbol(symbol);
+    const value = await checker.getTypeAtLocation(declaration.initializer);
+    if (declared.id !== value.id) return;
+  }
+  seen.add(symbol.id);
+  return declaration.initializer;
+}
+
 /** Member symbols alone also match objects typed as typeof import(...). */
-async function namespaceImport(checker: Checker, expression: Expression) {
+async function namespaceImport(
+  checker: Checker,
+  expression: Expression,
+  mode?: 'value'
+) {
   const seen = new Set<Symbol['id']>();
   while (true) {
     const node = unwrap(expression);
@@ -73,7 +105,11 @@ async function namespaceImport(checker: Checker, expression: Expression) {
 
     if (!isIdentifier(node) && !isPropertyAccessExpression(node)) return;
     const origin = await identity(checker, node);
-    if (!origin) return;
+    if (
+      !origin ||
+      (mode === 'value' && !(await carriesValue(checker, origin.binding)))
+    )
+      return;
     const {declaration, symbol} = origin;
     if (isSourceFile(declaration)) {
       if (isIdentifier(node)) {
@@ -82,24 +118,10 @@ async function namespaceImport(checker: Checker, expression: Expression) {
       expression = node.expression;
       continue;
     }
-    if (
-      !isIdentifier(node) ||
-      !isVariableDeclaration(declaration) ||
-      !isVariableDeclarationList(declaration.parent) ||
-      !(declaration.parent.flags & NodeFlags.Const) ||
-      !declaration.initializer ||
-      seen.has(symbol.id)
-    ) {
-      return;
-    }
-    // A type annotation can substitute a structurally compatible module.
-    if (declaration.type) {
-      const declared = await checker.getTypeOfSymbol(symbol);
-      const value = await checker.getTypeAtLocation(declaration.initializer);
-      if (declared.id !== value.id) return;
-    }
-    seen.add(symbol.id);
-    expression = declaration.initializer;
+    if (!isIdentifier(node)) return;
+    const value = await immutableAlias(checker, symbol, declaration, seen);
+    if (!value) return;
+    expression = value;
   }
 }
 
@@ -261,6 +283,7 @@ export async function isStaticLiteral(
 
 /** A nested namespace can declare a different symbol with the same name. */
 export async function exportedSentinel(checks: BindingContext, symbol: Symbol) {
+  if (symbol.name !== 'nothing' && symbol.name !== 'noChange') return false;
   const file = (await symbol.valueDeclaration?.resolve())?.getSourceFile()
     .fileName;
   const pkg = file && (await installation(checks, file));
@@ -270,12 +293,109 @@ export async function exportedSentinel(checks: BindingContext, symbol: Symbol) {
   )
     return false;
   const {checker} = checks;
-  const owner = await checker.getSymbolOfSourceFile(file);
-  return (
-    !!owner &&
-    (await checker.getMemberInModuleExports(owner, symbol.name))?.id ===
-      symbol.id
-  );
+  let entry: string = file;
+  if (pkg.module === 'lit-html/index') {
+    const primary = file.replace(/index\.d\.ts$/, 'lit-html.d.ts');
+    if (await checks.program.getSourceFileMetadata(primary)) entry = primary;
+  }
+  const owner = await checker.getSymbolOfSourceFile(entry);
+  if (!owner) return false;
+  const member = await valueExport(checker, owner, symbol.name);
+  if (!member) return false;
+  const target =
+    member.flags & SymbolFlags.Alias
+      ? await checker.getAliasedSymbol(member)
+      : member;
+  return target.id === symbol.id;
+}
+
+// Unlike the export table, the module value type excludes type-only stars.
+async function valueExport(checker: Checker, owner: Symbol, name: string) {
+  return checker.getPropertyOfType(await checker.getTypeOfSymbol(owner), name);
+}
+
+// Resolving an alias first would lose both the import phase and the name
+// used in the intermediate module.
+async function carriesValue(checker: Checker, binding: Symbol) {
+  if (!(binding.flags & SymbolFlags.Alias)) return true;
+  const alias = await binding.declarations[0]?.resolve();
+  if (!alias || isTypeOnlyImportOrExportDeclaration(alias)) return false;
+  if (!isImportSpecifier(alias) && !isImportClause(alias)) return true;
+  const request = isImportSpecifier(alias)
+    ? alias.parent.parent.parent
+    : alias.parent;
+  if (!isImportDeclaration(request)) return false;
+  const name = isImportSpecifier(alias)
+    ? (alias.propertyName ?? alias.name).text
+    : 'default';
+  const owner = await checker.getSymbolAtLocation(request.moduleSpecifier);
+  return !!owner && !!(await valueExport(checker, owner, name));
+}
+
+async function sentinelBinding(checker: Checker, expression: Expression) {
+  const node = unwrap(expression);
+  if (isIdentifier(node)) return checker.getSymbolAtLocation(node);
+  if (
+    (isPropertyAccessExpression(node) ||
+      (isElementAccessExpression(node) &&
+        isStringLiteralLikeNode(node.argumentExpression))) &&
+    (await namespaceImport(checker, node.expression, 'value'))
+  ) {
+    return checker.getSymbolAtLocation(
+      isPropertyAccessExpression(node) ? node.name : node.argumentExpression
+    );
+  }
+  return undefined;
+}
+
+async function resolveSentinel(checks: BindingContext, binding: Symbol) {
+  const {checker} = checks;
+  const seen = new Set<Symbol['id']>();
+  while (true) {
+    const value =
+      binding.flags & SymbolFlags.Alias
+        ? await checker.getAliasedSymbol(binding)
+        : binding;
+    const [imported, exported] = await settleAll([
+      carriesValue(checker, binding),
+      exportedSentinel(checks, value),
+    ]);
+    if (!imported) return;
+    if (exported) return value.id;
+    const declaration = await value.valueDeclaration?.resolve();
+    if (!declaration) return;
+    const initializer = await immutableAlias(checker, value, declaration, seen);
+    if (!initializer) return;
+    const next = await sentinelBinding(checker, initializer);
+    if (!next) return;
+    binding = next;
+  }
+}
+
+// Check each receiver before sharing the proof for its original binding.
+const sentinelBindings = new WeakMap<
+  BindingContext,
+  Map<Symbol['id'], Promise<Symbol['id'] | undefined>>
+>();
+
+export async function sentinelReference(
+  checks: BindingContext,
+  expression: Expression,
+  sentinel: Symbol
+) {
+  const binding = await sentinelBinding(checks.checker, expression);
+  if (!binding) return false;
+  let entries = sentinelBindings.get(checks);
+  if (!entries) {
+    entries = new Map();
+    sentinelBindings.set(checks, entries);
+  }
+  let pending = entries.get(binding.id);
+  if (!pending) {
+    pending = resolveSentinel(checks, binding);
+    entries.set(binding.id, pending);
+  }
+  return (await pending) === sentinel.id;
 }
 
 function directiveCandidate(symbol: Symbol) {
