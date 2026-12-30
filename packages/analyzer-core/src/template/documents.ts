@@ -73,7 +73,7 @@ export class TemplateDocumentsCache {
     for (const record of records) {
       const kind = languages.select(
         record.tag.text,
-        await canonicalLanguage(checks.program, record)
+        await canonicalLanguage(checks, record)
       );
       if (!kind || (markupOnly && (kind === 'css' || kind === 'scss')))
         continue;

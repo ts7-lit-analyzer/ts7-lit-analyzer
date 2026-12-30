@@ -855,3 +855,14 @@ Core SHALL preserve proven directive placement errors in a reachable fallback of
 - **AND** a text result adds no issue and an unknown result adds one `binding-type-unavailable` at that range
 - **AND** muting placement removes only its diagnostics, preserving independent issues and avoiding a substitute error
 - **AND** the CLI for these two calls reports two errors and one issue by default, then zero errors and one issue with placement muted, exiting 0 in the muted case unless `--fail-on-incomplete` applies
+
+### Requirement: Package ownership of built-in directive calls
+
+Core SHALL withhold built-in placement and helper behavior when the owning declaration has a conflicting package identity in the captured TypeScript program. It MUST preserve the unrelated call's ordinary checked result and other independent findings.
+
+#### Scenario: A string function is named cache
+
+- **WHEN** the installed module resolves `cache` to an unrelated package and the function returns a string in a title attribute
+- **THEN** both direct and re-exported calls have no Lit placement error or incomplete issue, and the CLI exits successfully for that file
+- **AND** a genuine Lit cache in the same part keeps its placement diagnostic and a same-named unrelated helper such as `live` contributes its ordinary result without unwrapping its arguments
+- **AND** an independently incompatible ordinary result remains subject to type checking

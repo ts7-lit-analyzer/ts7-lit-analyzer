@@ -6,7 +6,9 @@ import type {
   Snapshot,
   Type,
 } from 'typescript/async';
-import type {ProjectSnapshot} from '../graph/module-graph.js';
+import {resolve} from 'node:path';
+import type {ModuleGraph, ProjectSnapshot} from '../graph/module-graph.js';
+import {lookup} from '../graph/lookup.js';
 import type {Node, SourceFile} from 'typescript/ast';
 import type {
   DiscoveryResult,
@@ -115,6 +117,8 @@ type Replace = (
 ) => Promise<void>;
 
 interface PublishedSnapshot {
+  graph: ModuleGraph;
+  indexGraph?: ModuleGraph | undefined;
   snapshot: Snapshot;
   semantics: SnapshotSemantics;
 }
@@ -128,6 +132,8 @@ interface SnapshotIdentity {
 export interface SnapshotAccess {
   readonly program: Program;
   readonly checker: Checker;
+  /** Distinct verified names on incoming edges, empty if unknown. */
+  resolvedPackageNames(fileName: string): readonly string[];
   readLayer<T>(
     files: Readonly<Record<string, string>>,
     operation: (access: LayerAccess) => Promise<T>,
@@ -287,6 +293,7 @@ export class ProjectContext {
     }
     if (state?.semantics !== this.active?.semantics) {
       this.active = state && {
+        graph: state.indexGraph ?? state.graph,
         snapshot: state.snapshot,
         semantics: state.semantics,
       };
@@ -384,6 +391,10 @@ export class ProjectContext {
           get checker() {
             checkLease();
             return semantics.checker;
+          },
+          resolvedPackageNames(fileName) {
+            checkLease();
+            return lookup(active.graph).resolvedPackageNames(resolve(fileName));
           },
           readLayer: async (files, read, options) => {
             const validate = () => {

@@ -53,6 +53,11 @@ export class BindingContext {
     return this.access.program;
   }
 
+  resolvedPackageNames(fileName: string) {
+    this.assertCurrent();
+    return this.access.resolvedPackageNames(fileName);
+  }
+
   source() {
     this.assertCurrent();
     return (this.file ??= readProgramSource(this.program, this.fileName));

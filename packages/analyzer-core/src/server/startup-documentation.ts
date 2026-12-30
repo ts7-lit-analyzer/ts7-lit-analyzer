@@ -192,7 +192,7 @@ export class StartupDocumentation {
       !template ||
       this.languages.select(
         template.tag.text,
-        await canonicalLanguage(project.program, template)
+        await canonicalLanguage(project, template)
       ) !== 'html' ||
       !current()
     )

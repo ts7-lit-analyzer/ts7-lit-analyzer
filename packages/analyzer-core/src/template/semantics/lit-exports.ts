@@ -24,6 +24,10 @@ import type {Checker, Program, Symbol} from 'typescript/async';
 import type {TemplateLanguage} from '../language.js';
 import type {BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
+import {importSpecifier, matchesOwner, resolvedOwner} from './lit-package.js';
+
+type ExportContext = Pick<BindingContext, 'program'> &
+  Partial<Pick<BindingContext, 'resolvedPackageNames'>>;
 
 function unwrap(expression: Expression) {
   while (
@@ -37,7 +41,7 @@ function unwrap(expression: Expression) {
 }
 
 /** Member symbols alone also match objects typed as typeof import(...). */
-async function namespaceReceiver(checker: Checker, expression: Expression) {
+async function namespaceImport(checker: Checker, expression: Expression) {
   const seen = new Set<Symbol['id']>();
   while (true) {
     const node = unwrap(expression);
@@ -47,20 +51,22 @@ async function namespaceReceiver(checker: Checker, expression: Expression) {
         !isCallExpression(call) ||
         call.expression.kind !== SyntaxKind.ImportKeyword
       ) {
-        return false;
+        return;
       }
       const specifier = call.arguments[0];
-      if (!specifier || !isStringLiteralLikeNode(specifier)) return false;
+      if (!specifier || !isStringLiteralLikeNode(specifier)) return;
       const module = await identity(checker, specifier);
-      return !!module && isSourceFile(module.declaration);
+      return module && isSourceFile(module.declaration) ? specifier : undefined;
     }
 
-    if (!isIdentifier(node) && !isPropertyAccessExpression(node)) return false;
+    if (!isIdentifier(node) && !isPropertyAccessExpression(node)) return;
     const origin = await identity(checker, node);
-    if (!origin) return false;
+    if (!origin) return;
     const {declaration, symbol} = origin;
     if (isSourceFile(declaration)) {
-      if (isIdentifier(node)) return true;
+      if (isIdentifier(node)) {
+        return node;
+      }
       expression = node.expression;
       continue;
     }
@@ -72,13 +78,13 @@ async function namespaceReceiver(checker: Checker, expression: Expression) {
       !declaration.initializer ||
       seen.has(symbol.id)
     ) {
-      return false;
+      return;
     }
     // A type annotation can substitute a structurally compatible module.
     if (declaration.type) {
       const declared = await checker.getTypeOfSymbol(symbol);
       const value = await checker.getTypeAtLocation(declaration.initializer);
-      if (declared.id !== value.id) return false;
+      if (declared.id !== value.id) return;
     }
     seen.add(symbol.id);
     expression = declaration.initializer;
@@ -112,10 +118,11 @@ async function tagReference(program: Program, record: TaggedTemplateRecord) {
 
 /** Package metadata is cached by the captured program. A path alone can be a copied declaration. */
 async function litModule(
-  program: Program,
+  context: ExportContext,
   fileName: string,
   reference: Expression | TaggedTemplateRecord
 ) {
+  const {program} = context;
   const file = fileName.replaceAll('\\', '/');
   const match =
     /^(.*\/node_modules\/(lit-html|@lit\/reactive-element))\/(?:development\/)?(.+?)(?:\.d\.ts|\.js)$/.exec(
@@ -132,7 +139,20 @@ async function litModule(
   }
 
   const module = packageName + '/' + path;
-  if ('snapshotId' in reference && isIdentifierText(reference.tag.text)) {
+  const names = context.resolvedPackageNames?.(fileName);
+  const owner = names?.[0] ?? (await resolvedOwner(program, directory));
+  if (
+    (names && names.length > 1) ||
+    (owner !== undefined && owner !== packageName)
+  ) {
+    return;
+  }
+  if (
+    names &&
+    owner &&
+    'snapshotId' in reference &&
+    isIdentifierText(reference.tag.text)
+  ) {
     return module;
   }
 
@@ -141,13 +161,23 @@ async function litModule(
       ? await tagReference(program, reference)
       : reference;
   if (!expression) return;
-  if (isIdentifier(expression)) return module;
+  const {checker} = program.getProject();
+  const origin = isPropertyAccessExpression(expression)
+    ? await namespaceImport(checker, expression.expression)
+    : isIdentifier(expression)
+      ? expression
+      : undefined;
+  if (!origin) return;
+  if (names && owner) {
+    return module;
+  }
+
+  const request = isIdentifier(origin)
+    ? await importSpecifier(checker, await checker.getSymbolAtLocation(origin))
+    : origin;
   if (
-    isPropertyAccessExpression(expression) &&
-    (await namespaceReceiver(
-      program.getProject().checker,
-      expression.expression
-    ))
+    request &&
+    (await matchesOwner(program, request, directory, packageName))
   ) {
     return module;
   }
@@ -155,7 +185,7 @@ async function litModule(
 }
 
 export async function canonicalLanguage(
-  program: Program,
+  context: ExportContext,
   record: TaggedTemplateRecord
 ): Promise<TemplateLanguage | undefined> {
   const declaration = record.tag.declaration;
@@ -164,7 +194,7 @@ export async function canonicalLanguage(
     return;
   }
 
-  const module = await litModule(program, declaration.fileName, record);
+  const module = await litModule(context, declaration.fileName, record);
   if (name === 'css') {
     return module === '@lit/reactive-element/css-tag' ? 'css' : undefined;
   }
@@ -177,13 +207,13 @@ export async function canonicalLanguage(
 }
 
 export async function isStaticLiteral(
-  program: Program,
+  checks: BindingContext,
   record: TaggedTemplateRecord
 ) {
   const declaration = record.tag.declaration;
   return (
     declaration?.exportName === 'literal' &&
-    (await litModule(program, declaration.fileName, record)) ===
+    (await litModule(checks, declaration.fileName, record)) ===
       'lit-html/static'
   );
 }
@@ -200,7 +230,7 @@ export async function directiveExport(
     return;
   }
 
-  const module = await litModule(checks.program, origin.file, call.expression);
+  const module = await litModule(checks, origin.file, call.expression);
   const name = origin.symbol.name;
   const file =
     name === 'unsafeMathML'
@@ -214,6 +244,6 @@ export async function isHtmlExport(
   tag: Expression,
   file: string
 ) {
-  const module = await litModule(checks.program, file, tag);
+  const module = await litModule(checks, file, tag);
   return module === 'lit-html/lit-html' || module === 'lit-html/static';
 }

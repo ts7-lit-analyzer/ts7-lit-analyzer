@@ -232,6 +232,7 @@ for (const consumer of [false, true]) {
         expired = access;
         assert.equal(access.program, state.project.program);
         assert.equal(access.checker, state.semantics.checker);
+        assert.deepEqual(access.resolvedPackageNames(component), []);
         const start = files[1].text.lastIndexOf('value');
         const node = await access.expressionNode(root, {start, end: start + 5});
         assert.ok(node);
@@ -260,6 +261,7 @@ for (const consumer of [false, true]) {
 
       assert.throws(() => expired.checker, /expired/);
       assert.throws(() => expired.program, /expired/);
+      assert.throws(() => expired.resolvedPackageNames(component), /expired/);
       await assert.rejects(expired.resolveType(write), /expired/);
       await assert.rejects(
         context.read(original, async () => {}),
