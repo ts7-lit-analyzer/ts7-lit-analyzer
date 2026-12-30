@@ -1681,3 +1681,54 @@ test('optional repeat renderers retain fallback errors and independent incomplet
     );
   }
 });
+
+test('Lit placement uses the resolved package name of the declaration', (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  write('package.json', '{"type":"module"}');
+  write(
+    'node_modules/lit-html/package.json',
+    '{"name":"unrelated-widget","type":"module","version":"1.0.0"}'
+  );
+  symlinkSync(
+    join(
+      import.meta.dirname,
+      '../../../tests/fixtures/reference/node_modules/lit'
+    ),
+    join(root, 'node_modules/lit'),
+    'dir'
+  );
+  write(
+    'node_modules/lit-html/directives/cache.d.ts',
+    'export declare const cache: (value: string) => string;'
+  );
+  write('barrel.ts', "export * from 'lit-html/directives/cache.js';");
+  const source = (module: string) =>
+    [
+      "import {html} from 'lit';",
+      `import {cache} from '${module}';`,
+      'html`<div title=${cache("hi")}></div>`;',
+    ].join('\n');
+  write('local.ts', source('lit-html/directives/cache.js'));
+  write('indirect.ts', source('./barrel.js'));
+  write('real.ts', source('lit/directives/cache.js'));
+  const flags = [
+    '--strict',
+    '--no-color',
+    '--format',
+    'list',
+    '--show-incomplete',
+    '--fail-on-incomplete',
+  ];
+  assert.equal(
+    check(root, 0, ...flags, 'local.ts', 'indirect.ts').trim(),
+    'Checked 2 files. 0 errors.'
+  );
+  assert.match(
+    check(root, 1, ...flags, 'real.ts'),
+    /real\.ts:3:11–3:16  error .*\(no-invalid-directive-binding\)/
+  );
+});

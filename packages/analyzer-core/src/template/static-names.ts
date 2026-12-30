@@ -26,10 +26,7 @@ export async function literalNames(
 ) {
   const names = new Map<number, string>();
   for (const record of records) {
-    if (
-      record.expressions.length ||
-      !(await isStaticLiteral(checks.program, record))
-    ) {
+    if (record.expressions.length || !(await isStaticLiteral(checks, record))) {
       continue;
     }
 

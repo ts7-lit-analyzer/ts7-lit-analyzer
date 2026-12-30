@@ -65,6 +65,7 @@ export function storeLookup(graph: ModuleGraph, update: IndexUpdate) {
 }
 
 class ModuleLookup implements IndexUpdate {
+  private readonly names = new Map<string, readonly string[]>();
   readonly modules: Map<string, ModuleRecord>;
   readonly order: Map<string, number>;
   readonly parents: Map<string, string>;
@@ -108,6 +109,28 @@ class ModuleLookup implements IndexUpdate {
       }
       if (children.length) this.children.set(file, children);
     }
+  }
+
+  /** Original module hints may predate a manifest edit. Only current
+   * resolutions to this exact file establish its package identity. */
+  resolvedPackageNames(file: string): readonly string[] {
+    const cached = this.names.get(file);
+    if (cached) {
+      return cached;
+    }
+
+    const names = new Set<string>();
+    for (const edges of this.incoming.get(file)?.values() ?? []) {
+      for (const edge of edges) {
+        if (edge.resolvedFileName === file && edge.packageName) {
+          names.add(edge.packageName);
+        }
+      }
+    }
+
+    const result = Object.freeze([...names]);
+    this.names.set(file, result);
+    return result;
   }
 
   importersOf(file: string, mode: 'bindings' | 'all' = 'bindings') {
