@@ -78,6 +78,17 @@ export interface EventTarget {
   documentation?: string;
 }
 
+/** Configuration can describe an internal member without a public declaration. */
+export function propertyCandidates(component: WebComponentRecord) {
+  const declared = new Set(
+    component.members.map((member) => member.memberName)
+  );
+  return (component.declaration.members ?? []).filter(
+    (member) =>
+      member.kind === 'field' && !member.readonly && declared.has(member.name)
+  );
+}
+
 export class Targets {
   readonly context: SemanticInput;
   private readonly globals = new Map<string, Promise<Type | undefined>>();
@@ -442,6 +453,22 @@ export class Targets {
     return pending;
   }
 
+  private conversions?: Map<
+    MemberConfiguration,
+    Promise<Conversion | undefined>
+  >;
+
+  // Declarations and consuming bindings share one verified mapping in this read.
+  conversion(config: MemberConfiguration) {
+    this.conversions ??= new Map();
+    let pending = this.conversions.get(config);
+    if (!pending) {
+      pending = conversion(this.context.checks, config);
+      this.conversions.set(config, pending);
+    }
+    return pending;
+  }
+
   private documented?: Map<string, Promise<AttributeTarget>>;
 
   async bindingAttribute(tag: string, name: string) {
@@ -537,7 +564,7 @@ export class Targets {
           return {...target, config};
         }
 
-        const mode = await conversion(this.context.checks, config);
+        const mode = await this.conversion(config);
         if (!mode) return {...target, config};
         const type = component.hasTypeParameters
           ? await this.lookupWrite(tag, field, 'attribute')

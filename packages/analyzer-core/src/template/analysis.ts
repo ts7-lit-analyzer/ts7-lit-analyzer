@@ -12,6 +12,7 @@ import {renameTag, type TagRename} from './tag-rename.js';
 import {automaticClose} from './markup-closing.js';
 import {formatHtml, type HtmlFormattingOptions} from './markup-formatting.js';
 import {bindingOrder} from './binding-order.js';
+import {propertyCandidates} from './semantics/targets.js';
 import {markupActions, type MarkupCodeAction} from './markup-actions.js';
 import {
   markupDefinition,
@@ -1242,11 +1243,8 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         existing.add(binding.name);
       }
     }
-    const members = (enriched.declaration.members ?? []).filter(
-      (member) =>
-        member.kind === 'field' &&
-        !member.readonly &&
-        !existing.has(member.name)
+    const members = propertyCandidates(enriched).filter(
+      (member) => !existing.has(member.name)
     );
     const items = await settleAll(
       members.map(async (member): Promise<PropertyCompletionItem> => {

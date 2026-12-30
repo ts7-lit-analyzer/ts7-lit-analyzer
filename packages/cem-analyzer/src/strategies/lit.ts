@@ -26,6 +26,8 @@ import {
   isPropertyAssignment,
   isPropertyDeclaration,
   isReturnStatement,
+  isSetAccessorDeclaration,
+  isMethodDeclaration,
   isSpreadAssignment,
   isStringLiteralLikeNode,
   SyntaxKind,
@@ -36,6 +38,7 @@ import {
   type Node,
   type PropertyDeclaration,
   type SourceFile,
+  type SetAccessorDeclaration,
 } from 'typescript/ast';
 
 import {mapInBatches} from '../batches.js';
@@ -90,7 +93,7 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
       for (const call of calls) {
         if (
           isDecorator(call.parent) &&
-          isPropertyDeclaration(call.parent.parent) &&
+          decoratorTarget(call.parent.parent) &&
           call.arguments[0]
         ) {
           const argument = optionIdentifier(call.arguments[0]);
@@ -128,7 +131,7 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
         owner.members.some(
           (member) =>
             staticProperties(member) ||
-            (isPropertyDeclaration(member) &&
+            (decoratorTarget(member) &&
               getDecorators(member).some(decoratorCall))
         )
       ) ||
@@ -191,6 +194,9 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
     const ancestors = supplementary
       ? (context.installedHeritage ?? (await installedHeritage(context)))
       : undefined;
+    const legacy =
+      !supplementary &&
+      context.program.getCompilerOptions().experimentalDecorators === true;
     const groups = await mapInBatches(classes, 128, async (declaration) => {
       const instanceType = supplementary
         ? undefined
@@ -207,9 +213,18 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
               litClasses.has(symbol.id) ||
               context.bindings?.matches('LitElement', symbol) === true
           ));
+      const accessors =
+        legacy && (!isLit || depth === 'full')
+          ? decoratedAccessors(declaration)
+          : undefined;
       if (
         !isLit &&
-        !(await hasReactiveConfiguration(checker, declaration, decorators))
+        !(await hasReactiveConfiguration(
+          checker,
+          declaration,
+          decorators,
+          accessors
+        ))
       ) {
         return undefined;
       }
@@ -237,12 +252,13 @@ export class LitFrameworkStrategy implements FrameworkStrategy {
 
       if (depth === 'full') {
         for (const member of declaration.members) {
-          if (isPropertyDeclaration(member)) {
+          if (reactiveMember(member, accessors)) {
             await collectPropertyDecorators(
               checker,
               fragment,
               member,
               decorators,
+              accessor(member) && accessors?.get(member) === 'unresolved',
               references
             );
           }
@@ -570,10 +586,76 @@ function staticProperties(member: Node) {
   return undefined;
 }
 
+type Accessor = GetAccessorDeclaration | SetAccessorDeclaration;
+type ReactiveMember = PropertyDeclaration | Accessor;
+type AccessorOptions = ReadonlyMap<Accessor, 'single' | 'unresolved'>;
+
+function accessor(node: Node): node is Accessor {
+  return isGetAccessorDeclaration(node) || isSetAccessorDeclaration(node);
+}
+
+function decoratorTarget(node: Node): node is ReactiveMember {
+  return isPropertyDeclaration(node) || accessor(node);
+}
+
+function reactiveMember(
+  node: Node,
+  accessors?: AccessorOptions
+): node is ReactiveMember {
+  return (
+    isPropertyDeclaration(node) || (accessor(node) && !!accessors?.has(node))
+  );
+}
+
+// TypeScript emits one legacy decorator list for the shared descriptor.
+// A competing write to a known name must still mask an inherited alias.
+function decoratedAccessors(owner: ClassLikeDeclaration) {
+  if (owner.getSourceFile().isDeclarationFile) return;
+  const candidates = owner.members
+    .filter(accessor)
+    .filter(
+      (member) =>
+        !!member.body &&
+        !isStatic(member) &&
+        member.modifiers?.some(isDecorator)
+    );
+  if (!candidates.length) return;
+  const groups = Map.groupBy(
+    owner.members
+      .filter(
+        (member) => decoratorTarget(member) || isMethodDeclaration(member)
+      )
+      .filter((member) => !isStatic(member)),
+    (member) => literalKey(member.name)
+  );
+  const options = new Map<Accessor, 'single' | 'unresolved'>();
+  for (const member of candidates) {
+    const name = literalKey(member.name);
+    if (name === undefined) continue;
+    const group = groups.get(name)!;
+    const paired =
+      group.length === 2 &&
+      group.some(
+        (other) =>
+          accessor(other) &&
+          other.kind !== member.kind &&
+          !!other.body &&
+          !getDecorators(other).length
+      );
+    const single =
+      (group.length === 1 || paired) &&
+      getDecorators(member).length === 1 &&
+      (isIdentifier(member.name) || isStringLiteralLikeNode(member.name));
+    options.set(member, single ? 'single' : 'unresolved');
+  }
+  return options;
+}
+
 async function hasReactiveConfiguration(
   checker: Checker,
   declaration: ClassLikeDeclaration,
-  decorators: DecoratorIdentity
+  decorators: DecoratorIdentity,
+  accessors: AccessorOptions | undefined
 ): Promise<boolean> {
   for (const member of declaration.members) {
     if (
@@ -582,7 +664,7 @@ async function hasReactiveConfiguration(
     ) {
       return true;
     }
-    if (!isPropertyDeclaration(member)) {
+    if (!reactiveMember(member, accessors)) {
       continue;
     }
     for (const decorator of getDecorators(member)) {
@@ -601,13 +683,17 @@ async function hasReactiveConfiguration(
 async function collectPropertyDecorators(
   checker: Checker,
   fragment: MutableFragment,
-  member: PropertyDeclaration,
+  member: ReactiveMember,
   decorators: DecoratorIdentity,
+  unresolved: boolean,
   references?: OptionReference[]
 ): Promise<void> {
-  if (!isIdentifier(member.name) && !isStringLiteralLikeNode(member.name)) {
-    return;
-  }
+  const name = unresolved
+    ? literalKey(member.name)
+    : isIdentifier(member.name) || isStringLiteralLikeNode(member.name)
+      ? member.name.text
+      : undefined;
+  if (name === undefined) return;
   for (const decorator of getDecorators(member)) {
     const call = decoratorCall(decorator);
     const kind = call
@@ -618,8 +704,8 @@ async function collectPropertyDecorators(
     }
     addReactiveProperty(
       fragment,
-      member.name.text,
-      call?.arguments[0],
+      name,
+      unresolved ? 'unresolved' : call?.arguments[0],
       decorator,
       'decorator',
       references,

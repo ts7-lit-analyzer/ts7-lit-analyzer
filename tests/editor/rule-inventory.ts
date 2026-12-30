@@ -17,6 +17,12 @@ import {
   runSourceTests,
   testHost,
 } from '../../packages/vscode-extension/test/helpers/native-preview.js';
+import {
+  readonlyExample,
+  accessorExample,
+  countProblem,
+  accessorProblem,
+} from '../scenarios/readonly-bindings.js';
 import {createTemporaryProject} from '../project-builder.js';
 import {
   coverage,
@@ -73,17 +79,29 @@ async function verifyCore(workspace: string) {
 
 function verifyCli(workspace: string) {
   const bin = join(repository, 'packages/analyzer-cli/dist/bin.js');
-  const files = selection.map(({fileName}) => fileName);
-  const cli = spawnSync(
-    process.execPath,
-    [bin, '--format', 'list', '--no-color', '--show-incomplete', ...files],
-    {cwd: workspace, encoding: 'utf8', timeout: 30000}
+  function report(files: string[]) {
+    const result = spawnSync(
+      process.execPath,
+      [bin, '--format', 'list', '--no-color', '--show-incomplete', ...files],
+      {cwd: workspace, encoding: 'utf8', timeout: 30000}
+    );
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stderr, '');
+    return result.stdout.trimEnd().split(/\r?\n/);
+  }
+  const reactive = report(['readonly.ts', 'accessor.ts']);
+  assert.deepEqual(reactive.slice(0, 2), [accessorProblem, countProblem]);
+  assert.ok(reactive.includes('Incomplete coverage — 2 issues'));
+  assert.ok(
+    reactive.some((line) => line.endsWith('(binding-type-unavailable)'))
   );
-
-  assert.ifError(cli.error);
-  assert.equal(cli.status, 1, cli.stderr);
-  assert.equal(cli.stderr, '');
-  assert.deepEqual(cli.stdout.trimEnd().split(/\r?\n/), [
+  assert.ok(
+    reactive.some((line) => line.endsWith('(attribute-conversion-unavailable)'))
+  );
+  assert.equal(reactive.at(-1), 'Checked 2 files. 2 errors.');
+  const files = selection.map(({fileName}) => fileName);
+  assert.deepEqual(report(files), [
     ...lines,
     '',
     'Incomplete coverage — 1 issue',
@@ -128,6 +146,8 @@ try {
     ].join('\n')
   );
 
+  write('project/readonly.ts', readonlyExample);
+  write('project/accessor.ts', accessorExample);
   for (const file of selection) {
     write(join('project', file.fileName), file.text);
   }
