@@ -92,6 +92,8 @@ Run `pnpm perf large-edit` for changes to overlay handling, scope membership, or
 
 Each session alternates the last card's tag between a replacement and the original for four updates. These updates take substantially longer than cached queries, so this scenario uses four samples per process and scope instead of twenty. Compare the median of five session medians and the nearest-rank p95 of 20 samples per scope. The separate counter process measures the first edit for each scope. Compare each scope across revisions first, then compare `withImports` against `rootOnly` within each revision. This estimates the net cost of editing with imported files in scope, including any differences in graph reuse. It does not isolate a single checker call.
 
+Use `pnpm test:perf resident` and `pnpm perf:compare --base <ref> resident` by name for isolated resident template updates. Compare `attributeUpdate` and `arrayUpdate` with their separate analysis phases and the unchanged `warm` control. Check a real dependency change and restoration separately. Work rows contain totals across the recorded number of runs. See the [method and limitations](../../docs/research/2026-12-30-resident-template-updates.md). Keep this investigation out of automatic and standard suite selection.
+
 Run `pnpm perf large-member` to exercise edits that require a full index refresh. Each of five processes primes a lazy session with the dashboard in scope and one retained snapshot. It then changes a field initializer on the last card four times. Each timed operation includes the update, enrichment and member query. Use the same median and p95 rules as `large-edit`. Check the first edit's counters separately.
 
 ## Read the output

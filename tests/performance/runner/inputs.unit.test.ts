@@ -1,6 +1,17 @@
 import {expect, test} from 'vitest';
 import {createTestProject} from '../../project-builder.js';
-import {referenceContract, type Endpoint} from './inputs.js';
+import {discoveryAt, referenceContract, type Endpoint} from './inputs.js';
+
+test('work instrumentation locates the discovery package of the measured endpoint', ({
+  onTestFinished,
+}) => {
+  for (const name of ['cem-analyzer-ts7', 'cem-analyzer']) {
+    const {root, write} = createTestProject(onTestFinished);
+    const folder = 'packages/' + name;
+    write(folder + '/package.json', '{}');
+    expect(discoveryAt(root).folder).toBe(folder);
+  }
+});
 
 const file = 'tests/scenarios/reference-apps.ts';
 const hashes = [

@@ -9,7 +9,18 @@ function affected(...changed: string[]) {
 }
 
 test('the registry preserves focused and optional workloads without historical dependencies', () => {
-  const names = registry.map((item) => item.name);
+  const names = registry
+    .filter((item) => !item.explicitOnly)
+    .map((item) => item.name);
+  expect(select({names: [], all: true}).map((item) => item.name)).toEqual(
+    names
+  );
+  expect(names).not.toContain('resident');
+  expect(
+    select({names: ['resident']})
+      .filter((item) => item.selected)
+      .map((item) => item.name)
+  ).toEqual(['resident']);
   expect(new Set(names).size).toBe(names.length);
   expect(
     select({names: []})
@@ -47,7 +58,7 @@ test('the registry preserves focused and optional workloads without historical d
 test('direct product and shared changes reach their downstream workloads', () => {
   for (const path of ['analyzer-core', 'cem-analyzer', 'cem-analyzer-ts7']) {
     expect(affected('packages/' + path + '/src/index.ts')).toEqual(
-      registry.map((item) => item.name)
+      registry.filter((item) => !item.explicitOnly).map((item) => item.name)
     );
   }
   expect(affected('packages/analyzer-cli/src/format.ts')).toEqual(

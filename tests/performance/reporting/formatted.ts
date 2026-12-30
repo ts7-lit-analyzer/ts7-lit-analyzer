@@ -187,6 +187,77 @@ function providerRows(series: Series, side: string) {
   return rows;
 }
 
+function residentTables(series: Series, side: string, markdown: boolean) {
+  const setups: string[][] = [];
+  const phases: string[][] = [];
+  for (const [name, observation] of Object.entries(series.observations)) {
+    if (
+      !record(observation) ||
+      !record(observation.phases) ||
+      !record(observation.versions)
+    )
+      continue;
+    setups.push([
+      name,
+      side,
+      String(observation.versions.node),
+      String(observation.versions.typescript),
+      String(observation.filesystem),
+      String(observation.freshStates),
+    ]);
+    for (const [phase, row] of Object.entries(observation.phases)) {
+      if (!record(row)) continue;
+      const duration = (key: string) =>
+        typeof row[key] === 'number' ? decimal(row[key]) : '—';
+      const calls = (count: string, time: string) =>
+        String(row[count] ?? '—') + ' / ' + duration(time);
+      phases.push([
+        name + '.' + phase,
+        side,
+        String(row.runs),
+        calls('mainCreations', 'mainSnapshotMs'),
+        calls('childCreations', 'childSnapshotMs'),
+        calls('mainComparisons', 'mainComparisonMs'),
+        calls('childComparisons', 'childComparisonMs'),
+        calls('childDiagnostics', 'childDiagnosticsMs'),
+        String(row.directoryResolutions),
+        String(row.indexFiles),
+        String(row.registrationChecks),
+        String(row.lostTargets),
+        mib(row.bytesReceived),
+      ]);
+    }
+  }
+  if (!phases.length) return [];
+  return [
+    table(
+      ['Fixture', 'Side', 'Node', 'TypeScript', 'Filesystem', 'Fresh states'],
+      setups,
+      markdown
+    ),
+    'Work process totals · counts / ms · nested intervals can overlap.',
+    table(
+      [
+        'Operation',
+        'Side',
+        'Runs',
+        'Main',
+        'Child',
+        'Main checks',
+        'Child checks',
+        'Child diagnostics',
+        'Directory lookups',
+        'Indexed',
+        'Registrations',
+        'Lost',
+        'Received MiB',
+      ],
+      phases,
+      markdown
+    ),
+  ];
+}
+
 // Summarize known counters once per operation. The original observation tree
 // (including every editor checkpoint) is preserved in the saved document.
 function counters(series: Series, side: string) {
@@ -430,6 +501,8 @@ export function formatted(report: Report, markdown: boolean, verbose: boolean) {
         }
       }
       for (const [side, series] of Object.entries({base, head})) {
+        if (name === 'resident' && series)
+          lines.push(...residentTables(series, side, markdown));
         if (series?.growth?.length)
           lines.push(
             table(

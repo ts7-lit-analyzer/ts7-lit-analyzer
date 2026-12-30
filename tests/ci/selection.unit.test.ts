@@ -2,7 +2,9 @@ import {expect, test} from 'vitest';
 import {registry} from '../performance/registry.js';
 import {measurementGroups, pullRequestSelection} from './selection.js';
 
-const names = registry.map((item) => item.name);
+const names = registry
+  .filter((item) => !item.explicitOnly)
+  .map((item) => item.name);
 const mandatory = [
   'cli-reference',
   'cli-catalog',
@@ -25,6 +27,9 @@ test('full PR checks cover both products and the large CLI graph even with no af
   expect(selected('packages/cem-analyzer/src/index.ts')).toEqual(names);
   expect(selected('packages/analyzer-core/src/index.ts')).toEqual(names);
   expect(names).not.toContain('legacy-cli-compare');
+  expect(
+    pullRequestSelection(['pnpm-workspace.yaml']).map((item) => item.name)
+  ).not.toContain('resident');
 });
 
 test.each([

@@ -251,7 +251,19 @@ export async function command(mode: Mode) {
           'Use --head <ref> and --pairs 6, --single-series to skip confirmation, or --capture to save the current product inputs.'
         );
       const {registry} = await import('../registry.js');
-      console.log(registry.map((item) => item.name).join(', '));
+      console.log(
+        registry
+          .filter((item) => !item.explicitOnly)
+          .map((item) => item.name)
+          .join(', ')
+      );
+      console.log(
+        'By name only — ' +
+          registry
+            .filter((item) => item.explicitOnly)
+            .map((item) => item.name)
+            .join(', ')
+      );
       if (mode === 'single')
         console.log(
           'Manual historical study only — pnpm perf legacy-cli-compare'

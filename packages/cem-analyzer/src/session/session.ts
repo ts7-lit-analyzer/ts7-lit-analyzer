@@ -8,6 +8,7 @@ import {FragmentIndex} from '../registry/fragments.js';
 import {readProgramSource, countWork} from '../work.js';
 import {lookup, requiredModule} from '../graph/lookup.js';
 import {Contributions} from './contributions.js';
+import {independentIndex} from './owned-index.js';
 import {prepareProgramUpdate} from './program-update.js';
 import type {SessionState} from './state.js';
 import {mapInBatches} from '../batches.js';
@@ -600,7 +601,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       );
     }
     if (hasNewModules) {
-      this.registry.retainIndexed(next.index!.ids());
+      this.registry.retainIndexed(next.index!, previous.index);
     }
     this.lazyQueries.registerSuccessors(next, this.registry.enrichedIds());
     this.state = next;
@@ -1212,9 +1213,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
             affectedFiles.add(copy.declarationEvidence.fileName);
         }
         for (const entry of next.index.values()) {
-          if (
-            !isDeepStrictEqual(previous.index?.get(entry.declaration.id), entry)
-          )
+          if (!next.index.retains(entry.declaration.id, previous.index))
             affectedFiles.add(entry.declaration.fileName);
         }
         this.baseDocumentationCache.invalidate(affectedFiles);
@@ -1230,7 +1229,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
           affectedFiles.add(owner.fragment.declaration.fileName);
       }
       this.registry.invalidateAffected(affectedFiles);
-      this.registry.retainIndexed(next.index.ids());
+      this.registry.retainIndexed(next.index, previous.index);
       this.lazyQueries.registerSuccessors(next, this.registry.enrichedIds());
       this.replaceOverlays(nextOverlays);
       this.state = next;
@@ -1338,21 +1337,29 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
     if (
       previous?.index &&
       (previous.recovery === state.recovery ||
-        !previous.recovery.artifacts.observations.size) &&
-      (await state.index!.refreshRenames(
-        previous.index,
-        {
-          program: previous.project.program,
-          graph: previous.indexGraph ?? previous.graph,
-        },
-        {
-          program: state.project.program,
-          graph: state.indexGraph ?? state.graph,
-        },
-        changedFiles
-      ))
-    )
-      return;
+        !previous.recovery.artifacts.observations.size)
+    ) {
+      const retained = await independentIndex(previous, state, changedFiles);
+      if (retained) {
+        state.index = retained;
+        return;
+      }
+      if (
+        await state.index!.refreshRenames(
+          previous.index,
+          {
+            program: previous.project.program,
+            graph: previous.indexGraph ?? previous.graph,
+          },
+          {
+            program: state.project.program,
+            graph: state.indexGraph ?? state.graph,
+          },
+          changedFiles
+        )
+      )
+        return;
+    }
     const context = await createMetadataContext(
       state.project.program,
       this.configuration.roots,

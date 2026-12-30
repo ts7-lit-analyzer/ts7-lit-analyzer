@@ -39,20 +39,9 @@ import {
   suppliedSourceNames,
   type SuppliedProgram,
 } from './project-context.js';
-import {augmentation, type SourceEffects} from './source-effects.js';
+import {localModule, type SourceEffects} from './source-effects.js';
 import type {SessionState} from './state.js';
 import {assertNotCancelled} from './operations.js';
-
-function localModule(source: SourceFile): boolean {
-  return (
-    !augmentation(source) &&
-    !source.moduleAugmentations.length &&
-    !source.ambientModuleNames.length &&
-    !source.referencedFiles.length &&
-    !source.typeReferenceDirectives.length &&
-    !source.libReferenceDirectives.length
-  );
-}
 
 // A standalone template with simple substitutions cannot declare a component
 // or register a class. Anything outside it must retain both text and position.

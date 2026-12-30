@@ -17,6 +17,7 @@ export type Observations = Record<string, unknown>;
 /** A session owns all mutable inputs and returns only measurements of verified actions. */
 export type Scenario = {
   name: string;
+  explicitOnly?: boolean;
   product: Product;
   workload: string;
   sizes?: readonly Scale[];

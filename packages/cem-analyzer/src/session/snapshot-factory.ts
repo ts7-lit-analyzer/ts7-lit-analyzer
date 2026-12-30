@@ -132,6 +132,7 @@ export class SnapshotFactory {
         : this.configuration.roots;
     const initial =
       options.initial ??
+      (await this.updateOwnedProgram(initialProgramRoots, options)) ??
       (await this.createProgramSnapshot(
         initialProgramRoots,
         options.overlays,
@@ -571,6 +572,60 @@ export class SnapshotFactory {
     }
   }
 
+  /** Keep the SDK's source cache on the same owned synthetic project.
+   * Expanded or pruned roots still need an explicit program configuration. */
+  private async updateOwnedProgram(
+    roots: readonly string[],
+    {previous, overlays, indexGraphRoots, reconcileScope}: SnapshotBuildOptions
+  ): Promise<ProjectSnapshot | undefined> {
+    if (
+      this.context.supplied ||
+      !indexGraphRoots ||
+      reconcileScope ||
+      !previous ||
+      previous.changedFiles.length !== 1
+    )
+      return;
+    const base = previous.snapshot;
+    const [file] = previous.changedFiles;
+    const text = overlays.get(file);
+    if (
+      text === undefined ||
+      base.leaves?.size ||
+      !base.sourceFiles.has(file) ||
+      !/\.[cm]?tsx?$/i.test(file) ||
+      /\.d\.[cm]?ts$/i.test(file) ||
+      !isDeepStrictEqual(base.project.program.getRootFileNames(), roots)
+    )
+      return;
+    const snapshot = await this.context.createSnapshot(
+      {
+        fileSystem: this.configuration.createFileSystem(overlays),
+        ensurePrograms: [base.project.id],
+      },
+      base.snapshot
+    );
+    if (snapshot === base.snapshot) return;
+    let retained = false;
+    try {
+      const project = snapshot.getProject(base.project.id);
+      if (
+        !project ||
+        project.dirty ||
+        project.program === base.project.program ||
+        project.checker === base.project.checker ||
+        !isDeepStrictEqual(project.program.getRootFileNames(), roots)
+      )
+        return;
+      const source = await readProgramSource(project.program, file);
+      if (source?.fileName !== file || source.text !== text) return;
+      retained = true;
+      return {snapshot, project};
+    } finally {
+      if (!retained) await this.context.retireTemporary(snapshot);
+    }
+  }
+
   private async createProgramSnapshot(
     rootFiles: readonly string[],
     overlays: ReadonlyMap<string, string>,
@@ -590,6 +645,11 @@ export class SnapshotFactory {
       ],
     };
     const snapshot = await this.context.createSnapshot(params, base?.snapshot);
+    if (snapshot === base?.snapshot) {
+      // A repeated no-op can expose the parent's original operation result.
+      // It is still live and belongs to the publisher, never this attempt.
+      throw new Error('Expected an independent discovery snapshot.');
+    }
     const program = snapshot.operation.createdPrograms?.[0];
     if (program === undefined) {
       await snapshot.dispose();

@@ -66,6 +66,28 @@ test('redirected selections and failures produce one JSON document that can be r
   expect(readReport(failure.stdout).error).toMatch(/Unknown scenario/);
 });
 
+test('both commands list a named resident investigation and preserve its report', () => {
+  for (const [command, options] of [
+    ['../run.ts', []],
+    ['../compare.ts', ['--base', 'HEAD', '--head', 'HEAD']],
+  ] as const) {
+    const listing = invoke(command, ['--list', 'resident', ...options]);
+    expect(listing.status, listing.stderr + listing.stdout).toBe(0);
+    expect(
+      readReport(listing.stdout)
+        .selection.filter((item) => item.selected)
+        .map((item) => item.name)
+    ).toEqual(['resident']);
+    const replay = invoke(
+      'replay.ts',
+      ['--format', 'markdown'],
+      listing.stdout
+    );
+    expect(replay.status, replay.stderr).toBe(0);
+    expect(replay.stdout).toContain('| resident |');
+  }
+});
+
 test('the legacy CLI study requires an explicit standalone selection', () => {
   const name = 'legacy-cli-compare';
   const manual = invoke('../run.ts', ['--list', name]);

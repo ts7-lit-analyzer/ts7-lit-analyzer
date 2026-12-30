@@ -57,6 +57,17 @@ export function augmentation(
   return tags ? 'tags' : 'global';
 }
 
+export function localModule(source: SourceFile): boolean {
+  return (
+    !augmentation(source) &&
+    !source.moduleAugmentations.length &&
+    !source.ambientModuleNames.length &&
+    !source.referencedFiles.length &&
+    !source.typeReferenceDirectives.length &&
+    !source.libReferenceDirectives.length
+  );
+}
+
 const facts = new WeakMap<SourceFile, ReturnType<typeof inspect>>();
 function inspect(file: SourceFile) {
   return {writes: augmentation(file), signature: signatureInputs(file)};

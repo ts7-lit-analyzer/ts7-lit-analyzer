@@ -223,9 +223,14 @@ export class ComponentRegistry {
     }
   }
 
-  retainIndexed(ids: ReadonlySet<string>): void {
+  retainIndexed(
+    index: RegistrationIndex,
+    previous: RegistrationIndex | undefined
+  ): void {
+    if (index === previous) return;
     for (const records of [this.enriched, this.indexed]) {
-      for (const id of records.keys()) if (!ids.has(id)) this.remove(id);
+      for (const id of records.keys())
+        if (!index.retains(id, previous)) this.remove(id);
     }
   }
 
