@@ -4,9 +4,10 @@ import {lookup} from '../graph/lookup.js';
 import {collectSupplementary} from './program.js';
 import {isDeepStrictEqual} from 'node:util';
 import {dirname} from 'node:path';
+import {stableBase, type ImportedBase} from './imported-subclasses.js';
 import {InstalledFields, installedFields} from './installed-fields.js';
 import {mixinInput, mixinExports} from './mixin.js';
-import type {API, Checker, RetainedSourceFile} from 'typescript/async';
+import type {API, Checker, Program, RetainedSourceFile} from 'typescript/async';
 import {NodeFlags, type SourceFile} from 'typescript/ast';
 import {
   getImplementationFileName,
@@ -78,7 +79,7 @@ interface BaseRoute {
 export interface Owner {
   root: string;
   ambiguous?: boolean;
-  /** Nested local calls prove only the receiver's own compiled decorators. */
+  /** Nested plain subclasses prove only the receiver's own compiled decorators. */
   ownDecorators?: ReadonlySet<string>;
   fragment: MutableFragment;
   status: Runtime['status'];
@@ -239,12 +240,13 @@ export class Recovery {
   }
   async supplement(
     checker: Checker,
+    program: Program,
     files: readonly SourceFile[],
     fragments: Map<string, MutableFragment>,
     strategies: readonly FrameworkStrategy[],
     selected?: ReadonlySet<string>
   ) {
-    this.ready ??= this.scan(checker, files, strategies).then(() => {
+    this.ready ??= this.scan(checker, program, files, strategies).then(() => {
       for (const [id, {fragment}] of this.owners) {
         const {fileName} = fragment.declaration;
         const ids = this.byFile.get(fileName) ?? [];
@@ -274,6 +276,7 @@ export class Recovery {
   }
   private async scan(
     checker: Checker,
+    program: Program,
     files: readonly SourceFile[],
     strategies: readonly FrameworkStrategy[]
   ) {
@@ -416,12 +419,13 @@ export class Recovery {
       barrelFile: string,
       imported: NamedImport,
       route: string,
-      directHeritage: boolean
+      directHeritage: boolean,
+      importedSubclass: ImportedBase | undefined
     ): Promise<BaseRoute | undefined> {
       const {file, js, depth} = source;
       const {from, name} = imported;
       const loaded = js.info?.sideEffects.includes(from);
-      if (!js.path || (!loaded && !directHeritage)) {
+      if (!js.path || (!loaded && !directHeritage && !importedSubclass)) {
         return;
       }
 
@@ -472,7 +476,11 @@ export class Recovery {
       }
 
       const implementation = await load(root, target);
-      if (exportedClass(implementation.info, name) !== owner) {
+      if (
+        exportedClass(implementation.info, name) !== owner ||
+        (importedSubclass &&
+          !stableBase(implementation.info, owner, importedSubclass))
+      ) {
         return;
       }
       if (loaded) {
@@ -549,6 +557,7 @@ export class Recovery {
         let parent = base;
         let runtimeParent = js.info?.bases.get(ref.name);
         let ownDecorators: ReadonlySet<string> | undefined;
+        let importedSubclass: ImportedBase | undefined;
         let mixinBase: string | undefined;
         let ambiguous = js.status === 'blocked' && !js.path;
         if (base && dts.unsafe.has(base)) ambiguous = true;
@@ -569,6 +578,7 @@ export class Recovery {
             if (!ambiguous && depth < 24) {
               const fields = await installedFields(
                 checker,
+                program,
                 intersection,
                 cls,
                 klass,
@@ -580,6 +590,8 @@ export class Recovery {
               );
               if (fields) {
                 ownDecorators = fields.ownDecorators;
+                importedSubclass =
+                  'imported' in fields ? fields.imported : undefined;
                 returned.add(evidence.id, fields.plans);
                 runtimeParent = fields.base;
                 if (fields.direct) {
@@ -645,19 +657,31 @@ export class Recovery {
                 next,
                 imp,
                 route,
-                parent === base
+                parent === base,
+                importedSubclass
               );
             }
             if (!target) {
               ambiguous = true;
             }
           }
+          if (importedSubclass && !next) ambiguous = true;
           if (next) {
             target ??= {
               file: next,
               js: await follow(root, js, ambiguous ? undefined : route),
               depth: depth + 1,
             };
+            if (importedSubclass && route === imp.from) {
+              const exported = exportedClass(declared(next), imp.name);
+              if (
+                !exported ||
+                getImplementationFileName(next) !== target.js.path ||
+                exportedClass(target.js.info, imp.name) !== exported ||
+                !stableBase(target.js.info, exported, importedSubclass)
+              )
+                ambiguous = true;
+            }
             await visit(root, target.file, target.js, target.depth, imp.name);
           }
         } else if (imp?.from && !imp.from.startsWith('.') && !ambiguous) {

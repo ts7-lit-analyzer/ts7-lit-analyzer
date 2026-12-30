@@ -39,7 +39,7 @@ import {
 import {SymbolFlags, type Checker} from 'typescript/async';
 import {identityMember} from './bundled-class.js';
 
-function forwardsArguments(statement: Node) {
+export function forwardsArguments(statement: Node, name = 'arguments') {
   if (
     !isExpressionStatement(statement) ||
     !isCallExpression(statement.expression)
@@ -54,11 +54,14 @@ function forwardsArguments(statement: Node) {
     call.arguments.length === 1 &&
     isSpreadElement(argument) &&
     isIdentifier(argument.expression) &&
-    argument.expression.text === 'arguments'
+    argument.expression.text === name
   );
 }
 
-function initializedField(statement: Node) {
+export function initializedField(
+  statement: Node,
+  allowValue?: (value: Expression) => boolean
+) {
   if (
     !isExpressionStatement(statement) ||
     !isBinaryExpression(statement.expression)
@@ -76,7 +79,8 @@ function initializedField(statement: Node) {
       isNumericLiteral(right) ||
       right.kind === SyntaxKind.TrueKeyword ||
       right.kind === SyntaxKind.FalseKeyword ||
-      right.kind === SyntaxKind.NullKeyword)
+      right.kind === SyntaxKind.NullKeyword ||
+      allowValue?.(right))
   ) {
     return left.name.text;
   }

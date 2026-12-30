@@ -1,6 +1,11 @@
 import {literalKey} from './bundled-class.js';
-import {callsOf, preservesLocalBase} from './local-mixin.js';
-import type {Checker} from 'typescript/async';
+import {callsOf, preservesLocalBase, stableFactory} from './local-mixin.js';
+import {
+  concreteDecorators,
+  importedDecorators,
+  type ImportedSubclass,
+} from './imported-subclasses.js';
+import type {Checker, Program} from 'typescript/async';
 import {
   isIdentifier,
   isTypeReferenceNode,
@@ -22,7 +27,6 @@ import {
 import {getImplementationFileName} from '../graph/module-graph.js';
 import {
   declarationEvidence,
-  getInstanceType,
   isStatic,
   type ClassLikeDeclaration,
   type MutableFragment,
@@ -103,6 +107,7 @@ interface Plan {
  * exposing its local calls to the existing isolated decorator analysis. */
 export async function installedFields(
   checker: Checker,
+  program: Program,
   intersection: IntersectionTypeNode,
   cls: ClassLikeDeclaration,
   klass: ClassLikeDeclaration,
@@ -128,7 +133,10 @@ export async function installedFields(
     !expected ||
     !actual ||
     actual.typeOnly ||
-    expected.from !== actual.from ||
+    (expected.from !== actual.from &&
+      (chain.calls.length === 1 ||
+        !expected.from.startsWith('.') ||
+        !actual.from.startsWith('.'))) ||
     expected.name !== actual.name
   ) {
     return;
@@ -146,7 +154,11 @@ export async function installedFields(
         !runtime.imports.has(call.expression.text)
     )
   ) {
-    if (declaration.unsafe.has(parent.exprName.text)) return;
+    if (
+      declaration.unsafe.has(parent.exprName.text) ||
+      expected.from !== actual.from
+    )
+      return;
     const helpers = [];
     for (const call of chain.calls) {
       if (
@@ -189,25 +201,14 @@ export async function installedFields(
       ))
     )
       return;
-    const instance = await getInstanceType(checker, klass);
-    if (!instance) return;
-    const ownDecorators = new Set<string>();
-    for (const member of klass.members) {
-      if (!isPropertyDeclaration(member) || !isIdentifier(member.name))
-        continue;
-      const name = member.name.text;
-      const field = await publicField(
-        instance,
-        name,
-        declaration.file.fileName
-      );
-      if (field?.start === member.getStart()) ownDecorators.add(name);
-    }
-    if (!ownDecorators.size) return;
+    const ownDecorators = await concreteDecorators(checker, klass);
+    if (!ownDecorators) return;
     return {base: chain.base.text, plans: [], ownDecorators};
   }
 
   const base = await checker.getTypeFromTypeNode(parent);
+  const nested: ImportedSubclass[] = [];
+  const single = chain.calls.length === 1;
   const plans: Plan[] = [];
   let direct = true;
   for (const call of chain.calls) {
@@ -233,24 +234,43 @@ export async function installedFields(
     }
 
     const file = signature.getSourceFile().fileName;
-    const instance = await factorySurface(checker, signature, base);
-    if (!instance) {
-      return;
-    }
+    const checked = single
+      ? await factorySurface(checker, signature, base)
+      : undefined;
+    if (single && !checked) return;
     const impl = await load(helper.from);
     if (
       !impl.info ||
       !impl.path ||
       impl.path !== getImplementationFileName(file)
     ) {
-      // The receiver's own decorators can still be checked independently.
-      return {base: chain.base.text, plans: []};
+      // Single-factory overrides have independent ownership evidence.
+      if (single) return {base: chain.base.text, plans: []};
+      if (
+        impl.path !== getImplementationFileName(file) ||
+        expected.from !== actual.from
+      )
+        return;
+      nested.push({signature});
+      continue;
     }
     const fn = localFactory(impl.info, helper.name);
     const body = fn && returnedClass(fn, true);
     if (!body) {
       return;
     }
+    if (!single) {
+      if (!stableFactory(runtime.file, call.expression.text)) return;
+      nested.push({signature, owner: body.owner, decorated: body.names});
+      if (!body.calls.length) {
+        if (body.forwarded) return;
+        continue;
+      }
+    }
+    if (expected.from !== actual.from) return;
+    const instance =
+      checked ?? (await factorySurface(checker, signature, base));
+    if (!instance) return;
     if (body.forwarded) {
       direct = false;
       const helper = body.forwarded.expression;
@@ -298,6 +318,27 @@ export async function installedFields(
       file: impl.path,
       calls: body.calls.map((c) => c.getStart()),
     });
+  }
+  if (nested.length > plans.length) {
+    const missing = nested.some((n) => !n.owner);
+    if (
+      (!missing && (plans.length || !expected.from.startsWith('.'))) ||
+      declaration.unsafe.has(parent.exprName.text) ||
+      !stableFactory(runtime.file, chain.base.text)
+    )
+      return;
+    const proof = await importedDecorators(
+      checker,
+      program,
+      klass,
+      cls,
+      base,
+      chain.base.text,
+      intersection,
+      nested
+    );
+    if (!proof) return;
+    return {base: chain.base.text, plans: [], ...proof};
   }
   return {base: chain.base.text, plans, direct};
 }

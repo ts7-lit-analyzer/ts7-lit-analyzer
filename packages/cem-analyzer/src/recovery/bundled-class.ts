@@ -49,7 +49,7 @@ function directReplacement(node: Node, name: string, file: SourceFile) {
 
 /** A single direct class assignment is a candidate for framework verification.
  * Null marks a changed binding or prototype that cannot be trusted. */
-export function classReplacements(file: SourceFile) {
+export function classReplacements(file: SourceFile, watchedMember?: string) {
   const writes = new Map<string, CallExpression | null>();
   function visit(node: Node): void {
     if (
@@ -88,7 +88,9 @@ export function classReplacements(file: SourceFile) {
           (path.at(-1) === 'prototype' || path.at(-1) === undefined) &&
           (path.length === 1 ||
             (path.length === 2 &&
-              (path[0] === 'constructor' || path[0] === undefined)))
+              (path[0] === 'constructor' ||
+                path[0] === watchedMember ||
+                path[0] === undefined)))
         ) {
           writes.set(target.text, null);
         }

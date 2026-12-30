@@ -142,6 +142,7 @@ export async function collectFrameworkMetadata(
 
   await context.recovery?.supplement(
     context.checker,
+    context.program,
     context.sourceFiles,
     canonicalFragments,
     strategies,
