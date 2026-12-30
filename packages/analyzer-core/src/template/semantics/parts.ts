@@ -80,10 +80,11 @@ function coverageMessage({document, binding, name}: Part) {
 }
 
 export async function inspectValue(
-  {targets: root, checks, incomplete: issue}: SemanticContext,
+  context: SemanticContext,
   part: Part,
   checkDirective: (part: Part, name: string) => boolean
 ): Promise<ValueFacts | undefined> {
+  const {targets: root, checks, incomplete: issue} = context;
   const {binding, tag, name, range} = part;
   const {kind} = binding;
   const targets = root.forNamespace(binding.namespace);
@@ -92,7 +93,7 @@ export async function inspectValue(
 
   const segments = await settleAll(
     binding.expressionRanges.map((_, index) =>
-      outcomes(checks, binding, index, (name) => checkDirective(part, name))
+      outcomes(context, binding, index, (name) => checkDirective(part, name))
     )
   );
 

@@ -5,12 +5,19 @@ import {test, vi, type TestContext} from 'vitest';
 import {
   createRegistrySession,
   createTemplateAnalysisSession,
+  type LazyRegistrySession,
   type TemplateAnalysisOptions,
 } from '../packages/analyzer-core/dist/index.js';
 import {
   contextFor,
   sourceParsers,
 } from '../packages/analyzer-core/dist/project-context.js';
+import {CurrentResults} from '../packages/analyzer-core/dist/template/current-results.js';
+import {ContextualWrites} from '../packages/analyzer-core/dist/template/semantics/contextual-writes.js';
+import {
+  withAnalyzerWork,
+  type AnalyzerWork,
+} from '../packages/cem-analyzer/dist/embedded.js';
 import {Artifacts} from '../packages/cem-analyzer/dist/recovery/artifacts.js';
 import type {SnapshotRetention} from '../packages/cem-analyzer/dist/session/snapshot-retention.js';
 import {imports, markup} from '../packages/analyzer-core/test/rule-fixture.js';
@@ -93,7 +100,7 @@ function fixture(t: TestContext, eagerness: 'eager' | 'lazy', source: string) {
         ]),
       };
     }
-    return {registry, run};
+    return {registry, run, session};
   }
   return {open, write, root, file};
 }
@@ -848,3 +855,234 @@ test('unrelated helpers and an empty statement do not replace the registered cla
   );
   assert.deepEqual(await (await open()).run(), {issues: [], diagnostics: []});
 });
+
+async function observed<T>(check: () => Promise<T>) {
+  const work: AnalyzerWork = {counts: {}, paths: [], decisions: []};
+  const result = await withAnalyzerWork(work, check);
+  const {checkedFiles, resolutionChecks, modeChecks} = work.counts;
+  assert.equal(checkedFiles, 1);
+  return {result, resolutions: resolutionChecks, modes: modeChecks};
+}
+
+for (const eagerness of ['eager', 'lazy'] as const) {
+  test(
+    eagerness + ' reuses proven element calls only with the same source inputs',
+    async (t) => {
+      const source =
+        use +
+        element('mark()') +
+        element('flag ? watch() : nothing') +
+        element('42') +
+        "import * as otherMarks from 'marks/one';" +
+        element('otherMarks.watch()') +
+        markup('<input .checked=${mark()}>') +
+        "\nimport './other.js';";
+      const {open, write, file} = fixture(t, eagerness, source);
+      const other = write('other.ts', 'export const version=1;');
+      const {registry, run} = await open();
+      if (eagerness === 'lazy')
+        await (registry as LazyRegistrySession).collectScope([file]);
+      const diagnostics = [[mismatch, '42']];
+      const issues = [
+        [missing, 'otherMarks.watch()'],
+        [missing, 'checked'],
+      ];
+      const first = await observed(run);
+      assert.deepEqual(first.result, {issues, diagnostics});
+      assert.equal(first.modes, 2);
+      assert.ok(first.resolutions);
+      const prior = registry.current();
+      const warm = await observed(run);
+      assert.deepEqual(warm, {result: first.result, resolutions: 0, modes: 0});
+      assert.equal(registry.current()?.snapshotId, prior?.snapshotId);
+      if (eagerness === 'lazy')
+        assert.ok(registry.current()!.generation > prior!.generation);
+      assert.deepEqual(await run({rules: {[mismatch]: 'off'}}), {
+        issues,
+        diagnostics: [],
+      });
+      assert.deepEqual(await run(), first.result);
+
+      await registry.update([
+        {fileName: other, text: 'export const version=2;'},
+      ]);
+      const next = await observed(run);
+      assert.notEqual(registry.current()?.snapshotId, prior?.snapshotId);
+      assert.equal(next.modes, 2);
+      assert.deepEqual(next.result, first.result);
+      assert.deepEqual(await observed(run), warm);
+
+      write(pkg + 'leaf.js', implementation.replace(guard, ''));
+      await registry.update([]);
+      const unverified = await observed(run);
+      assert.equal(unverified.modes, 2);
+      assert.deepEqual(unverified.result, await (await open()).run());
+      assert.equal(unverified.result.issues.length, 4);
+      assert.deepEqual(unverified.result.diagnostics, diagnostics);
+      assert.equal((await observed(run)).modes, 2);
+      write(pkg + 'leaf.js', implementation);
+      await registry.update([]);
+      assert.deepEqual(await run(), first.result);
+      assert.deepEqual(await observed(run), warm);
+    }
+  );
+
+  test(
+    eagerness +
+      ' keeps ordinary and uncertain alternatives on the original checker path',
+    async (t) => {
+      const invalid = 'flag ? mark() : 42';
+      const uncertain = 'flag ? watch() : uncertain';
+      const {open, file} = fixture(
+        t,
+        eagerness,
+        use +
+          "import {watch as extra} from 'marks/one';" +
+          element('extra()') +
+          element('watch()') +
+          element(invalid) +
+          element(uncertain)
+      );
+      const {run, registry} = await open();
+      if (eagerness === 'lazy')
+        await (registry as LazyRegistrySession).collectScope([file]);
+      const first = await observed(run);
+      assert.equal(first.modes, 3);
+      for (let i = 0; i < 2; i++) {
+        const attempt = await observed(run);
+        assert.equal(attempt.modes, 2);
+        assert.deepEqual(attempt.result, first.result);
+        assert.deepEqual(attempt.result, {
+          diagnostics: [[mismatch, invalid]],
+          issues: [[missing, uncertain]],
+        });
+      }
+    }
+  );
+}
+
+for (const [mode, reason] of [
+  ['eager', 'failure'],
+  ['lazy', 'failure'],
+  ['lazy', 'cancellation'],
+  ['eager', 'cancellation'],
+  ['lazy', 'supersession'],
+] as const) {
+  test(
+    mode + ' late ' + reason + ' discards element proofs before publication',
+    async (t) => {
+      const {open, file} = fixture(t, mode, use + element('watch()'));
+      const {registry, session, run} = await open();
+      const ctrl = new AbortController();
+      const fail = vi
+        .spyOn(ContextualWrites.prototype, 'check')
+        .mockImplementationOnce(async () => {
+          if (reason === 'failure') throw new Error('late failure');
+          if (reason === 'supersession') {
+            const prior = registry.current()!;
+            const changed = await (registry as LazyRegistrySession).enrich([]);
+            assert.equal(changed.snapshotId, prior.snapshotId);
+            assert.ok(changed.generation > prior.generation);
+          } else {
+            ctrl.abort(new Error('late cancellation'));
+          }
+          return new Set();
+        });
+      try {
+        await assert.rejects(
+          session.analyzeFile(file, {signal: ctrl.signal}),
+          reason === 'supersession'
+            ? /superseded/
+            : new RegExp('late ' + reason)
+        );
+        assert.equal(fail.mock.calls.length, 1);
+        assert.equal(session.current(), undefined);
+      } finally {
+        fail.mockRestore();
+      }
+      const prior = registry.current();
+      const retry = await observed(run);
+      assert.equal(retry.modes, 1);
+      assert.deepEqual(retry.result, {issues: [], diagnostics: []});
+      assert.equal(registry.current()?.snapshotId, prior?.snapshotId);
+      assert.deepEqual(await observed(run), {
+        result: retry.result,
+        modes: 0,
+        resolutions: 0,
+      });
+    }
+  );
+}
+
+test('unrelated enrichment preserves proof while publishing the new generation', async (t) => {
+  const {open} = fixture(
+    t,
+    'lazy',
+    use +
+      element('watch()') +
+      `
+    class Other extends HTMLElement { text = ''; }
+    customElements.define('x-other', Other);`
+  );
+  const {registry, run} = await open();
+  const first = await observed(run);
+  const prior = registry.current();
+  const other = prior?.byTagName('x-other');
+  assert.ok(prior && other);
+  assert.equal((await observed(run)).modes, 0);
+  const next = await (registry as LazyRegistrySession).enrich([
+    other.declarationEvidence.id,
+  ]);
+  assert.equal(next.snapshotId, prior.snapshotId);
+  assert.ok(next.generation > prior.generation);
+  const after = await observed(run);
+  assert.equal(after.modes, 0);
+  assert.deepEqual(after.result, first.result);
+});
+
+for (const phase of ['parsing', 'publication'] as const) {
+  test(
+    'a failed ' + phase + ' publishes no proof for a repeated file',
+    async (t) => {
+      const {open, root, file} = fixture(t, 'lazy', use + element('mark()'));
+      const {registry, session} = await open();
+      const controller = new AbortController();
+      const parse = sourceParsers.get(registry);
+      assert.ok(parse);
+      const publish = vi.spyOn(CurrentResults.prototype, 'publish');
+      if (phase === 'parsing') {
+        sourceParsers.set(registry, async (path, text) => {
+          if (path === join(root, pkg, 'leaf.js'))
+            controller.abort(new Error('interrupted parsing'));
+          return parse(path, text);
+        });
+      } else {
+        publish.mockImplementationOnce(() => {
+          throw new Error('interrupted publication');
+        });
+      }
+      try {
+        await assert.rejects(
+          session.analyzeFiles([file, file], {signal: controller.signal}),
+          new RegExp('interrupted ' + phase)
+        );
+        assert.equal(session.current(), undefined);
+        assert.equal(publish.mock.calls.length, phase === 'parsing' ? 0 : 1);
+      } finally {
+        publish.mockRestore();
+        sourceParsers.set(registry, parse);
+      }
+      const run = () => session.analyzeFiles([file, file]);
+      const retry = await observed(run);
+      assert.equal(retry.modes, 1);
+      assert.equal(retry.resolutions, 2);
+      assert.equal(retry.result.length, 2);
+      assert.equal(retry.result[0], retry.result[1]);
+      assert.deepEqual(retry.result[0].issues, []);
+      assert.deepEqual(retry.result[0].diagnostics, []);
+      const warm = await observed(run);
+      assert.equal(warm.modes, 0);
+      assert.equal(warm.resolutions, 0);
+    }
+  );
+}

@@ -32,7 +32,10 @@ import {
   suppliedConditional,
 } from './conditional.js';
 import {directiveInstance, renderingChildren} from './rendering.js';
+import type {SemanticContext} from './context.js';
 import {installedElement} from './installed-element.js';
+
+const standalone = {check: installedElement};
 
 export type Outcome =
   | Type
@@ -45,7 +48,10 @@ export type Outcome =
 export type CheckDirective = (name: string) => boolean;
 
 export async function outcomes(
-  checks: BindingContext,
+  {
+    checks,
+    elementOutcomes = standalone,
+  }: Pick<SemanticContext, 'checks' | 'elementOutcomes'>,
   binding: LitBindingRecord,
   index: number,
   checkDirective: CheckDirective
@@ -54,7 +60,7 @@ export async function outcomes(
   const node = await checks.expressionNode(range);
   const source = await checks.expression(range);
   if (binding.kind === 'element' && node) {
-    const installed = await installedElement(checks, node, source);
+    const installed = await elementOutcomes.check(checks, node, source);
     if (installed) {
       const {factory, alternative} = installed;
       if (!alternative) {

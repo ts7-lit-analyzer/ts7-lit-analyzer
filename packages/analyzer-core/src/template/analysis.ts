@@ -38,7 +38,8 @@ import {
 } from './markup-features.js';
 import {HtmlVocabulary} from './semantics/html-data.js';
 import {ContextualWrites} from './semantics/contextual-writes.js';
-import type {SemanticInput} from './semantics/context.js';
+import type {SemanticBatch, SemanticInput} from './semantics/context.js';
+import {ElementOutcomes} from './semantics/installed-element.js';
 import {CurrentResults} from './current-results.js';
 import {contextFor, sourceParsers} from '../project-context.js';
 import {
@@ -610,6 +611,10 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         }
       }
 
+      const batch = {
+        contextual: new ContextualWrites(),
+        elementOutcomes: new ElementOutcomes(access.sourceEvidenceIdentity),
+      };
       const closeNames =
         pendingNames && initial === view
           ? await this.serveNames(
@@ -623,22 +628,14 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
           : undefined;
       let results: TemplateAnalysisResult[];
       try {
-        const contextual = new ContextualWrites();
         const pending = await mapFiles(prepared, (file) => {
           const checks = checksFor(file.fileName, file.expressions);
           file.expressions = undefined;
-          return this.checkFile(
-            file,
-            view,
-            checks,
-            policy,
-            contextual,
-            options
-          );
+          return this.checkFile(file, view, checks, policy, batch, options);
         });
 
         ensureCurrent(view);
-        const accepted = await contextual.check(
+        const accepted = await batch.contextual.check(
           access,
           () => ensureCurrent(view),
           options
@@ -660,6 +657,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
       }
 
       this.results.publish(view, ordered);
+      batch.elementOutcomes.publish();
       return Object.freeze(ordered);
     });
   }
@@ -816,7 +814,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     view: RegistryView,
     checks: BindingContext,
     policy: RulePolicy,
-    contextual: ContextualWrites,
+    batch: SemanticBatch,
     options?: DiscoveryOperationOptions
   ) {
     checks.assertCurrent();
@@ -830,7 +828,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     const reporter = await runRules(
       policy,
       {
-        contextual,
+        ...batch,
         fileName,
         view,
         registry: this.registry,
