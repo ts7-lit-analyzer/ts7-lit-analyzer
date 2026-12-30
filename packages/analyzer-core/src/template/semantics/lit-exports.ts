@@ -117,11 +117,7 @@ async function tagReference(program: Program, record: TaggedTemplateRecord) {
 }
 
 /** Package metadata is cached by the captured program. A path alone can be a copied declaration. */
-async function litModule(
-  context: ExportContext,
-  fileName: string,
-  reference: Expression | TaggedTemplateRecord
-) {
+async function installation(context: ExportContext, fileName: string) {
   const {program} = context;
   const file = fileName.replaceAll('\\', '/');
   const match =
@@ -147,9 +143,20 @@ async function litModule(
   ) {
     return;
   }
+  return {module, directory, packageName, verified: !!(names && owner)};
+}
+
+async function litModule(
+  context: ExportContext,
+  fileName: string,
+  reference: Expression | TaggedTemplateRecord
+) {
+  const pkg = await installation(context, fileName);
+  if (!pkg) return;
+  const {program} = context;
+  const {module, directory, packageName, verified} = pkg;
   if (
-    names &&
-    owner &&
+    verified &&
     'snapshotId' in reference &&
     isIdentifierText(reference.tag.text)
   ) {
@@ -168,7 +175,7 @@ async function litModule(
       ? expression
       : undefined;
   if (!origin) return;
-  if (names && owner) {
+  if (verified) {
     return module;
   }
 
@@ -218,11 +225,44 @@ export async function isStaticLiteral(
   );
 }
 
+/** A nested namespace can declare a different symbol with the same name. */
+export async function exportedSentinel(checks: BindingContext, symbol: Symbol) {
+  const file = (await symbol.valueDeclaration?.resolve())?.getSourceFile()
+    .fileName;
+  const pkg = file && (await installation(checks, file));
+  if (
+    !pkg ||
+    (pkg.module !== 'lit-html/lit-html' && pkg.module !== 'lit-html/index')
+  )
+    return false;
+  const {checker} = checks;
+  const owner = await checker.getSymbolOfSourceFile(file);
+  return (
+    !!owner &&
+    (await checker.getMemberInModuleExports(owner, symbol.name))?.id ===
+      symbol.id
+  );
+}
+
+function directiveCandidate(symbol: Symbol) {
+  const possible = (file: string) =>
+    file.endsWith('.d.ts') &&
+    file.replaceAll('\\', '/').includes('/directives/');
+  return (
+    (symbol.valueDeclaration && possible(symbol.valueDeclaration.path)) ||
+    symbol.declarations.some((declaration) => possible(declaration.path))
+  );
+}
+
 export async function directiveExport(
   checks: BindingContext,
   call: CallExpression
 ) {
-  const origin = await identity(checks.checker, call.expression);
+  const origin = await identity(
+    checks.checker,
+    call.expression,
+    directiveCandidate
+  );
   if (
     !origin?.file.endsWith('.d.ts') ||
     !origin.file.includes('/directives/')

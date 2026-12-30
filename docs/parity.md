@@ -256,6 +256,22 @@ Unknown callback results also leave checks incomplete for [`when`](../tests/cond
 
 **TL;DR** — Check what each [renderer returns](../tests/rendering-helpers.test.ts). Place `ref` on the element and inspect incomplete results before relying on a clean run.
 
+### Values returned through guard
+
+With Lit 3.3.2 and strict checking, both CLIs reject the numeric property write below. The [TS7 checks](../tests/guard-outcomes.test.ts) preserve the direct `noChange` sentinel even when inference widens it to `symbol`. Legacy 2.0.3 reports a symbol assignment on the second line and misses the misplaced `ref` on the third.
+
+```ts
+import {html, noChange} from 'lit';
+import {guard} from 'lit/directives/guard.js';
+import {ref} from 'lit/directives/ref.js';
+
+html`<input .value=${guard([], () => 1)} />`;
+html`<input .value=${guard([], () => noChange)} />`;
+html`<div>${guard([], () => ref())}</div>`;
+```
+
+The [built CLI](../packages/analyzer-cli/e2e/project.test.ts) still reports incomplete coverage for opaque directives and uncertain returns. With the earlier non-generic `lit-html` declaration, the analyzer needs a direct synchronous arrow to establish the result. It never interprets the dependency list as rendered content.
+
 ### Generic data attributes
 
 Use `?data-loading` to toggle the CSS selector `[data-loading]`. Use `data-loading` to store text.

@@ -22,8 +22,9 @@ import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {LitBindingRecord} from '../lit-document.js';
 import type {BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
-import {directiveExport} from './lit-exports.js';
+import {directiveExport, exportedSentinel} from './lit-exports.js';
 import {chooseChildren} from './choose.js';
+import {guardOutcome} from './guard.js';
 import {
   conditionalChild,
   referenceAlternative,
@@ -135,7 +136,10 @@ async function resolve(
   type: Type | undefined,
   node: Node | undefined,
   seen: Set<number>,
-  options?: {splitNullish?: boolean; fromHelper?: 'when' | 'rendering'}
+  options?: {
+    splitNullish?: boolean;
+    fromHelper?: 'when' | 'rendering' | 'guard';
+  }
 ): Promise<Outcome[]> {
   while (node && isParenthesizedExpression(node)) {
     node = node.expression;
@@ -176,6 +180,20 @@ async function resolve(
       }
       if (args.some(isSpreadElement)) {
         return ['opaque'];
+      }
+
+      if (name === 'guard' && type) {
+        const value = await guardOutcome(checks, node, symbol, type);
+        if (!value) return [type.isErrorType() ? 'incomplete' : 'opaque'];
+        return resolve(
+          checks,
+          binding,
+          checkDirective,
+          value.type,
+          value.node,
+          seen,
+          {...options, fromHelper: 'guard'}
+        );
       }
 
       const choosing = binding.kind === 'child' && name === 'choose';
@@ -310,7 +328,10 @@ async function resolve(
     !type ||
     type.isErrorType() ||
     type.flags & TypeFlags.Unknown ||
-    (options?.fromHelper === 'rendering' &&
+    (options?.fromHelper === 'guard' &&
+      (type.flags & (TypeFlags.ESSymbol | TypeFlags.Any) ||
+        (type.flags & TypeFlags.Object && (await type.getProperty('then'))))) ||
+    ((options?.fromHelper === 'rendering' || options?.fromHelper === 'guard') &&
       type.flags &
         (TypeFlags.Void |
           TypeFlags.Conditional |
@@ -384,6 +405,11 @@ async function resolve(
     (symbol.name === 'nothing' || symbol.name === 'noChange') &&
     /\/(?:lit-html|index)\.d\.ts$/.test(file)
   ) {
+    if (
+      options?.fromHelper === 'guard' &&
+      !(await exportedSentinel(checks, symbol))
+    )
+      return [type];
     return [symbol.name];
   }
 

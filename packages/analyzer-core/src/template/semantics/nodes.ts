@@ -18,11 +18,16 @@ export function nodeAt(
   return root.forEachChild((child) => nodeAt(child, range));
 }
 
-export async function identity(checker: Checker, node: Node) {
+export async function identity(
+  checker: Checker,
+  node: Node,
+  candidate?: (symbol: Symbol) => boolean
+) {
   let symbol = await checker.getSymbolAtLocation(node);
   if (!symbol) return;
   if (symbol.flags & SymbolFlags.Alias)
     symbol = await checker.getAliasedSymbol(symbol);
+  if (candidate && !candidate(symbol)) return;
   const declaration = await selectDeclaration(symbol);
   return declaration
     ? {

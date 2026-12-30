@@ -972,7 +972,11 @@ test('canonical live and removal work while opaque directive wrappers stay incom
       assert.deepEqual(result.diagnostics, []);
       assert.deepEqual(
         result.issues.map((issue) => issue.code),
-        Array(2).fill('unsupported-lit-binding-value')
+        ['unsupported-lit-binding-value']
+      );
+      assert.equal(
+        result.issues[0].range?.start,
+        source.indexOf('count=${maybeDirective}')
       );
     } finally {
       await registry.dispose();
