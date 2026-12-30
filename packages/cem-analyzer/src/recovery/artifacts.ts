@@ -10,19 +10,15 @@ import {
   readSync,
   fstatSync,
   constants,
-  type BigIntStats,
 } from 'node:fs';
 import {open} from 'node:fs/promises';
-import {isAbsolute, relative, resolve, dirname} from 'node:path';
+import {isProxy} from 'node:util/types';
+import {isAbsolute, resolve, dirname} from 'node:path';
+import {diskStamp, inside, RevisionPass} from './installed-paths.js';
 import type {MetadataOptions} from '../contracts.js';
 
 export function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function inside(root: string, file: string) {
-  const path = relative(root, file);
-  return path !== '' && !path.startsWith('..') && !isAbsolute(path);
 }
 
 export function local(root: string, dir: string, path: string) {
@@ -197,10 +193,6 @@ function inspect(
   }
 }
 
-function diskStamp(file: string, stat: BigIntStats) {
-  return [file, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join('|');
-}
-
 function savedStamp(file: string) {
   try {
     const stat = statSync(file, {bigint: true});
@@ -284,8 +276,31 @@ export class Artifacts {
       this.remember(path, input);
   }
 
-  private revision(root: string, path: string) {
+  private validationPass() {
+    // A proxy or an inherited policy can supply callbacks dynamically.
+    if (process.platform === 'win32' || isProxy(this.options)) {
+      return;
+    }
+    const prototype: unknown = Object.getPrototypeOf(this.options);
+    if (
+      (prototype === Object.prototype || prototype === null) &&
+      !('allowRead' in this.options)
+    ) {
+      return new RevisionPass();
+    }
+    return;
+  }
+
+  private revision(
+    root: string,
+    path: string,
+    pass?: RevisionPass,
+    previous?: string
+  ) {
     countWork('artifactChecks');
+    if (pass?.unchanged(root, path, previous)) {
+      return previous;
+    }
     const info = inspect(
       root,
       path,
@@ -307,10 +322,20 @@ export class Artifacts {
   }
 
   declarationRefresh() {
+    const pass = this.validationPass();
+    const result = this.collectRevisions(pass);
+    if (pass && !pass.confirmed()) {
+      // A new graph needs independent observations of the changed paths.
+      return {...this.collectRevisions(), rebuild: true};
+    }
+    return result;
+  }
+
+  private collectRevisions(pass?: RevisionPass) {
     let rebuild = this.overflow.active;
     const revisions = new Map<string, DeclarationRevision>();
     for (const [path, {root, stamp}] of this.declarations) {
-      const current = this.revision(root, path);
+      const current = this.revision(root, path, pass, stamp);
       if (!stamp || stamp !== current) rebuild = true;
       revisions.set(path, {root, stamp: current});
     }
@@ -319,21 +344,45 @@ export class Artifacts {
 
   // A deleted declaration can disappear from the new resolution graph.
   // Retain negative evidence for restoration, not the retired package tree.
-  confirmDeclarations(
+  confirmUpdate(
     {files: revisions, overflow}: DeclarationObservations,
     before: ModuleGraph,
-    graph: ModuleGraph
+    graph: ModuleGraph,
+    retained?: {artifacts: Artifacts; documents: ReadonlyMap<string, string>}
   ) {
+    // Another recovery can run host callbacks that change our access policy.
+    let metadataCurrent = false;
+    let overlays: ArtifactOverlays | undefined;
+    if (retained) {
+      if (retained.artifacts === this) {
+        overlays = new ArtifactOverlays(retained.documents);
+      } else {
+        metadataCurrent = retained.artifacts.current(retained.documents);
+      }
+    }
+
+    const pass = this.validationPass();
+    if (overlays) {
+      metadataCurrent = this.checkMetadata(overlays, pass);
+    }
+
+    // A changed script invalidates its record but never skips declaration checks.
+    const abort = () => {
+      throw new DOMException(
+        'Installed declaration changed during discovery.',
+        'AbortError'
+      );
+    };
     const confirm = (path: string, {root, stamp}: DeclarationRevision) => {
-      if (stamp !== this.revision(root, path))
-        throw new DOMException(
-          'Installed declaration changed during discovery.',
-          'AbortError'
-        );
+      if (stamp !== this.revision(root, path, pass, stamp)) abort();
     };
     for (const [path, input] of revisions) confirm(path, input);
     for (const [path, input] of this.declarations)
       if (!revisions.has(path)) confirm(path, input);
+    if (pass && !pass.confirmed()) {
+      abort();
+    }
+
     this.overflow.retain(overflow, before, graph);
     for (const [path, input] of revisions) {
       if (
@@ -342,6 +391,7 @@ export class Artifacts {
       )
         this.remember(path, input);
     }
+    return {metadataCurrent};
   }
 
   /** A static reference can reach a barrel through a different package link.
@@ -534,6 +584,11 @@ export class Artifacts {
   }
   current(documents: ReadonlyMap<string, string> = this.overlays.documents) {
     const overlays = new ArtifactOverlays(documents);
+    const pass = this.validationPass();
+    return this.checkMetadata(overlays, pass) && (pass?.confirmed() ?? true);
+  }
+
+  private checkMetadata(overlays: ArtifactOverlays, pass?: RevisionPass) {
     for (const [path, observation] of this.observations) {
       if (observation.identity !== undefined) {
         countWork('artifactChecks');
@@ -553,6 +608,14 @@ export class Artifacts {
         const read = observation[kind];
         if (!read) continue;
         countWork('artifactChecks');
+        if (
+          !overlays.documents.size &&
+          !read.savedStamp &&
+          read.result.status === 'read' &&
+          pass?.unchanged(observation.root, path, read.stamp)
+        ) {
+          continue;
+        }
         const info = inspect(
           observation.root,
           path,

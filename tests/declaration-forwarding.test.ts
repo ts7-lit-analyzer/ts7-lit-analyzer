@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import {readFileSync, renameSync, symlinkSync, unlinkSync} from 'node:fs';
+import {
+  readFileSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs';
 import {createRequire} from 'node:module';
 import {test, vi} from 'vitest';
 import {type MetadataOptions} from '../packages/analyzer-core/dist/index.js';
@@ -926,6 +932,63 @@ for (const input of ['existing', 'new'] as const)
       }
     }
   );
+
+for (const mode of modes) {
+  test.skipIf(process.platform === 'win32')(
+    mode +
+      ' rechecks changed declarations while refreshing a sibling script without a read callback',
+    async (t) => {
+      const project = setup(t, 'loaded');
+      const file = 'lib/panel.d.ts';
+      const original = readFileSync(project.path(file), 'utf8');
+      const {registry, check, work} = await project.open(mode);
+      try {
+        const initial = await check();
+        const before = {...work};
+        await registry.update([]);
+        assert.deepEqual(await check(), initial);
+        assert.deepEqual(work, before);
+        const view = registry.current();
+
+        project.module(
+          'lib/panel.js',
+          project.runtime.replace('quantity', 'amount')
+        );
+        const native = realpathSync.native;
+        let replaced = false;
+        let checks = 0;
+        // Wait for preflight to finish before changing the declaration.
+        const probe = vi
+          .spyOn(realpathSync, 'native')
+          .mockImplementation((path, options) => {
+            if (path === project.path('lib') && ++checks === 2) {
+              replaced = true;
+              project.module(
+                file,
+                original.replace('count: number', 'count: string')
+              );
+            }
+            return native(path, options);
+          });
+        try {
+          await assert.rejects(registry.update([]), {name: 'AbortError'});
+        } finally {
+          probe.mockRestore();
+        }
+
+        assert.equal(replaced, true);
+        assert.equal(registry.current(), view);
+        await registry.update([]);
+        const next = await check();
+        assert.ok(next.names.includes('amount'));
+        assert.ok(!next.names.includes('quantity'));
+        assert.deepEqual(next, await project.fresh(mode));
+      } finally {
+        await registry.dispose();
+      }
+    }
+  );
+}
 
 test('an unchanged refresh must confirm declaration continuity before reuse', async (t) => {
   const project = setup(t, 'loaded');
