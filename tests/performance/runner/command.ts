@@ -175,6 +175,7 @@ async function measure(
 }
 
 async function historical(
+  name: string,
   mode: Mode,
   {values, positionals}: ReturnType<typeof options>,
   report: Report
@@ -189,24 +190,33 @@ async function historical(
     values.pairs
   ) {
     throw new Error(
-      'Run legacy-cli-compare separately with the pinned historical project'
+      'Run ' + name + ' separately with the pinned historical project'
     );
   }
-  const name = 'legacy-cli-compare';
   report.selection = [
     {
       name,
       product: 'cli',
-      workload: 'Pinned legacy and TS7 CLI controls',
+      workload:
+        name === 'legacy-cli-startup'
+          ? 'Alternating historical and TS7 CLI launches on identical consumer selections'
+          : 'Pinned legacy and TS7 CLI controls',
       selected: true,
       reason: 'Explicit historical comparison',
     },
   ];
-  report.inputs = {head: describe(endpoint()), fixture: 'legacy'};
+  report.inputs = {
+    head: describe(endpoint()),
+    fixture: name === 'legacy-cli-startup' ? 'cli-startup' : 'legacy',
+  };
   if (values.list) return;
   if (values.prepare || values.build) setup('build');
-  const {compareLegacyCli} = await import('../legacy-cli-compare.js');
-  const {samples, summary, observations} = compareLegacyCli(5);
+  const {compareLegacyCli, compareLegacyStartup} =
+    await import('../legacy-cli-compare.js');
+  const {samples, summary, observations} =
+    name === 'legacy-cli-startup'
+      ? compareLegacyStartup(6)
+      : compareLegacyCli(5);
   report.results[name] = {
     status: 'measured',
     reason: 'Historical controls passed',
@@ -266,7 +276,7 @@ export async function command(mode: Mode) {
       );
       if (mode === 'single')
         console.log(
-          'Manual historical study only — pnpm perf legacy-cli-compare'
+          'Manual historical studies only — pnpm perf legacy-cli-compare or pnpm perf legacy-cli-startup'
         );
       return;
     }
@@ -283,8 +293,10 @@ export async function command(mode: Mode) {
     }
 
     report.environment = environment();
-    if (positionals.includes('legacy-cli-compare'))
-      await historical(mode, parsed, report);
+    const study = positionals.find(
+      (item) => item === 'legacy-cli-startup' || item === 'legacy-cli-compare'
+    );
+    if (study) await historical(study, mode, parsed, report);
     else await measure(mode, report, parsed);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

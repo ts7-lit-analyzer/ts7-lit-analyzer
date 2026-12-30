@@ -47,6 +47,8 @@ Use `pnpm test:perf cli cli-scope memory editor` for general host and memory che
 
 For shared property changes run `cli-reference`, `cli-catalog` and `editor-catalog`. Check the full apps and compare each saved state separately. The [functional editor replay](../../tests/README.md#choose-a-fixture) includes an artificial delay. Keep it separate from ordinary provider latency.
 
+Use `pnpm test:perf cli-startup` and `pnpm perf:compare --base <ref> cli-startup cli` by name to vary input counts in a fixed graph. Compare the full and fail-fast cases separately. Check each selection's scans, program builds, graph visits and client transfers. The [study](../../docs/research/2026-12-30-cli-startup.md) also documents the optional `pnpm perf legacy-cli-startup` run after `pnpm fixtures:legacy`. Keep both named investigations out of the default inventory. Never use historical results for a revision verdict.
+
 Run `legacy-cli-compare` only for an explicit historical study. Exclude it from required checks, automatic selection and CI. Compare `ts7Explicit` and `ts7Full` inside the original project for the two explicit roots and the entire configured graph. The additional controls place the two CLIs in identical directories with zero helpers, empty helpers, a single import or the full helper tree. Compare the separate TS7 client and memory observations. Changes in end-to-end CLI time alone cannot establish compiler performance.
 
 To reproduce the [pinned revision](https://github.com/runem/lit-analyzer/tree/a518bf7c84ac338a7e8ab3db9dad006c06144426) measurement, prepare the [upstream checkout](./research.md#upstream-checkout) and run from the repository root in a temporary shell:

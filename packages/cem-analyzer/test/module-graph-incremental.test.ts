@@ -132,7 +132,8 @@ async function createProgramSnapshot(
   api: API,
   overlays: ReadonlyMap<string, string>,
   rootFiles: readonly string[],
-  base?: ProjectSnapshot
+  base?: ProjectSnapshot,
+  options: RawCompilerOptions = compilerOptions
 ): Promise<ProjectSnapshot> {
   const files = new Map([
     [consumerFileName, consumerSource],
@@ -141,7 +142,7 @@ async function createProgramSnapshot(
   for (const [fileName, text] of overlays) files.set(fileName, text);
   const params = {
     fileSystem: createFileSystemLayer([...files]),
-    createPrograms: [{rootFiles, compilerOptions}],
+    createPrograms: [{rootFiles, compilerOptions: options}],
   };
   const snapshot: Snapshot = base
     ? await base.snapshot.update(params)
@@ -183,6 +184,124 @@ test('screening does not hide a missing semantic root after promotion', async ()
       /Semantic root was not included: .*missing.d.ts/
     );
   } finally {
+    await api.close();
+  }
+});
+
+for (const noResolve of [false, true]) {
+  test(
+    'cold expansion promotes known dependencies together and admits missing inputs before reading, noResolve=' +
+      noResolve,
+    async () => {
+      const api = new API({cwd: '/virtual', runExternalCode: false});
+      const options = {...compilerOptions, noResolve};
+      const middle = '/virtual/middle.js';
+      const leaf = '/virtual/leaf.ts';
+      const paths = [consumerFileName, componentFileName, middle, leaf];
+      const overlays = new Map([
+        [componentFileName, "export * from './middle.js';"],
+        [middle, "export * from './leaf.js';"],
+        [leaf, "import './absent.js';\nexport const current = 42;"],
+      ]);
+      const reloads: string[][] = [];
+      let built: BuiltGraph | undefined;
+      try {
+        const initial = await createProgramSnapshot(
+          api,
+          overlays,
+          [consumerFileName],
+          undefined,
+          options
+        );
+        assert.equal(
+          (await initial.project.program.getSourceFileNames()).some(
+            (path) => path === leaf
+          ),
+          !noResolve
+        );
+        built = await buildModuleGraph({
+          api,
+          initial,
+          compilerOptions: options,
+          rootFiles: [consumerFileName],
+          fileExists: (name) => paths.includes(name),
+          reload: async (roots, base) => {
+            reloads.push([...roots]);
+            return createProgramSnapshot(api, overlays, roots, base, options);
+          },
+        });
+        assert.deepEqual(
+          built.graph.modules.map((m) => m.fileName),
+          paths
+        );
+        assert.deepEqual(built.graph.unresolvedModules, [
+          {fileName: leaf, moduleSpecifier: './absent.js'},
+        ]);
+        assert.deepEqual(built.project.program.getRootFileNames(), paths);
+        assert.equal(
+          (await built.project.program.getSourceFile(leaf))?.text,
+          overlays.get(leaf)
+        );
+        assert.ok(initial.snapshot.isDisposed());
+        assert.equal(built.snapshot.isDisposed(), false);
+        assert.deepEqual(
+          reloads,
+          noResolve ? [paths.slice(0, 2), paths.slice(0, 3), paths] : [paths]
+        );
+      } finally {
+        await built?.snapshot.dispose();
+        await api.close();
+      }
+    }
+  );
+}
+
+test('cold membership does not invent resolutions to unrelated configured roots', async () => {
+  const api = new API({cwd: '/virtual', runExternalCode: false});
+  const options = {...compilerOptions, noResolve: true};
+  const other = '/virtual/other/component.js';
+  const overlays = new Map([
+    [other, componentSource],
+    [
+      consumerFileName,
+      "import './component.js';\nimport './missing/component.js';",
+    ],
+  ]);
+  const roots = [consumerFileName, other, componentFileName];
+  let built: BuiltGraph | undefined;
+  try {
+    const initial = await createProgramSnapshot(
+      api,
+      overlays,
+      roots,
+      undefined,
+      options
+    );
+    built = await buildModuleGraph({
+      api,
+      initial,
+      compilerOptions: options,
+      rootFiles: [consumerFileName],
+      initialProgramRoots: roots,
+      fileExists: (name) => roots.includes(name),
+      reload: (files, base) =>
+        createProgramSnapshot(api, overlays, files, base, options),
+    });
+    const files = [consumerFileName, componentFileName];
+    assert.deepEqual(
+      built.graph.modules.map((m) => m.fileName),
+      files
+    );
+    assert.equal(
+      built.graph.modules[0].dependencies[0].resolvedFileName,
+      componentFileName
+    );
+    assert.deepEqual(built.graph.unresolvedModules, [
+      {fileName: consumerFileName, moduleSpecifier: './missing/component.js'},
+    ]);
+    assert.deepEqual(built.project.program.getRootFileNames(), files);
+  } finally {
+    await built?.snapshot.dispose();
     await api.close();
   }
 });

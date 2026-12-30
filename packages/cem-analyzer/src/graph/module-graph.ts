@@ -454,10 +454,11 @@ export async function buildModuleGraph(
         fresh.length &&
         includedRoots.size !== programRootCount
       ) {
-        // Reinstalling a large declaration layer on every BFS step can cost
-        // more than decoding its AST. Defer root promotion for known members
-        // until a missing input needs it or the final program is requested.
-        if (current.leaves?.size) {
+        // A cold program can already contain the whole import closure.
+        // Defer root promotion for existing members until an input is
+        // missing or the final ordered roots are required. The same proof
+        // avoids repeatedly installing an immutable declaration layer.
+        if (!options.previous || current.leaves?.size) {
           available ??= new Set(
             await current.project.program.getSourceFileNames()
           );

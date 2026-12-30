@@ -3,6 +3,7 @@ import type {ProjectSnapshot} from '../graph/module-graph.js';
 export interface InitialProgramLease {
   readonly version: number;
   readonly promise: Promise<ProjectSnapshot>;
+  membership?: Promise<ReadonlySet<string>>;
   users: number;
   retired: boolean;
   transferred: boolean;

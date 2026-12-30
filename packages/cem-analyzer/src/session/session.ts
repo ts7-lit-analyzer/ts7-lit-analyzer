@@ -1030,7 +1030,15 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
     );
     try {
       const initial = await lease.promise;
-      const sourceFiles = await this.snapshots.sourceFiles(initial);
+      // Only the project-wide scan is shared. Each reader still validates
+      // its own canonical source and decides whether it may publish.
+      lease.membership ??= this.snapshots
+        .sourceFiles(initial)
+        .catch((error) => {
+          delete lease.membership;
+          throw error;
+        });
+      const sourceFiles = await lease.membership;
       const valid = await this.includesProjectSource(
         initial,
         canonicalFileName

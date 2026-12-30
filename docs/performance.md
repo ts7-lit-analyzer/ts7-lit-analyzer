@@ -39,6 +39,8 @@ Both commands run nine focused core and parser scenarios by default. Choose name
 
 Use `pnpm test:perf resident` or `pnpm perf:compare --base main resident` for a [resident consumer study](research/2026-12-30-resident-template-updates.md). It separates registry updates from reanalysis on disk at 500 and 2,500 components, with and without contextual array writes. This larger investigation is available by name only, outside `--all`, `--affected` and the standard CI inventory.
 
+Use `pnpm test:perf cli-startup` or `pnpm perf:compare --base main cli-startup` for the [fixed-graph CLI study](research/2026-12-30-cli-startup.md). Select one, 100 or 300 consumers with and without early termination. The study is available by name only. The optional `pnpm perf legacy-cli-startup` command requires `pnpm fixtures:legacy` and runs separately.
+
 The [full-app check](../tests/scenarios/reference-apps.ts) and [saved Catalog edit](../tests/scenarios/catalog.ts) reuse the CLI E2E expectations. Each runs in a disposable copy. The Catalog editor benchmark uses real disk renames and verifies current diagnostics and provider results. Only the functional race test deliberately holds a request. Compare each app and saved state with its counterpart on the other build.
 
 The `cli` scenario checks one diagnostic on one selected file under three configurations. The minimal control has two explicit roots. The reference input has a third unselected Lit import. The larger control keeps the selected input and adds 27 roots including a dashboard importing Material Web. Its integration test verifies the configured roots and dependency graph. `sourceFilesFetched` counts transfers, including repeats. It does not count selected files or unique source paths.

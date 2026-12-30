@@ -16,6 +16,12 @@ test('the registry preserves focused and optional workloads without historical d
     names
   );
   expect(names).not.toContain('resident');
+  expect(names).not.toContain('cli-startup');
+  expect(
+    select({names: ['cli-startup']})
+      .filter((item) => item.selected)
+      .map((item) => item.name)
+  ).toEqual(['cli-startup']);
   expect(
     select({names: ['resident']})
       .filter((item) => item.selected)
@@ -62,7 +68,9 @@ test('direct product and shared changes reach their downstream workloads', () =>
     );
   }
   expect(affected('packages/analyzer-cli/src/format.ts')).toEqual(
-    registry.filter((item) => item.product === 'cli').map((item) => item.name)
+    registry
+      .filter((item) => item.product === 'cli' && !item.explicitOnly)
+      .map((item) => item.name)
   );
   const editor = affected('packages/vscode-extension/src/host/scheduler.ts');
   expect(editor).toContain('editor-typing');
