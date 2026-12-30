@@ -98,18 +98,14 @@ test('startup checks the whole case and verifies independent stage, input and re
   assert.throws(() => verifyStartup(samples, original));
   samples[0][key].push(0);
   assert.throws(() => verify());
-}, 30000);
+});
 
 for (const trial of startupCases.slice(1)) {
-  test(
-    'the built CLI honors the fixed selection for ' + trial.label,
-    () => {
-      const control = startupControl(trial);
-      const samples = [{[trial.label + '.elapsed']: control.sample().elapsed}];
-      verifyStartup(samples, {[trial.label]: control.observe()}, [trial]);
-    },
-    30000
-  );
+  test('the built CLI honors the fixed selection for ' + trial.label, () => {
+    const control = startupControl(trial);
+    const samples = [{[trial.label + '.elapsed']: control.sample().elapsed}];
+    verifyStartup(samples, {[trial.label]: control.observe()}, [trial]);
+  });
 }
 
 test('the early-stop oracle rejects a late error, wrong count, stale range and mismatched historical files', () => {
