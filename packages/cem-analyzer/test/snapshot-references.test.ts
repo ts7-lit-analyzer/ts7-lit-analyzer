@@ -8,14 +8,8 @@ import {
   type DiscoverySession,
   type SemanticReference,
 } from '../dist/index.js';
-import type {
-  DiscoverySnapshot,
-  SnapshotFactory,
-} from '../dist/session/snapshot-factory.js';
-
-function snapshotState(session: DiscoverySession): DiscoverySnapshot {
-  return (session as unknown as {state: DiscoverySnapshot}).state;
-}
+import type {SnapshotFactory} from '../dist/session/snapshot-factory.js';
+import {snapshotState} from './snapshot-state.js';
 
 const retained = '/virtual/retained.ts';
 const changed = '/virtual/changed.ts';
