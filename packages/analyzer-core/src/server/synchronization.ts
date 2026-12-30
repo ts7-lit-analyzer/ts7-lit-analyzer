@@ -1,6 +1,7 @@
 import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {isDeepStrictEqual} from 'node:util';
 import type {API, Project} from 'typescript/async';
+import {toRootedPath} from 'typescript/path';
 import type {DiscoveryResult} from '@ts7-lit-analyzer/cem-analyzer';
 import {ServerSynchronizationError, type ServerProjectInputs} from './types.js';
 
@@ -43,6 +44,8 @@ export function createSourceValidator(
   rootCheck?: {files: ReadonlySet<string>; client: API<true>}
 ) {
   const required = new Set(scope);
+  const canonical = (name: string) =>
+    project.program.getCanonicalFileName(name);
   const sourceFor = (file: string) => {
     if (
       file === inputs.configFileName ||
@@ -84,9 +87,19 @@ export function createSourceValidator(
       }
       return;
     }
-    for (const file of absent) {
+    if (absent.size) {
+      const removed = new Set<string>();
+      for (const file of absent) {
+        assertCurrent();
+        if (expected.has(file) || (await sourceFor(file)))
+          throw new ServerSynchronizationError();
+        removed.add(canonical(toRootedPath(file, project.currentDirectory)));
+      }
+      // A server snapshot can drop the text before updating its configured
+      // roots. Discovery still needs each root, even outside the open scope.
       assertCurrent();
-      if (expected.has(file) || (await sourceFor(file)))
+      const retained = (name: string) => removed.has(canonical(name));
+      if (inputs.roots.some(retained) || inputs.sources.some(retained))
         throw new ServerSynchronizationError();
     }
     for (const [file, text] of expected) {
@@ -107,8 +120,6 @@ export function createSourceValidator(
         // A new glob match can be missing from both the program and its
         // cached roots. A fresh parse can veto the snapshot. Only the
         // canonical program can supply the source for analysis.
-        const canonical = (name: string) =>
-          project.program.getCanonicalFileName(name);
         if (!configuredRoots) {
           const config = await rootCheck.client.parseConfigFile(
             project.configFileName

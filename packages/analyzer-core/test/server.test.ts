@@ -11,6 +11,7 @@ import {ProfileVerification} from '../dist/server/profile-evidence.js';
 import {TemplateDocumentsCache} from '../dist/template/documents.js';
 import {createFileSystemLayer} from 'typescript/fs';
 import {
+  type AnalyzerWork,
   connectToServer,
   ServerSynchronizationError,
 } from '@ts7-lit-analyzer/analyzer-core/server';
@@ -2091,4 +2092,155 @@ test('stylesheet refresh rejects lagging edits and removals from disk', async (t
   sources.set(app, text);
   await connection.refreshStylesheetProject(project, undefined, {expected});
   assert.equal(await project.sourceText(app), text);
+});
+
+for (const kind of ['template', 'stylesheet'] as const) {
+  test(
+    kind + ' refresh rejects a deleted contributor still listed as a root',
+    async (t) => {
+      const {connection, sources, reads, acquire, api} = await fixture(t);
+      const old = '/app/registration.ts';
+      const next = '/app/replacement.ts';
+      const config = (name: string) =>
+        JSON.stringify({files: ['app.ts', name]});
+      const text =
+        "class Card extends HTMLElement {} customElements.define('x-card', Card);";
+      sources.set(old, text);
+      sources.set(appConfig, config(old));
+      const style = kind === 'stylesheet';
+      const owner = style
+        ? await connection.openStylesheetProject(appConfig)
+        : await connection.openProject(
+            (await connection.defaultProject(app))!,
+            [app]
+          );
+      const prior = owner.current();
+      const inputs = owner.inputs();
+      assert.ok(prior?.byTagName('x-card'));
+      assert.ok(inputs?.roots.includes(old));
+      sources.delete(old);
+      const candidate = await acquire();
+      const project = (await candidate.getDefaultProjectForFile(app))!;
+      assert.ok(
+        project.parsedCommandLine.fileNames.some((file) => file === old)
+      );
+      assert.equal(await project.program.getSourceFile(old), undefined);
+      assert.ok(
+        !(await project.program.getSourceFileNames()).some(
+          (file) => file === old
+        )
+      );
+      const dispose = vi.spyOn(candidate, 'dispose');
+      const again = vi.spyOn(api, 'parseConfigFile');
+      reads.mockImplementationOnce(async () => candidate);
+      const absent = new Set(['/app/unrelated.ts', old]);
+      const options = {absent, verifyRoots: absent};
+      const refresh = () =>
+        style
+          ? connection.refreshStylesheetProject(owner, undefined, options)
+          : connection.refreshProject(owner, [app], undefined, options);
+      const work: AnalyzerWork = {counts: {}, paths: [], decisions: []};
+      const read = vi.spyOn(project.program, 'getSourceFile');
+      await assert.rejects(
+        connection.withWork!(work, refresh),
+        (error: unknown) => {
+          assert.ok(error instanceof ServerSynchronizationError);
+          assert.equal(error.reason, 'source');
+          assert.equal(error.fileName, undefined);
+          return true;
+        }
+      );
+      assert.equal(work.counts.graphModules, 0);
+      assert.equal(read.mock.calls.filter(([name]) => name === old).length, 1);
+      assert.equal(dispose.mock.calls.length, 1);
+      assert.equal(again.mock.calls.length, 0);
+      assert.equal(owner.current(), prior);
+      assert.equal(owner.inputs(), inputs);
+      assert.equal(await owner.sourceText(old), text);
+      sources.set(next, text.replace('x-card', 'x-tile'));
+      sources.set(appConfig, config(next));
+      await connection.withWork!(work, refresh);
+      assert.ok(work.counts.graphModules! > 0);
+      assert.notEqual(owner.current(), prior);
+      assert.ok(!owner.inputs()?.roots.includes(old));
+      assert.ok(!owner.current()?.byTagName('x-card'));
+      assert.ok(owner.current()?.byTagName('x-tile'));
+      assert.equal(dispose.mock.calls.length, 1);
+      assert.equal(again.mock.calls.length, 0);
+    }
+  );
+}
+
+test('removal preflight follows the program file identity without new membership requests', async (t) => {
+  const {acquire} = await fixture(t);
+  const snapshot = await acquire();
+  try {
+    const owner = (await snapshot.getDefaultProjectForFile(app))!;
+    const inputs = await captureInputs(owner);
+    const listed = '/app/Gone.ts';
+    const file = relative(owner.currentDirectory, '/app/gone.ts');
+    const names = vi.spyOn(owner.program, 'getSourceFileNames');
+    const canonical = vi.spyOn(owner.program, 'getCanonicalFileName');
+    const lookup = vi.spyOn(owner.program, 'getSourceFile');
+    const preflight = (current: typeof inputs, check = () => {}) =>
+      createSourceValidator(
+        owner,
+        undefined,
+        [app],
+        new Map(),
+        new Set(['./absent.ts', './folder/../' + file]),
+        current,
+        check
+      )();
+    for (const field of ['roots', 'sources'] as const) {
+      const stale = {...inputs, [field]: [...inputs[field], listed]};
+      canonical.mockImplementation((path) => path);
+      await preflight(stale);
+      canonical.mockImplementation((path) => path.toLowerCase());
+      await assert.rejects(preflight(stale), ServerSynchronizationError);
+      const cancelled = new Error('cancelled preflight');
+      lookup.mockClear();
+      await assert.rejects(
+        preflight(stale, () => {
+          if (lookup.mock.calls.length === 2) throw cancelled;
+        }),
+        cancelled
+      );
+    }
+    await preflight({
+      ...inputs,
+      metadataFiles: [listed],
+      resolutionFiles: [listed],
+    });
+    assert.equal(names.mock.calls.length, 0);
+  } finally {
+    await snapshot.dispose();
+  }
+});
+
+test('host input inspection can supply a removal after source capture', async (t) => {
+  const {connection, sources} = await fixture(t);
+  const owner = await connection.openProject(
+    (await connection.defaultProject(app))!,
+    [app]
+  );
+  const prior = owner.current();
+  const extra = '/app/missing.ts';
+  sources.set(appConfig, JSON.stringify({files: ['app.ts', 'missing.ts']}));
+  const inspectInputs = vi.fn(async () => new Map([[extra, undefined]]));
+  await assert.rejects(
+    connection.refreshProject(owner, [app], undefined, {inspectInputs}),
+    ServerSynchronizationError
+  );
+  assert.equal(inspectInputs.mock.calls.length, 1);
+  assert.equal(owner.current(), prior);
+  // An unreported missing root must retain its ordinary discovery error.
+  const refresh = () =>
+    connection.refreshProject(owner, [app], undefined, {inspectInputs});
+  inspectInputs.mockResolvedValueOnce(new Map());
+  await assert.rejects(refresh(), /Semantic root was not included/);
+  assert.equal(owner.current(), prior);
+  sources.set(appConfig, JSON.stringify({files: ['app.ts']}));
+  await refresh();
+  assert.notEqual(owner.current(), prior);
 });

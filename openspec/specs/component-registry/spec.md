@@ -469,6 +469,18 @@ The core SHALL check host-supplied external input expectations on the same canon
 - **THEN** the current configuration, membership and resolution determine which sources must match
 - **AND** the absence of an unrelated file does not prevent acceptance and an unexplained missing required contributor cannot pass validation
 
+#### Scenario: The source disappears before its membership is updated
+
+- **WHEN** the host requires a file to be absent and the candidate no longer supplies its text but its configured roots or program source list still contain the path under that program's file identity rules
+- **THEN** core rejects the candidate with the existing source synchronization error before discovery and preserves the last committed state
+- **AND** ordinary bounded retries can acquire a candidate where both lists and the program agree on the removal without opening, reconstructing or writing the deleted source
+
+#### Scenario: Membership converges or a different input is removed
+
+- **WHEN** the candidate no longer names or supplies any of the paths required to be absent
+- **THEN** deletion alone does not block the successor, including a replacement with a distinct path
+- **AND** the existing checks for required text, cancellation, project identity and unresolved evidence still apply without another membership request or configuration parse for deletions
+
 ### Requirement: Provenance of recovered metadata
 
 The registry SHALL distinguish verified, explicitly disabled, unresolved and absent facts independently for each affected binding. It SHALL retain serializable evidence of the owner and origin through eager collection and lazy enrichment while preserving canonical checker references and declaration ranges.
