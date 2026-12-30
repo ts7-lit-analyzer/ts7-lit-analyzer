@@ -19,8 +19,8 @@ import {
   type ConditionalExpression,
   type CallExpression,
 } from 'typescript/ast';
-import type {BindingContext} from '../binding-context.js';
-import {directiveExport} from './lit-exports.js';
+import {settleAll, type BindingContext} from '../binding-context.js';
+import {directiveExport, sentinelReference} from './lit-exports.js';
 import {directLitSignature} from './nodes.js';
 import {matchingDirectiveInstance} from './rendering.js';
 
@@ -41,9 +41,8 @@ export async function referenceAlternative(
     const symbol = await directiveExport(checks, call);
     if (symbol?.name !== 'ref' || symbol.declarations.length !== 1) continue;
 
-    const other = await checker.getTypeAtLocation(
-      arm === node.whenTrue ? node.whenFalse : node.whenTrue
-    );
+    const alternative = arm === node.whenTrue ? node.whenFalse : node.whenTrue;
+    const other = await checker.getTypeAtLocation(alternative);
     if (
       !(other.flags & TypeFlags.Primitive) ||
       other.flags & (TypeFlags.VoidLike | TypeFlags.Null | TypeFlags.ESSymbol)
@@ -51,9 +50,11 @@ export async function referenceAlternative(
       return;
     }
 
+    let sentinel: Symbol | undefined;
     if (other.flags & TypeFlags.UniqueESSymbol) {
-      const sentinel = await other.getSymbol();
-      const file = sentinel?.valueDeclaration?.path;
+      sentinel = await other.getSymbol();
+      if (!sentinel) return;
+      const file = sentinel.valueDeclaration?.path;
       const root = symbol.valueDeclaration?.path.replace(
         /directives\/ref\.d\.ts$/,
         ''
@@ -73,16 +74,15 @@ export async function referenceAlternative(
       return;
     }
 
-    const signature = await directLitSignature(checks, call, symbol);
-    if (!signature) return;
-
     const wrapper = await checker.getTypeAtLocation(call);
-    if (
-      wrapper.id !== (await signature.getReturnType()).id ||
-      !(await matchingDirectiveInstance(checker, symbol, wrapper))
-    ) {
-      return;
-    }
+    const reference = matchesReference(checks, call, symbol, wrapper);
+    if (sentinel) {
+      const proofs = await settleAll([
+        reference,
+        sentinelReference(checks, alternative, sentinel),
+      ]);
+      if (!proofs.every(Boolean)) return;
+    } else if (!(await reference)) return;
 
     if (result.id === wrapper.id) {
       if (await checker.isTypeAssignableTo(other, wrapper)) return other;
@@ -99,6 +99,20 @@ export async function referenceAlternative(
   }
 
   return undefined;
+}
+
+async function matchesReference(
+  checks: BindingContext,
+  call: CallExpression,
+  symbol: Symbol,
+  wrapper: Type
+) {
+  const signature = await directLitSignature(checks, call, symbol);
+  return (
+    !!signature &&
+    wrapper.id === (await signature.getReturnType()).id &&
+    !!(await matchingDirectiveInstance(checks.checker, symbol, wrapper))
+  );
 }
 
 /** Recover only the outcomes of a direct Lit when() with the fallback omitted. */

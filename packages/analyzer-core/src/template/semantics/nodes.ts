@@ -28,14 +28,17 @@ export async function identity(
   node: Node,
   candidate?: (symbol: Symbol) => boolean
 ) {
-  let symbol = await checker.getSymbolAtLocation(node);
-  if (!symbol) return;
-  if (symbol.flags & SymbolFlags.Alias)
-    symbol = await checker.getAliasedSymbol(symbol);
+  const binding = await checker.getSymbolAtLocation(node);
+  if (!binding) return;
+  const symbol =
+    binding.flags & SymbolFlags.Alias
+      ? await checker.getAliasedSymbol(binding)
+      : binding;
   if (candidate && !candidate(symbol)) return;
   const declaration = await selectDeclaration(symbol);
   return declaration
     ? {
+        binding,
         symbol,
         file: declaration.getSourceFile().fileName.replaceAll('\\', '/'),
         declaration,
