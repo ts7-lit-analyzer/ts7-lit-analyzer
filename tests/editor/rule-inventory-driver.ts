@@ -3,6 +3,7 @@ import {join} from 'node:path';
 import type {ExtensionAPI, TypeScriptSDK} from 'typescript/vscode';
 import * as vscode from 'vscode';
 import {
+  change,
   checkActiveFile,
   findings,
   open,
@@ -11,6 +12,13 @@ import {
 } from '../../packages/vscode-extension/e2e/providers.js';
 import type {TestHost} from '../../packages/vscode-extension/test/helpers/host-api.js';
 import {coverage, lines, selection} from '../scenarios/rule-inventory.js';
+import {
+  badWrite,
+  accessorExample,
+  accessorProblem,
+  readonlyExample,
+  countProblem,
+} from '../scenarios/readonly-bindings.js';
 import {problemLine} from './problem-line.js';
 
 export async function run() {
@@ -118,4 +126,66 @@ async function verifySelection(events: TypeScriptSDK[]) {
   }
 
   assert.deepEqual(problems.sort(), lines.toSorted());
+  await verifyReadonly(host);
+}
+
+async function verifyReadonly(host: TestHost) {
+  const {logger} = host.testing;
+  const original = logger.normal;
+  const codes = new Set<string>();
+  logger.normal = function (event, fields) {
+    if (
+      event === 'analysis.incomplete' &&
+      typeof fields?.code === 'string' &&
+      fields.count === 1
+    )
+      codes.add(fields.code);
+    original.call(this, event, fields);
+  };
+  try {
+    const doc = await open('readonly.ts');
+    assert.equal(doc.getText(), readonlyExample);
+    await until(
+      'incompatible writable property',
+      () => findings(doc).length === 1
+    );
+    assert.equal((await checkActiveFile(doc, 1)).analysisIncomplete, true);
+    await host.orchestration.idle();
+    assert.deepEqual(
+      findings(doc).map((item) => problemLine(doc, item, '')),
+      [countProblem]
+    );
+    assert.ok(codes.has('binding-type-unavailable'));
+    assert.ok(codes.has('attribute-conversion-unavailable'));
+    await change(doc, badWrite, '');
+    assert.ok(await doc.save());
+    assert.equal((await checkActiveFile(doc, 0)).analysisIncomplete, true);
+    await host.orchestration.idle();
+    assert.deepEqual(findings(doc), []);
+    const runtime = Array.from(
+      host.testing.coordinator().runtimes.values()
+    ).find((item) => item.published.has(doc.fileName));
+    const result = runtime?.published.get(doc.fileName);
+    assert.deepEqual(
+      result?.issues.map((issue) => issue.code),
+      ['binding-type-unavailable', 'attribute-conversion-unavailable']
+    );
+    const accessor = await open('accessor.ts');
+    assert.equal(accessor.getText(), accessorExample);
+    await until(
+      'invalid converted accessor alias',
+      () => findings(accessor).length === 1
+    );
+    assert.equal(
+      (await checkActiveFile(accessor, 1)).analysisIncomplete,
+      false
+    );
+    await host.orchestration.idle();
+    assert.deepEqual(
+      findings(accessor).map((item) => problemLine(accessor, item, '')),
+      [accessorProblem]
+    );
+  } finally {
+    logger.normal = original;
+  }
 }

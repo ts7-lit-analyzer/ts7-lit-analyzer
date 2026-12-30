@@ -10,6 +10,17 @@ customElements.define("x-example", Example);`;
 
 testRule('no-incompatible-property-type', {
   valid: [
+    `class Meter extends LitElement {
+  static properties = {units: {type: Number}};
+  get units(): string {return '';}
+  set units(value: number) {}
+}
+customElements.define("x-meter", Meter);`,
+    `class Meter extends LitElement {
+  static properties = {units: {type: Number}};
+  get units(): string {return '';}
+}
+customElements.define("x-meter", Meter);`,
     property('[string, string]'),
     property('readonly [string, string]'),
     'type Pair = readonly [number, number];\n' + property('Pair'),
@@ -48,6 +59,15 @@ customElements.define("x-example", Example);`,
 customElements.define("x-example", Example);`,
   ],
   invalid: [
+    {
+      code: `class Meter extends LitElement {
+  static properties = {units: {type: [|String|]}};
+  set units(value: number) {}
+  get units(): string {return '';}
+}
+customElements.define("x-meter", Meter);`,
+      message: "The String converter does not match 'units'.",
+    },
     {
       code: property('number', 'type: [|Array|]'),
       message: "The Array converter does not match 'value'.",

@@ -507,6 +507,13 @@ list.items = flags;
       const session = createTemplateAnalysisSession(registry);
       const owner = registry.current()!.byTagName('x-mapped')!
         .declarationEvidence.id;
+      const fields = registry.current()!.byTagName('x-mapped')!.declaration
+        .members;
+      for (const name of ['dependent', 'price', ...restricted]) {
+        const field = fields?.find((item) => item.name === name);
+        assert.ok(field?.kind === 'field');
+        assert.equal(!!field.readonly, restricted.includes(name), name);
+      }
       const write = await registry.memberWriteType(owner, 'price');
       assert.equal(write?.text, 'string | number');
       assert.deepEqual(await registry.memberWriteType(owner, 'price'), write);

@@ -1,3 +1,8 @@
+import {
+  badWrite,
+  readonlyExample,
+  countProblem,
+} from '../../../tests/scenarios/readonly-bindings.js';
 import {createTestProject} from '../../../tests/project-builder.js';
 import {existsSync, symlinkSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -1859,4 +1864,48 @@ test('stored map directives distinguish invalid placement from opaque values', (
   assert.match(muted, /0 errors/);
   assert.doesNotMatch(muted, /maps\.ts:6:/);
   assert.match(muted, /maps\.ts:7:11–7:16  issue/);
+});
+
+test('unavailable readonly writes remain separate from failing property checks', (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  symlinkSync(
+    join(import.meta.dirname, '../../../tests/fixtures/reference/node_modules'),
+    join(root, 'node_modules'),
+    'dir'
+  );
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true,"experimentalDecorators":true,"useDefineForClassFields":false}}'
+  );
+  write('package.json', '{"type":"module"}');
+  const args = [
+    '--no-color',
+    '--format',
+    'list',
+    '--show-incomplete',
+    'readonly.ts',
+  ];
+  write('readonly.ts', readonlyExample);
+  const result = check(root, 1, ...args);
+  assert.equal(result.split('\n')[0], countProblem);
+  const incomplete = readonlyExample.replace(badWrite, '');
+  write('readonly.ts', incomplete);
+  const clean = check(root, 0, ...args);
+  for (const report of [
+    result,
+    clean,
+    check(root, 1, '--fail-on-incomplete', ...args),
+  ]) {
+    assert.match(report, /Incomplete coverage — 2 issues/);
+    assert.match(
+      report,
+      /readonly\.ts:9:18–9:22  issue .*\(binding-type-unavailable\)/
+    );
+    assert.match(
+      report,
+      /readonly\.ts:9:28–9:32  issue .*\(attribute-conversion-unavailable\)/
+    );
+  }
+  assert.match(clean, /0 errors/);
+  assert.doesNotMatch(clean, /no-incompatible-type-binding/);
 });

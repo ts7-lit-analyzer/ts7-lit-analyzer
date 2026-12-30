@@ -159,17 +159,21 @@ function attributeMapping(
 export function addReactiveProperty(
   fragment: MutableFragment,
   memberName: string,
-  node: Node | undefined,
+  node: Node | undefined | 'unresolved',
   evidence: Node,
   origin: MemberConfiguration['origin'],
   references?: OptionReference[],
   stateDecorator = false,
   constants?: PropertyConstants
 ): void {
-  const options = readOptions(node, references);
-  const attribute = attributeMapping(memberName, stateDecorator, options);
   const fileName = evidence.getSourceFile().fileName;
   const range = sourceRange(evidence);
+  const argumentNode = node === 'unresolved' ? undefined : node;
+  const options = readOptions(argumentNode, references);
+  const attribute: MemberConfiguration['attribute'] =
+    node === 'unresolved'
+      ? {kind: 'unresolved', range}
+      : attributeMapping(memberName, stateDecorator, options);
   const configuration: MemberConfiguration = {
     strategy: 'lit',
     origin,
@@ -200,7 +204,7 @@ export function addReactiveProperty(
 
   fragment.evidence.push(fact);
 
-  const argument = constants && node && optionIdentifier(node);
+  const argument = constants && argumentNode && optionIdentifier(argumentNode);
   if (argument) {
     constants.add(argument, (value) => {
       const options = readOptions(value, references);

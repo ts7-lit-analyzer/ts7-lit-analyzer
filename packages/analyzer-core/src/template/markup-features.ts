@@ -18,7 +18,11 @@ import {
   builtInHtmlVocabulary,
   withCustomAttribute,
 } from './semantics/html-data.js';
-import {Targets, type AttributeTarget} from './semantics/targets.js';
+import {
+  Targets,
+  propertyCandidates,
+  type AttributeTarget,
+} from './semantics/targets.js';
 import {acceptsBoolean} from './lit-binding.js';
 
 export interface MarkupCompletion {
@@ -405,14 +409,9 @@ async function propertyNames(
   const input = targets.context;
 
   if (component) {
-    const members = component.declaration.members ?? [];
     await settleAll(
-      members.map(async (member) => {
-        if (
-          member.kind === 'field' &&
-          !member.readonly &&
-          available(member.name)
-        ) {
+      propertyCandidates(component).map(async (member) => {
+        if (available(member.name)) {
           const type = details
             ? await input.registry.memberType(
                 component.declarationEvidence.id,

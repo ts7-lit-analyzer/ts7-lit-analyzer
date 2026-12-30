@@ -473,6 +473,14 @@ export class ComponentCollector {
       memberType,
       readonly
     );
+    // A public getter may share its symbol with an inaccessible setter.
+    // Unresolved generic substitution alone says nothing about visibility.
+    if (!write && !readonly) {
+      const setter = await memberSymbol.declarations
+        .find(isSetAccessorDeclaration.Handle)
+        ?.resolve();
+      if (setter && isPrivateOrProtected(setter)) member.readonly = true;
+    }
     const sharesReadType =
       write?.type === memberType && write.declaration === declaration;
     const writeIssues =

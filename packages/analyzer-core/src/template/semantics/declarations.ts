@@ -49,7 +49,7 @@ export interface Configuration {
   source: SourceFile;
   record: WebComponentRecord;
   config: MemberConfiguration;
-  field: {name: Node; hidden: boolean} | undefined;
+  field: {name: Node; hidden: boolean; accessor: boolean} | undefined;
 }
 
 export interface Registration {
@@ -100,7 +100,7 @@ export function* configurations(
       (!isClassDeclaration(declaration) && !isClassExpression(declaration))
     )
       continue;
-    const fields = new Map(
+    const fields = Map.groupBy(
       declaration.members
         .filter(
           (item) =>
@@ -108,19 +108,30 @@ export function* configurations(
             isGetAccessorDeclaration(item) ||
             isSetAccessorDeclaration(item)
         )
-        .map((item) => [
-          isIdentifier(item.name) ||
-          isPrivateIdentifier(item.name) ||
-          isStringLiteralLikeNode(item.name)
-            ? item.name.text
-            : undefined,
-          item,
-        ])
+        .filter(
+          (item) =>
+            !item.modifiers?.some(
+              (mod) => mod.kind === SyntaxKind.StaticKeyword
+            )
+        ),
+      (item) =>
+        isIdentifier(item.name) ||
+        isPrivateIdentifier(item.name) ||
+        isStringLiteralLikeNode(item.name)
+          ? item.name.text
+          : undefined
     );
 
     for (const config of record.memberConfigurations) {
       if (config.fileName !== source.fileName) continue;
-      const field = fields.get(config.memberName);
+      const candidates = fields.get(config.memberName);
+      const field =
+        config.origin === 'decorator'
+          ? candidates?.find(
+              (item) =>
+                item.pos <= config.range.start && config.range.end <= item.end
+            )
+          : (candidates?.find(isGetAccessorDeclaration) ?? candidates?.[0]);
       if (!field?.name) {
         yield {source, record, config, field: undefined};
         continue;
@@ -140,7 +151,11 @@ export function* configurations(
         source,
         record,
         config,
-        field: {name: field.name, hidden: privateField},
+        field: {
+          name: field.name,
+          hidden: privateField,
+          accessor: !isPropertyDeclaration(field),
+        },
       };
     }
   }
