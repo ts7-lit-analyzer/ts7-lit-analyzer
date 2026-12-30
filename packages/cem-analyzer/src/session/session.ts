@@ -942,7 +942,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
           : undefined,
         {baseDocumentationCache: cache}
       );
-      next.recovery.artifacts.confirmDeclarations(
+      next.recovery.artifacts.confirmUpdate(
         revisions,
         previous.indexGraph ?? previous.graph,
         next.indexGraph ?? next.graph
@@ -1240,19 +1240,18 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
         }
         this.baseDocumentationCache.invalidate(affectedFiles);
       }
-      if (
-        !rebuild &&
-        (!previous.recovery.retainsProof(next.recovery) ||
-          !previous.recovery.artifacts.current(nextOverlays))
-      ) {
+      const {metadataCurrent} = next.recovery.artifacts.confirmUpdate(
+        revisions,
+        previous.indexGraph ?? previous.graph,
+        next.indexGraph ?? next.graph,
+        !rebuild && previous.recovery.retainsProof(next.recovery)
+          ? {artifacts: previous.recovery.artifacts, documents: nextOverlays}
+          : undefined
+      );
+      if (!rebuild && !metadataCurrent) {
         for (const owner of previous.recovery.owners.values())
           affectedFiles.add(owner.fragment.declaration.fileName);
       }
-      next.recovery.artifacts.confirmDeclarations(
-        revisions,
-        previous.indexGraph ?? previous.graph,
-        next.indexGraph ?? next.graph
-      );
       assertNotCancelled(options);
       if (rebuild) this.baseDocumentationCache = new BaseDocumentationCache();
       // Template source membership excludes explicit package roots.
