@@ -4,6 +4,11 @@ import {
   isClassDeclaration,
   isClassExpression,
   isFunctionDeclaration,
+  isExpressionStatement,
+  isIdentifier,
+  isNewExpression,
+  isVariableStatement,
+  NodeFlags,
   isInterfaceDeclaration,
   isImportDeclaration,
   isMethodDeclaration,
@@ -20,10 +25,12 @@ import {
   builtInFrameworkStrategies,
   mayUseConfiguration,
 } from '../strategies/index.js';
+import {localModule} from './source-effects.js';
 import {changedRange} from '../templates/method-edit.js';
 
-function contributes(node: Node): boolean {
+function contributes(node: Node, rejectCalls = false): boolean {
   if (
+    (rejectCalls && (isCallExpression(node) || isNewExpression(node))) ||
     isClassDeclaration(node) ||
     isClassExpression(node) ||
     isInterfaceDeclaration(node)
@@ -41,7 +48,50 @@ function contributes(node: Node): boolean {
     }
   }
 
-  return !!node.forEachChild((child) => contributes(child) || undefined);
+  return !!node.forEachChild(
+    (child) => contributes(child, rejectCalls) || undefined
+  );
+}
+
+// No framework assumption about the expression's result is necessary when
+// the graph and reference inputs prove there is no consumer of this module.
+function independentExpression(file: SourceFile) {
+  if (!localModule(file) || file.isDeclarationFile) return;
+  const last = file.statements.at(-1);
+  if (!last || !file.statements.slice(0, -1).every(isImportDeclaration)) return;
+  if (isExpressionStatement(last)) return last.expression;
+  if (!isVariableStatement(last)) return;
+  const {declarations, flags} = last.declarationList;
+  if (
+    declarations.length !== 1 ||
+    (flags & NodeFlags.BlockScoped) !== NodeFlags.Const
+  )
+    return;
+  const [variable] = declarations;
+  if (isIdentifier(variable.name)) return variable.initializer;
+  return;
+}
+
+export function independentExpressionEdit(
+  before: SourceFile,
+  after: SourceFile
+) {
+  const change = changedRange(before, after);
+  if (!change) return false;
+  const old = independentExpression(before);
+  const current = independentExpression(after);
+  if (
+    !old ||
+    !current ||
+    old.getStart() !== current.getStart() ||
+    old.end + change.delta !== current.end ||
+    change.start < old.getStart() ||
+    change.end > old.end
+  )
+    return false;
+  return ![old, current].some(
+    (node) => contributes(node, true) || mayUseConfiguration(node)
+  );
 }
 
 const isolated = new WeakMap<Node, boolean>();

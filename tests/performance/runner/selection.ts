@@ -47,7 +47,12 @@ export function select({names, all, changed}: Request): Selection[] {
   }
 
   const affected = new Map((changed ?? []).map((path) => [impact(path), path]));
-  return registry.map(({name, product, workload}) => {
+  // A named investigation must not change the standard inventory, including
+  // skipped entries checked against a trusted CI plan from an earlier revision.
+  const entries = registry.filter(
+    (item) => !item.explicitOnly || names.includes(item.name)
+  );
+  return entries.map(({name, product, workload}) => {
     const item = {name, product, workload};
     if (names.length) {
       const selected = names.includes(name);

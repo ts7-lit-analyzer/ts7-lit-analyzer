@@ -57,8 +57,15 @@ export class RegistrationIndex {
     return this.entries.values();
   }
 
-  ids(): ReadonlySet<string> {
-    return new Set(this.entries.keys());
+  retains(id: string, previous: RegistrationIndex | undefined) {
+    // An edited import can attach a second tag to a class whose previous
+    // record had no evidence in the changed file.
+    const entry = this.entries.get(id);
+    return !!entry && isDeepStrictEqual(entry, previous?.get(id));
+  }
+
+  hasEvidence(file: string) {
+    return this.sources.affected([file]).size > 0;
   }
 
   /** Reuse only neutral index data. Any unproven edit needs the complete scan. */

@@ -718,17 +718,23 @@ export async function buildModuleGraph(
       !options.programFiles &&
       (prune || programRootCount !== includedRoots.size)
     ) {
-      const next = await options.reload(
-        [
-          ...new Set([
-            ...(prune ? (options.retainProgramRoots ?? []) : includedRoots),
-            ...modules.keys(),
-          ]),
-        ],
-        current
-      );
-      await retire(current.snapshot);
-      current = next;
+      const roots = [
+        ...new Set([
+          ...(prune ? (options.retainProgramRoots ?? []) : includedRoots),
+          ...modules.keys(),
+        ]),
+      ];
+      // The scoped graph can omit configured roots that must still be in the
+      // program. Do not discard the current build just to install them again.
+      if (
+        !options.retainProgramRoots ||
+        current.project.dirty ||
+        !isDeepStrictEqual(roots, current.project.program.getRootFileNames())
+      ) {
+        const next = await options.reload(roots, current);
+        await retire(current.snapshot);
+        current = next;
+      }
     }
 
     if (current.leaves?.size) {

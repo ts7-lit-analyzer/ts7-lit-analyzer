@@ -18,7 +18,7 @@ Editor scenarios require the [pinned Native Preview archive and real VS Code hos
 
 ## Choose a scenario
 
-Both commands run nine focused core and parser scenarios by default. Choose names, `--all` for the whole current suite, or `--affected` to select by changed paths. Add `--list` to inspect the reasons. Shared analysis changes include downstream hosts. A CLI-only change selects CLI scenarios. Documentation-only changes can select none. Unknown impact selects the full suite. Historical comparisons require a separate command.
+Both commands run nine focused core and parser scenarios by default. Choose names, `--all` for all standard workloads, or `--affected` to select by changed paths. Add `--list` to inspect the reasons. Shared analysis changes include downstream hosts. A CLI-only change selects CLI scenarios. Documentation-only changes can select none. Unknown impact selects all standard workloads. Named investigations require explicit selection and historical comparisons require a separate command.
 
 | Scenarios                                     | What one session exercises                                                                                       |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -36,6 +36,8 @@ Both commands run nine focused core and parser scenarios by default. Choose name
 | `editor-catalog`                              | Catalog startup, completion and navigation before and after a closed dependency changes on disk                  |
 | `editor-consumers`, `editor-batch`            | One and four open consumers through the production extension or the public server session in VS Code             |
 | `editor-navigation`                           | First and warm F12 in two dependencies with and without declaration maps                                         |
+
+Use `pnpm test:perf resident` or `pnpm perf:compare --base main resident` for a [resident consumer study](research/2026-12-30-resident-template-updates.md). It separates registry updates from reanalysis on disk at 500 and 2,500 components, with and without contextual array writes. This larger investigation is available by name only, outside `--all`, `--affected` and the standard CI inventory.
 
 The [full-app check](../tests/scenarios/reference-apps.ts) and [saved Catalog edit](../tests/scenarios/catalog.ts) reuse the CLI E2E expectations. Each runs in a disposable copy. The Catalog editor benchmark uses real disk renames and verifies current diagnostics and provider results. Only the functional race test deliberately holds a request. Compare each app and saved state with its counterpart on the other build.
 
