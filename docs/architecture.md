@@ -62,6 +62,12 @@ The [language selector](../packages/analyzer-core/src/template/language.ts) also
 
 Discovery can find a component registered in another file even if the template never imports it. The optional missing-import rule checks static import paths separately. Neither check can prove that the registration module runs at runtime.
 
+### Installed factories
+
+In an embedded session, discovery can pair a public ES module export with a callable declaration over a local class. It checks the declaration path and the installed export using observed package files after component recovery has had priority. The snapshot reader can look up the paired implementation under the current lease. No extra source enters the TypeScript program or the public component records.
+
+Core interprets this evidence for [element directives](./parity.md#installed-element-directives). It parses the installed text without executing it and checks the consumer's selected signature, constructor, Lit identities and update type in the same snapshot. A missing wrapper alone cannot establish an outcome or supply an operand for assignability.
+
 ### Why a valid binding can look wrong on hover
 
 Suppose `<x-counter>` has a `count` setter that accepts `number | string` and a getter that returns `number`. The binding `.count=${"42"}` passes because the setter accepts strings. Hover over `.count` shows both accepted types. Hover over the corresponding HTML attribute still uses the getter's `number` type.

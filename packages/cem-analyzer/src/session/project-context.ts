@@ -9,6 +9,7 @@ import type {
 import {resolve} from 'node:path';
 import type {ModuleGraph, ProjectSnapshot} from '../graph/module-graph.js';
 import {lookup} from '../graph/lookup.js';
+import {factoryKey, type FactorySource} from '../graph/factory-source.js';
 import type {Node, SourceFile} from 'typescript/ast';
 import type {
   DiscoveryResult,
@@ -117,6 +118,7 @@ type Replace = (
 ) => Promise<void>;
 
 interface PublishedSnapshot {
+  factories?: ReadonlyMap<string, FactorySource> | undefined;
   graph: ModuleGraph;
   indexGraph?: ModuleGraph | undefined;
   snapshot: Snapshot;
@@ -134,6 +136,13 @@ export interface SnapshotAccess {
   readonly checker: Checker;
   /** Distinct verified names on incoming edges, empty if unknown. */
   resolvedPackageNames(fileName: string): readonly string[];
+  readonly hasInstalledFactories: boolean;
+  /** Optional installed source for a public factory under this exact entry. */
+  installedFactory(
+    entry: string,
+    specifier: string,
+    name: string
+  ): FactorySource | undefined;
   readLayer<T>(
     files: Readonly<Record<string, string>>,
     operation: (access: LayerAccess) => Promise<T>,
@@ -291,9 +300,13 @@ export class ProjectContext {
       this.transition = transition &&
         result && {...transition, generation: result.generation};
     }
-    if (state?.semantics !== this.active?.semantics) {
+    if (
+      state?.semantics !== this.active?.semantics ||
+      state?.factories !== this.active?.factories
+    ) {
       this.active = state && {
         graph: state.indexGraph ?? state.graph,
+        factories: state.factories,
         snapshot: state.snapshot,
         semantics: state.semantics,
       };
@@ -395,6 +408,14 @@ export class ProjectContext {
           resolvedPackageNames(fileName) {
             checkLease();
             return lookup(active.graph).resolvedPackageNames(resolve(fileName));
+          },
+          get hasInstalledFactories() {
+            access.assertCurrent();
+            return !!active.factories;
+          },
+          installedFactory(entry, specifier, name) {
+            access.assertCurrent();
+            return active.factories?.get(factoryKey(entry, specifier, name));
           },
           readLayer: async (files, read, options) => {
             const validate = () => {

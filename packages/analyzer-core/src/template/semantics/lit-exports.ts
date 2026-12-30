@@ -6,6 +6,9 @@ import {
   isCallExpression,
   isIdentifier,
   isIdentifierText,
+  isImportClause,
+  isImportDeclaration,
+  isImportSpecifier,
   isNonNullExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
@@ -19,9 +22,12 @@ import {
   SyntaxKind,
   type CallExpression,
   type Expression,
+  type Identifier,
+  type StringLiteralLikeNode,
 } from 'typescript/ast';
 import {
   TypeFlags,
+  SymbolFlags,
   type Type,
   type Checker,
   type Program,
@@ -337,4 +343,132 @@ export async function retainedOr(
       ) &&
     exportedSentinel(checks, sentinel)
   );
+}
+
+/** Keep the imported name as well as the resolved binding. Sibling exports
+ * of a facade can have entirely different identities. */
+export async function namedValueImport(symbol: Symbol | undefined) {
+  if (
+    !symbol ||
+    !(symbol.flags & SymbolFlags.Alias) ||
+    symbol.declarations.length !== 1
+  ) {
+    return;
+  }
+  const alias = await symbol.declarations[0].resolve();
+  if (
+    !alias ||
+    !isImportSpecifier(alias) ||
+    alias.isTypeOnly ||
+    !isImportClause(alias.parent.parent) ||
+    alias.parent.parent.phaseModifier
+  ) {
+    return;
+  }
+  const request = alias.parent.parent.parent;
+  if (
+    !isImportDeclaration(request) ||
+    !isStringLiteralLikeNode(request.moduleSpecifier) ||
+    request.attributes
+  ) {
+    return;
+  }
+  return {
+    name: (alias.propertyName ?? alias.name).text,
+    specifier: request.moduleSpecifier,
+  };
+}
+
+/** Only a public Lit module can establish the runtime value of an import
+ * from the paired JavaScript. An application facade can forward its type
+ * while substituting a different implementation. */
+export async function litValueModule(
+  checks: BindingContext,
+  request: StringLiteralLikeNode
+) {
+  const pkg = request.text.split('/')[0];
+  if (pkg !== 'lit' && pkg !== 'lit-html') {
+    return;
+  }
+
+  const module = await checks.checker.getSymbolAtLocation(request);
+  const declaration = await module?.valueDeclaration?.resolve();
+  if (
+    !declaration ||
+    !isSourceFile(declaration) ||
+    module?.declarations.length !== 1
+  ) {
+    return;
+  }
+
+  const names = checks.resolvedPackageNames(declaration.fileName);
+  return names.length === 1 && names[0] === pkg ? module : undefined;
+}
+
+/** Verify the module that the declaration and its implementation both import.
+ * The wrapper's own module may be missing, so do not use it as an anchor. */
+export async function directiveFacade(
+  checks: BindingContext,
+  parent: Identifier,
+  runtime: {base: string; module: string}
+) {
+  const {checker} = checks;
+  const imported = await namedValueImport(
+    await checker.getSymbolAtLocation(parent)
+  );
+  if (
+    imported?.name !== runtime.base ||
+    imported.specifier.text !== runtime.module
+  ) {
+    return;
+  }
+
+  const origin = await identity(checker, parent);
+  if (!origin || origin.symbol.name !== runtime.base) {
+    return;
+  }
+
+  const pkg = await installation(checks, origin.file);
+  const expected =
+    runtime.base === 'AsyncDirective' ? 'async-directive' : 'directive';
+  if (!pkg?.verified || pkg.module !== 'lit-html/' + expected) {
+    return;
+  }
+
+  const facade = await litValueModule(checks, imported.specifier);
+  if (!facade) {
+    return;
+  }
+
+  const dir = checks.program.getCanonicalFileName(
+    origin.file.slice(0, origin.file.lastIndexOf('/') + 1)
+  );
+  const exports = await checker.getExportsOfModule(facade);
+  let wrapper: Symbol['id'] | undefined;
+  for (const name of ['directive', 'DirectiveResult', 'PartType']) {
+    const item = exports.find((member) => member.name === name);
+    if (!item) {
+      return;
+    }
+
+    const original =
+      item.flags & SymbolFlags.Alias
+        ? await checker.getAliasedSymbol(item)
+        : item;
+    if (
+      original.name !== name ||
+      (name !== 'DirectiveResult' && !original.valueDeclaration) ||
+      !original.declarations.length ||
+      original.declarations.some(
+        (declaration) => declaration.path !== dir + 'directive.d.ts'
+      )
+    ) {
+      return;
+    }
+    if (name === 'DirectiveResult') {
+      wrapper = original.id;
+    }
+  }
+
+  return {wrapper, sentinels: dir + 'lit-html.d.ts'};
 }

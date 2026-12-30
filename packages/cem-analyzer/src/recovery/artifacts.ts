@@ -1,4 +1,5 @@
 import {DeclarationOverflow, declarationLimit} from './declaration-overflow.js';
+import {lookup} from '../graph/lookup.js';
 import type {ModuleGraph} from '../graph/module-graph.js';
 import {countWork} from '../work.js';
 import {
@@ -52,6 +53,7 @@ interface DeclarationObservations {
 }
 interface DeclarationRevision {
   root: string;
+  entry?: boolean;
   stamp: string | undefined;
 }
 interface Observation {
@@ -312,13 +314,24 @@ export class Artifacts {
     return info?.stamp;
   }
 
-  watchDeclaration(root: string, path: string) {
-    if (this.declarations.has(path)) return;
+  watchDeclaration(root: string, path: string, entry = false) {
+    const current = this.declarations.get(path);
+    if (current) {
+      if (entry && !current.entry) {
+        this.declarations.set(path, {...current, entry});
+      }
+      return;
+    }
+
     if (this.declarations.size >= declarationLimit) {
       this.overflow.watch(root);
       return;
     }
-    this.declarations.set(path, {root, stamp: this.revision(root, path)});
+    this.declarations.set(path, {
+      root,
+      stamp: this.revision(root, path),
+      entry,
+    });
   }
 
   declarationRefresh() {
@@ -334,10 +347,10 @@ export class Artifacts {
   private collectRevisions(pass?: RevisionPass) {
     let rebuild = this.overflow.active;
     const revisions = new Map<string, DeclarationRevision>();
-    for (const [path, {root, stamp}] of this.declarations) {
+    for (const [path, {root, stamp, entry = false}] of this.declarations) {
       const current = this.revision(root, path, pass, stamp);
       if (!stamp || stamp !== current) rebuild = true;
-      revisions.set(path, {root, stamp: current});
+      revisions.set(path, {root, stamp: current, entry});
     }
     return {rebuild, revisions: {files: revisions, overflow: this.overflow}};
   }
@@ -384,10 +397,14 @@ export class Artifacts {
     }
 
     this.overflow.retain(overflow, before, graph);
+    // An entry can temporarily lose its last recognizable export. Keep the
+    // old watch only while the project still reaches the declaration.
     for (const [path, input] of revisions) {
       if (
         !this.declarations.has(path) &&
-        (!input.stamp || input.stamp === 'absent')
+        (!input.stamp ||
+          input.stamp === 'absent' ||
+          (input.entry && lookup(graph).modules.has(path)))
       )
         this.remember(path, input);
     }

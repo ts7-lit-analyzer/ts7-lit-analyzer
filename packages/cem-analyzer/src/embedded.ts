@@ -22,6 +22,7 @@ export {
   registrationTag,
 } from './strategies/dom-registration.js';
 export {sourceCalls} from './strategies/abstract.js';
+export {stableFactory} from './recovery/local-mixin.js';
 export {mayConfigureMembers} from './strategies/index.js';
 export {documentedIdentifier} from './discovery/jsdoc.js';
 export {selectDeclaration} from './semantics/declaration.js';

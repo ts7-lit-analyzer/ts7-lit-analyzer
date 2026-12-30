@@ -32,6 +32,7 @@ import {
   suppliedConditional,
 } from './conditional.js';
 import {directiveInstance, renderingChildren} from './rendering.js';
+import {installedElement} from './installed-element.js';
 
 export type Outcome =
   | Type
@@ -48,10 +49,39 @@ export async function outcomes(
   binding: LitBindingRecord,
   index: number,
   checkDirective: CheckDirective
-) {
+): Promise<Outcome[]> {
   const range = binding.expressionRanges[index];
   const node = await checks.expressionNode(range);
   const source = await checks.expression(range);
+  if (binding.kind === 'element' && node) {
+    const installed = await installedElement(checks, node, source);
+    if (installed) {
+      const {factory, alternative} = installed;
+      if (!alternative) {
+        return [factory];
+      }
+
+      if (typeof alternative === 'string') {
+        return [factory, alternative];
+      }
+
+      // Classify the original alternative through the ordinary outcome path.
+      // An object can itself be a directive, not an ordinary element value.
+      const values = await resolve(
+        checks,
+        binding,
+        checkDirective,
+        alternative,
+        undefined,
+        new Set()
+      );
+
+      if (values.length === 1 && values[0] === alternative) {
+        return [factory, alternative];
+      }
+    }
+  }
+
   // Only a direct write has this contract. Recursive outcomes can come
   // from directive arguments or callbacks with lost contextual types.
   if (

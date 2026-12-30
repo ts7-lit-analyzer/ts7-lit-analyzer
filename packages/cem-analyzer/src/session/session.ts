@@ -210,6 +210,17 @@ async function openSession(
   }
 }
 
+function published(state: SessionState) {
+  const {graph, indexGraph, snapshot, semantics, recovery} = state;
+  return {
+    graph,
+    indexGraph,
+    snapshot,
+    semantics,
+    factories: recovery.factories,
+  };
+}
+
 /** Coordinates discovery work on a self-managed or borrowed project context. */
 class DiscoverySessionImpl implements LazyDiscoverySession {
   private readonly context: ProjectContext;
@@ -268,7 +279,8 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       context,
       this.configuration,
       this.project,
-      this.collectTiming
+      this.collectTiming,
+      !this.ownsContext
     );
     this.registry = new ComponentRegistry(this.project);
     this.retention = context.retention;
@@ -297,7 +309,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       }
 
       this.state = candidate;
-      this.context.commit(candidate);
+      this.context.commit(published(candidate));
     });
   }
 
@@ -326,7 +338,8 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       this.context,
       configuration,
       this.project,
-      collectTiming
+      collectTiming,
+      !this.ownsContext
     );
 
     const {state, registry, transition} = await prepareProgramUpdate({
@@ -416,7 +429,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
     this.state = state;
     this.generation = result.generation;
     state.result = result;
-    this.context.commit(state, result, supplied, transition);
+    this.context.commit(published(state), result, supplied, transition);
   }
 
   async collect(options?: DiscoveryOperationOptions): Promise<DiscoveryResult> {
@@ -445,6 +458,12 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
 
       assertNotCancelled(options);
       state.result = result;
+      // Eager collection can finish after a replacement committed. Only the
+      // current program can publish its newly resolved factory sources.
+      if (state.recovery.factories && this.state === state && !this.disposed) {
+        this.context.commit(published(state), result);
+      }
+
       return result;
     });
   }
@@ -952,7 +971,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       this.replaceOverlays(nextOverlays);
       this.state = next;
       this.generation += 1;
-      this.context.commit(next, next.result);
+      this.context.commit(published(next), next.result);
     } catch (error) {
       if (next) await next.snapshot.dispose();
       throw error;
@@ -1303,7 +1322,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
     const result = this.deriveLazyResult(state, this.registry);
     this.generation = result.generation;
     state.result = result;
-    this.context.commit(state, result);
+    this.context.commit(published(state), result);
     return result;
   }
 
