@@ -430,3 +430,52 @@ export async function installedElement(
   }
   return;
 }
+
+type ProvenOutcome = 'direct' | 'nothing' | 'noChange';
+const verified = new WeakMap<object, WeakMap<Node, ProvenOutcome>>();
+
+/** Stage only fully classified element expressions. A sibling can still
+ * invalidate the entire batch after the original checker proof completes. */
+export class ElementOutcomes {
+  private readonly identity: object;
+  private pending: [Node, ProvenOutcome][] | undefined;
+
+  constructor(sourceEvidenceIdentity: object) {
+    this.identity = sourceEvidenceIdentity;
+  }
+
+  async check(
+    checks: BindingContext,
+    expression: Node,
+    source: Type | undefined
+  ): Promise<ElementEvidence | undefined> {
+    checks.assertCurrent();
+    const previous = verified.get(this.identity)?.get(expression);
+    if (previous)
+      return previous === 'direct'
+        ? {factory: 'noChange'}
+        : {factory: 'noChange', alternative: previous};
+
+    const result = await installedElement(checks, expression, source);
+    if (
+      result?.factory === 'noChange' &&
+      typeof result.alternative !== 'object'
+    ) {
+      checks.assertCurrent();
+      (this.pending ??= []).push([expression, result.alternative ?? 'direct']);
+    }
+    return result;
+  }
+
+  publish() {
+    if (!this.pending) return;
+    let entries = verified.get(this.identity);
+    if (!entries) {
+      entries = new WeakMap();
+      verified.set(this.identity, entries);
+    }
+    for (const [expression, outcome] of this.pending)
+      entries.set(expression, outcome);
+    this.pending = undefined;
+  }
+}

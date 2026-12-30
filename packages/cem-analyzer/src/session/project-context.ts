@@ -134,6 +134,8 @@ interface SnapshotIdentity {
 export interface SnapshotAccess {
   readonly program: Program;
   readonly checker: Checker;
+  /** Detached identity of the current program, resolution graph and installed sources. */
+  readonly sourceEvidenceIdentity: object;
   /** Distinct verified names on incoming edges, empty if unknown. */
   resolvedPackageNames(fileName: string): readonly string[];
   readonly hasInstalledFactories: boolean;
@@ -186,7 +188,8 @@ export class ProjectContext {
 
   // The graph builder and a cold program lease can both unwind the same failed build.
   private readonly retired = new WeakMap<Snapshot, Promise<void>>();
-  private active: PublishedSnapshot | undefined;
+  private active:
+    (PublishedSnapshot & {sourceEvidenceIdentity: object}) | undefined;
   private detach: (() => Promise<void>) | undefined;
   private closing: Promise<void> | undefined;
   /** @internal */
@@ -302,9 +305,12 @@ export class ProjectContext {
     }
     if (
       state?.semantics !== this.active?.semantics ||
+      state?.snapshot !== this.active?.snapshot ||
+      (state?.indexGraph ?? state?.graph) !== this.active?.graph ||
       state?.factories !== this.active?.factories
     ) {
       this.active = state && {
+        sourceEvidenceIdentity: Object.freeze({}),
         graph: state.indexGraph ?? state.graph,
         factories: state.factories,
         snapshot: state.snapshot,
@@ -404,6 +410,10 @@ export class ProjectContext {
           get checker() {
             checkLease();
             return semantics.checker;
+          },
+          get sourceEvidenceIdentity() {
+            access.assertCurrent();
+            return active.sourceEvidenceIdentity;
           },
           resolvedPackageNames(fileName) {
             checkLease();

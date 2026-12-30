@@ -1,4 +1,8 @@
-import type {SemanticInput, SemanticContext} from '../semantics/context.js';
+import type {
+  SemanticBatch,
+  SemanticInput,
+  SemanticContext,
+} from '../semantics/context.js';
 import type {
   LitElementRecord,
   LitBindingRecord,
@@ -7,12 +11,10 @@ import type {
 import type {Configuration, Registration} from '../semantics/declarations.js';
 import type {Part, ValueFacts} from '../semantics/parts.js';
 import type {AttributeFacts} from '../semantics/attributes.js';
-import type {ContextualWrites} from '../semantics/contextual-writes.js';
 import type {CssTemplateDocument} from '../css-document.js';
 import type {Finding, Report} from './reporting.js';
 
-export interface RuleInput extends SemanticInput {
-  readonly contextual: ContextualWrites;
+export interface RuleInput extends SemanticInput, SemanticBatch {
   readonly fileName: string;
   readonly documents: readonly LitTemplateDocument[];
   readonly cssDocuments: readonly CssTemplateDocument[];

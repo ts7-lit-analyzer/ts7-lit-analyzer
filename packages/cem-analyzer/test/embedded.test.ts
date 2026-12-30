@@ -261,6 +261,7 @@ for (const consumer of [false, true]) {
 
       assert.throws(() => expired.checker, /expired/);
       assert.throws(() => expired.program, /expired/);
+      assert.throws(() => expired.sourceEvidenceIdentity, /expired/);
       assert.throws(() => expired.resolvedPackageNames(component), /expired/);
       await assert.rejects(expired.resolveType(write), /expired/);
       await assert.rejects(
@@ -407,3 +408,76 @@ for (const stage of ['eager program', 'lazy configuration'] as const) {
     }
   });
 }
+
+test('source identity tracks effective package inputs independently of registry generations', async (t) => {
+  const open = async () => {
+    const context = new ProjectContext(
+      new API({cwd: '/virtual', runExternalCode: false})
+    );
+    t.onTestFinished(() => context.dispose());
+    const session = await createEmbeddedDiscovery(
+      {...options(), eagerness: 'lazy'},
+      context
+    );
+    const first = await session.collectScope([root]);
+    return {context, session, first};
+  };
+  const {context, session, first} = await open();
+  const identity = async (access: SnapshotAccess) =>
+    access.sourceEvidenceIdentity;
+  const marker = await context.read(first, identity);
+  assert.deepEqual(Reflect.ownKeys(marker), []);
+  assert.ok(Object.isFrozen(marker));
+  const other = await open();
+  assert.notEqual(await other.context.read(other.first, identity), marker);
+  const same = await session.collectScope([root]);
+  assert.ok(same.generation > first.generation);
+  assert.equal(await context.read(same, identity), marker);
+  const result = await session.update([
+    {fileName: root, text: files[1].text + '\n'},
+  ]);
+  const next = await context.read(result, identity);
+  assert.notEqual(next, marker);
+
+  // Vary one source at a time while preserving the other published inputs.
+  type Inputs = Pick<DiscoverySnapshot, 'graph' | 'snapshot' | 'semantics'> & {
+    factories?: DiscoverySnapshot['recovery']['factories'];
+  };
+  const publisher = context as unknown as {
+    readonly active: Inputs;
+    commit(
+      state: Inputs & {indexGraph: Inputs['graph']},
+      result: DiscoveryResult
+    ): void;
+  };
+  const {graph} = publisher.active;
+  const current = {...publisher.active, indexGraph: graph};
+  publisher.commit({...current, graph: {...graph}}, result);
+  assert.equal(await context.read(result, identity), next);
+  const indexGraph = {
+    ...graph,
+    modules: graph.modules.map((m) => ({
+      ...m,
+      dependencies: m.dependencies.map((d) => ({...d, packageName: 'owner'})),
+    })),
+  };
+  await context.read(result, async (access) => {
+    assert.deepEqual(access.resolvedPackageNames(component), []);
+    publisher.commit({...current, indexGraph}, result);
+    assert.throws(() => access.sourceEvidenceIdentity, /superseded/);
+  });
+  const changed = await context.read(result, async (access) => {
+    assert.deepEqual(access.resolvedPackageNames(component), ['owner']);
+    return access.sourceEvidenceIdentity;
+  });
+  assert.notEqual(changed, next);
+  publisher.commit(
+    {
+      ...current,
+      indexGraph,
+      factories: new Map(),
+    },
+    result
+  );
+  assert.notEqual(await context.read(result, identity), changed);
+});
