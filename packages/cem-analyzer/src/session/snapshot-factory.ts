@@ -69,14 +69,17 @@ export class SnapshotFactory {
   private readonly configuration: SessionConfiguration;
   private readonly project: ProjectIdentity;
   private readonly collectModuleResolutionFallbackCount: boolean;
+  private readonly embedded: boolean;
 
   constructor(
     api: API<boolean>,
     context: ProjectContext,
     configuration: SessionConfiguration,
     project: ProjectIdentity,
-    collectModuleResolutionFallbackCount: boolean
+    collectModuleResolutionFallbackCount: boolean,
+    embedded: boolean
   ) {
+    this.embedded = embedded;
     this.api = api;
     this.context = context;
     this.configuration = configuration;
@@ -472,7 +475,8 @@ export class SnapshotFactory {
           : ['node']),
         ...(this.configuration.compiler.customConditions ?? []),
       ],
-      !this.context.supplied
+      !this.context.supplied,
+      this.embedded
     );
   }
 

@@ -77,8 +77,17 @@ async function verifySelection(events: TypeScriptSDK[]) {
       diagnostics.length - errors
     );
 
-    assert.equal(result.analysisIncomplete, fileName === coverage.fileName);
-    assert.equal(result.discoveryIncomplete, false);
+    assert.equal(
+      result.analysisIncomplete,
+      fileName === coverage.fileName,
+      'analysis for ' + fileName
+    );
+    // The program still contains an unresolved import in the factory's .d.ts.
+    assert.equal(
+      result.discoveryIncomplete,
+      versions.has('element.ts'),
+      'discovery for ' + fileName
+    );
   }
 
   await host.orchestration.idle();

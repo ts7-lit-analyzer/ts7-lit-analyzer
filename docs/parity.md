@@ -272,6 +272,23 @@ html`<div>${guard([], () => ref())}</div>`;
 
 The [built CLI](../packages/analyzer-cli/e2e/project.test.ts) still reports incomplete coverage for opaque directives and uncertain returns. With the earlier non-generic `lit-html` declaration, the analyzer needs a direct synchronous arrow to establish the result. It never interprets the dependency list as rendered content.
 
+### Installed element directives
+
+An async directive can call `setValue(x)` on its current part. A property part writes to the property named in the template. An element part resolves directives without assigning an ordinary value to the element.
+
+```ts
+import {html, nothing} from 'lit';
+import {watch} from 'marks/one';
+
+declare const enabled: boolean;
+html`<div ${enabled ? watch() : nothing}></div>`;
+html`<input .checked=${watch()} />`;
+```
+
+In the [installed fixture](../tests/scenarios/installed-factory.ts), the factory's inline `DirectiveResult` import is missing. The checked declaration and the installed JavaScript independently identify the same Lit class, a constructor guard that requires an element part, and an `update` that returns Lit's `noChange`. The [element check](../tests/installed-element-directives.test.ts) can therefore finish even though the unresolved dependency remains visible to discovery and TypeScript.
+
+This evidence covers the initial element binding only. The property binding remains incomplete. An unknown update, an ambiguous export or an unverifiable implementation also leaves incomplete coverage. A numeric alternative such as `enabled ? watch() : 42` still gets a type diagnostic.
+
 ### Generic data attributes
 
 Use `?data-loading` to toggle the CSS selector `[data-loading]`. Use `data-loading` to store text.

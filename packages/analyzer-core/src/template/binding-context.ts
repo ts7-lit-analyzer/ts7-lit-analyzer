@@ -58,6 +58,20 @@ export class BindingContext {
     return this.access.resolvedPackageNames(fileName);
   }
 
+  get hasInstalledFactories() {
+    this.assertCurrent();
+    return this.access.hasInstalledFactories;
+  }
+
+  installedFactory(
+    entry: string,
+    specifier: string,
+    name: string
+  ): ReturnType<SnapshotAccess['installedFactory']> {
+    this.assertCurrent();
+    return this.access.installedFactory(entry, specifier, name);
+  }
+
   source() {
     this.assertCurrent();
     return (this.file ??= readProgramSource(this.program, this.fileName));

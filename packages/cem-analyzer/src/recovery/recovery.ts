@@ -44,6 +44,7 @@ import {
   type Reference,
 } from './syntax.js';
 import {entry} from './resolution.js';
+import {factorySources} from './factory-sources.js';
 import {checkStaticCalls, type StaticOwner} from './static-setup.js';
 import type {MemberConfiguration, MetadataOptions} from '../contracts.js';
 
@@ -141,6 +142,8 @@ export class Recovery {
   private readonly graph: ModuleGraph;
   private readonly conditions: readonly string[];
   private readonly watchDeclarations: boolean;
+  private readonly collectFactories: boolean;
+  factories: ReturnType<typeof factorySources>;
   private ready?: Promise<void>;
   private strategies: readonly FrameworkStrategy[] = [];
   private readonly byFile = new Map<string, string[]>();
@@ -150,8 +153,10 @@ export class Recovery {
     options: MetadataOptions,
     overlays: ReadonlyMap<string, string>,
     conditions: readonly string[],
-    watchDeclarations: boolean
+    watchDeclarations: boolean,
+    collectFactories: boolean
   ) {
+    this.collectFactories = collectFactories;
     this.api = api;
     this.graph = graph;
     this.conditions = conditions;
@@ -1094,6 +1099,9 @@ export class Recovery {
         );
       }
     }
+    const publicEntries: ModuleDependency[] | undefined = this.collectFactories
+      ? []
+      : undefined;
     async function visitPackage(
       edge: ModuleDependency,
       depth: number,
@@ -1115,6 +1123,10 @@ export class Recovery {
         limitedRoots.add(dirname(edge.resolutionInputs[0]));
         return;
       }
+      if (depth === 0 && publicEntries) {
+        publicEntries.push(edge);
+      }
+
       const info = declared(file);
       if (
         !info ||
@@ -1247,6 +1259,17 @@ export class Recovery {
             events: [],
           });
         }
+      }
+      if (publicEntries?.length) {
+        this.factories = factorySources(
+          store,
+          conditions,
+          publicEntries,
+          cache,
+          runtime,
+          declarationEdge,
+          observeDeclarations
+        );
       }
     } finally {
       store.releaseText();

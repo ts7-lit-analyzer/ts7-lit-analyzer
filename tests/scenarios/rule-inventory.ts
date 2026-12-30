@@ -86,6 +86,23 @@ export const selection = [
     ]
   ),
   source(
+    'element.ts',
+    [
+      "import {html, nothing} from 'lit';",
+      "import {watch as observe} from 'marks/all';",
+      'declare const flag: boolean;',
+      'html`<div ${flag ? observe() : nothing}></div>`;',
+      'html`<div ${[|flag ? observe() : 42|]}></div>`;',
+    ],
+    [
+      [
+        'no-incompatible-type-binding',
+        'error',
+        'An element binding requires a directive.',
+      ],
+    ]
+  ),
+  source(
     'imports.ts',
     ["import {html} from 'lit';", 'html`<[|x-badge|]></x-badge>`;'],
     [

@@ -1,0 +1,23 @@
+# Design
+
+## Context
+
+A declaration may spell `() => import("lit-html/directive.js").DirectiveResult<typeof Mark>` while its package imports only the public `lit/async-directive.js` facade. The native checker can report an error type for the call yet still resolve its signature, `Mark extends AsyncDirective` and the symbol returned by `Mark.update`. Separately, a correctly typed asynchronous directive can issue later writes. Lit sends `setValue` to its owning part. An element part resolves directives without assigning an ordinary value to an attribute, property or child.
+
+## Goals / Non-Goals
+
+Prove the initial element contract without guessing from a wrapper, replacing a checker operand or adding a package allowlist. Keep unknown updates and future writes to value-bearing parts conservative. No general control-flow interpreter, nested callback analysis, library repair, new configuration, new placement diagnostics or host policy.
+
+## Decisions
+
+1. Use existing package selection, bounded artifact reads and metadata invalidation. After ordinary discovery, consider only direct public ES module routes to already reached, paired declarations of callable class factories. Require explicit public entry identity and an exact local or one-hop named runtime export. Follow already visited declaration edges, reject competing stars and require the selected checker symbol and the resolved import to agree. A package-ID redirect cannot authorize another physical copy's runtime. Keep only the minimal immutable evidence, with no native object retained.
+2. Require explicit package exports for the selected ESM entry, with import conditions verified independently of any fallback main field. Keep the lease interface neutral. Hand core the paired source through the captured project using the same read permissions, overlay handling and resource limits. Parse the candidate without creating a checker or program, release the parser lease and share only syntax facts for identical evidence. Do not mutate published observations from a template read.
+3. Require a single directly selected call signature, an unambiguous original import, the declared constructor and a verified Lit base and factory. Anchor the runtime imports of the factory, part constant, base and sentinel to the resolved declaration imports. Follow the actual module exports through the public Lit facade and verify one installation. Check the wrapper identity and backing class when available. A resolved module missing the export, a substituted result or a local lookalike is ineligible. A missing inline wrapper import does not participate in assignability. Require the genuine Lit factory and base from an independently checked module, the same class and an explicit, canonical no-change update in the declaration and implementation.
+4. Limit the runtime shape to a top-level class or class expression and a stable, named factory. Require a direct constructor guard rejecting non-element parts and check for bypasses, conflicting guards and direct writes to the guarded input, update dispatch or `setValue`. Installing callbacks and passing `this` to a helper alone do not prove a write. Reject unresolved, shadowed, reassigned or unsupported shapes. Check placement and the initial outcome only. Arbitrary behavior of callbacks is outside the static contract.
+5. Check original element operands before recursive outcome resolution. Support a direct ternary with a verified sentinel in either arm. If a checked boolean condition can select an ordinary value in the other arm, pass that original type through the existing outcome resolver. Preserve missing evidence for the call independently and leave the decision to the element rule. Do not invent reachability for a narrowed condition. Leave the existing rule code, callable wrappers without proof, non-element outcomes and all value-bearing write checks intact.
+
+## Risks / Trade-offs
+
+- A bare unresolved import cannot establish identity. Require agreement between independently verified declaration, installed export and Lit symbols. Fail closed on a conflict.
+- Synchronous no-change alone cannot establish that an asynchronous directive never calls `setValue`. Restrict this proof to the non-assigning element position, reject explicit writes and never infer global behavior from a method name or the absence of a text match.
+- Extra installed reads can consume a shared budget or slow down unrelated updates. Admit bounded candidates last and keep the selected entry observable while it remains in the project, even through a temporary loss of its exported factory. Compare warm work with the unmodified revision.

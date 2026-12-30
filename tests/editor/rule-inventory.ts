@@ -24,6 +24,7 @@ import {
   accessorProblem,
 } from '../scenarios/readonly-bindings.js';
 import {createTemporaryProject} from '../project-builder.js';
+import {files as factoryFiles, pkg} from '../scenarios/installed-factory.js';
 import {
   coverage,
   expected,
@@ -48,7 +49,24 @@ async function verifyCore(workspace: string) {
       sources
     );
 
-    assert.deepEqual(registry.current()?.issues, []);
+    // The dependency really is missing. Verifying an element outcome does
+    // not remove the discovery issue or modify the consumer's project.
+    assert.deepEqual(
+      registry
+        .current()
+        ?.issues.map(({code, fileName, moduleSpecifier}) => [
+          code,
+          fileName,
+          moduleSpecifier,
+        ]),
+      [
+        [
+          'unresolved-module',
+          join(workspace, pkg, 'leaf.d.ts'),
+          'lit-html/directive.js',
+        ],
+      ]
+    );
 
     for (const [index, result] of results.entries()) {
       const fileName = sources[index];
@@ -108,7 +126,7 @@ function verifyCli(workspace: string) {
     '',
     `${location(coverage)}  issue  ${coverage.message}  (${coverage.code})`,
     '',
-    'Checked 3 files. 21 errors. 9 warnings.',
+    'Checked 4 files. 22 errors. 9 warnings.',
   ]);
 }
 
@@ -152,9 +170,13 @@ try {
     write(join('project', file.fileName), file.text);
   }
 
+  for (const [name, text] of Object.entries(factoryFiles)) {
+    write(join('project', pkg, name), text);
+  }
+
   await symlink(
-    join(repository, 'tests/fixtures/reference/node_modules'),
-    join(workspace, 'node_modules'),
+    join(repository, 'tests/fixtures/reference/node_modules/lit'),
+    join(workspace, 'node_modules/lit'),
     'dir'
   );
 
