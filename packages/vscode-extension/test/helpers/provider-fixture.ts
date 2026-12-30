@@ -162,6 +162,12 @@ declare global {
       'html`<div .textContent=${null}>${values}</div><div .textContent=${42}></div><input .value=${42}>`;',
       'declare global { interface HTMLInputElement { extra:number; readonly frozen:string; get variant():number; set variant(v:string); } }',
       "class Native extends HTMLElement {} customElements.define('x-native',Native);",
+      'class LocalCounter extends HTMLElement { get count():number {return 1} set count(value:number|string){} get fixed():number {return 1} }',
+      'class GenericCounter<T> extends HTMLElement { get pending():number {return 1} set pending(value:T){} }',
+      "customElements.define('x-hover-counter',LocalCounter);",
+      "customElements.define('x-hover-generic',GenericCounter);",
+      "declare global { interface HTMLElementTagNameMap { 'x-hover-counter':LocalCounter; 'x-hover-generic':GenericCounter<string>; } }",
+      "html`<x-hover-counter .count=${'42'} .fixed=${1}></x-hover-counter><x-hover-generic .pending=${1}></x-hover-generic>`;",
       "class Override extends HTMLElement { override popover:any=0; } customElements.define('x-override',Override);",
       "html`<input .extra=${'bad'} .frozen=${1} .variant=${1}><input .variant=${'ok'}><x-native .popover=${1}></x-native><x-override .popover=${1}></x-override>`;",
     ].join('\n')

@@ -293,7 +293,7 @@ Property and boolean checks SHALL use real types in one project and snapshot. Ev
 #### Scenario: Asymmetric accessor write type
 
 - **WHEN** a property has different getter and setter types
-- **THEN** property assignability uses the setter parameter type from the current checker snapshot, while hover retains the getter read type
+- **THEN** property assignability and hover over the property binding use the verified setter parameter type from the current checker snapshot
 
 #### Scenario: Generic or readonly write target is unavailable
 
@@ -386,7 +386,8 @@ The analyzer SHALL provide serializable property completion, hover, and definiti
 #### Scenario: Property hover
 
 - **WHEN** hover is requested on a collected property name
-- **THEN** the result contains its current checker type, documentation when present, and the property-name source range
+- **THEN** the result contains the current write type when available, otherwise the available read type, documentation when present, and the property-name source range
+- **AND** the property-specific and markup APIs agree about the selected type and identify a confirmed read-only property independently of the displayed type
 
 #### Scenario: Property definition
 
@@ -588,8 +589,15 @@ Core SHALL select the correct target and apply configured property, boolean and 
 
 #### Scenario: Property assignment uses the setter and hover uses the getter
 
+- **WHEN** an ordinary attribute and a property binding refer to the same asymmetric accessor
+- **THEN** the property assignment uses the verified setter type and hover over the ordinary attribute still presents the getter type
+- **AND** attribute hover cannot supply write evidence for either form
+
+#### Scenario: Property assignment and property hover use the setter
+
 - **WHEN** a setter accepts a string that its numeric getter cannot return
-- **THEN** the property binding accepts that string using the setter type, hover shows the numeric read type and a missing write target remains unavailable
+- **THEN** the property binding accepts that string using the setter type and property hover presents the accepted input type including that string
+- **AND** a missing write target stays unavailable for diagnostics even when hover can display a read type
 
 #### Scenario: Boolean source and target are checked independently
 
@@ -840,13 +848,15 @@ Binding rules and markup features SHALL resolve the same backing member and reta
 
 - **WHEN** an inherited attribute alias maps to a member whose getter and setter types differ
 - **THEN** attribute and property checks use the available setter write type from the current checker snapshot
-- **AND** hover preserves the getter read type and definition selects the same declaration without claiming that its presentation type is the write type
+- **AND** ordinary attribute hover preserves the getter read type, property binding hover prefers the verified write type and definition still selects the same declaration
 
 #### Scenario: Write evidence is unavailable
 
 - **WHEN** the backing member is getter-only, readonly or has no usable setter type
 - **THEN** the required write check is incomplete and no getter type is substituted
 - **AND** an independently confirmed name, documentation or declaration remains eligible for the appropriate editor feature
+- **AND** property hover can display a known read type and identifies a verified getter-only or readonly member as read-only
+- **AND** an unresolved setter or generic receiver alone does not establish read-only access
 
 #### Scenario: A generic member retains its existing boundary
 
@@ -930,7 +940,8 @@ The core SHALL distinguish semantic type evidence, declared spelling and documen
 #### Scenario: Target authority
 
 - **WHEN** navigation or hover targets a tag, a property, a mapped attribute, an inherited method or an event
-- **THEN** the result uses the current target's provenance and documentation and preserves getter types independently of setter write checks
+- **THEN** the result uses the current target's provenance and documentation and selects the available write type for property binding hover while keeping other uses of the getter type independent
+- **AND** bounded alias display describes the selected type, and an unavailable type never gains evidence from documentation
 - **AND** an explicit component event takes precedence over a similarly named platform event, documentation alone does not establish a checker type and a target without verifiable source evidence has no definition
 
 ### Requirement: Bounded current analysis for feature queries
@@ -1245,7 +1256,8 @@ Core SHALL use the checker's instantiated field on an unambiguous global tag map
 
 - **WHEN** a mapped generic component exposes an inherited asymmetric accessor, a getter-only field, a readonly field or a setter whose required substitution cannot be resolved
 - **THEN** the verified setter uses its parameter even when its getter is narrower, and unavailable writes remain incomplete without using a read type or falling back to a base
-- **AND** reads, hover and attribute conversion use their existing declaration evidence
+- **AND** property binding hover prefers the same verified write, including the instantiated field, and falls back to the available read type without marking an unresolved substitution as read-only
+- **AND** independent reads and attribute conversion use their existing declaration evidence
 
 #### Scenario: Setter parameter on the component
 

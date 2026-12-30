@@ -332,13 +332,68 @@ export class Targets {
     return pending;
   }
 
+  /** Presentation may fall back to a read. Binding checks use property() only. */
+  async propertyForHover(tag: string, name: string) {
+    const {checks, registry, options} = this.context;
+    const {checker} = checks;
+    const component = this.component(tag);
+    const field = component && findProperty(component, name);
+    if (component && !field) {
+      return;
+    }
+
+    const write = field?.readonly
+      ? 'readonly'
+      : await this.writeEvidence(tag, name, 'property');
+    if (write && write !== 'readonly') {
+      return {
+        type: write.type,
+        text: write.text ?? (await checker.typeToString(write.type)),
+        readonly: false,
+      };
+    }
+
+    const readonly = write === 'readonly';
+    if (component && field) {
+      const read = await registry.memberType(
+        component.declarationEvidence.id,
+        name,
+        options
+      );
+      if (read) {
+        return {
+          type: await checks.member(read.reference),
+          text: read.text,
+          readonly,
+        };
+      }
+      return {readonly};
+    }
+
+    const instance = await this.instance(tag);
+    if (!instance || instance.isErrorType()) {
+      return;
+    }
+    const read = await checker.getTypeOfPropertyOfType(instance, name);
+    if (!read || read.isErrorType()) {
+      return {readonly};
+    }
+    return {
+      type: read,
+      text: await checker.typeToString(read),
+      readonly,
+    };
+  }
+
   private async lookupWrite(
     tag: string,
     name: string,
     role: 'attribute' | 'property' = 'property'
   ): Promise<PropertyTarget> {
-    const target = await this.writeType(tag, name, role);
-    if (target && !target.isErrorType()) return target;
+    const target = await this.writeEvidence(tag, name, role);
+    if (target && target !== 'readonly') {
+      return target.type;
+    }
     const instance = await this.instance(tag);
     if (!instance) return 'unknown-template-component';
     if (!instance.isErrorType() && !(await instance.getProperty(name)))
@@ -346,11 +401,11 @@ export class Targets {
     return 'binding-type-unavailable';
   }
 
-  private async writeType(
+  private async writeEvidence(
     tag: string,
     name: string,
     role: 'attribute' | 'property'
-  ) {
+  ): Promise<{type: Type; text?: string} | 'readonly' | undefined> {
     const component = this.component(tag);
     const {registry, options, checks} = this.context;
     if (component && findProperty(component, name)) {
@@ -365,27 +420,50 @@ export class Targets {
       }
 
       const write = await checks.member(target.reference);
-      if (
-        component.hasTypeParameters &&
-        role === 'property' &&
-        !write.isErrorType()
-      ) {
-        return genericField(
+      if (write.isErrorType()) {
+        return;
+      }
+
+      if (component.hasTypeParameters && role === 'property') {
+        const type = await genericField(
           checks.checker,
           await this.receiver(tag),
           name,
           write
         );
+        if (!type || type.isErrorType()) {
+          return;
+        }
+        // A mapped field can specialize the type in the declaration.
+        if (type !== write) {
+          return {type};
+        }
       }
 
-      return write;
+      return {type: write, text: target.text};
     }
 
+    const type = await this.instanceWrite(tag, name, role, component);
+    if (type === 'readonly') return type;
+    if (type && !type.isErrorType()) {
+      return {type};
+    }
+    return;
+  }
+
+  private async instanceWrite(
+    tag: string,
+    name: string,
+    role: 'attribute' | 'property',
+    component: WebComponentRecord | undefined
+  ) {
+    const {checks} = this.context;
     const instance = await this.instance(tag);
     if (!instance || instance.isErrorType()) return;
     const {checker} = checks;
     const member = await checker.getPropertyOfType(instance, name);
-    if (!member || (await checker.isReadonlySymbol(member))) return;
+    if (!member) return;
+    if (await checker.isReadonlySymbol(member)) return 'readonly' as const;
 
     const generic = component
       ? component.hasTypeParameters

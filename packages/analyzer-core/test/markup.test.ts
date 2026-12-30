@@ -376,7 +376,7 @@ for (const eagerness of ['eager', 'lazy'] as const) {
   );
 }
 
-test('hover expands only complete, bounded string aliases and reads getters', async (t) => {
+test('property hover expands only complete, bounded aliases of the write type', async (t) => {
   const union = (n: number) =>
     Array.from({length: n}, (_, i) => JSON.stringify('u' + i)).join(' | ');
   const long = (name: string, limit: number) =>
@@ -408,10 +408,12 @@ test('hover expands only complete, bounded string aliases and reads getters', as
     types.join(';\n') +
     ';\nclass Sample extends HTMLElement {' +
     fields.map((type) => 'declare field' + type + ':' + type + ';').join('\n') +
-    'appearance?:Appearance; palette?:Appearance[]; get selected():Dozen {return "u1";} set selected(value:string){} } customElements.define("x-sample",Sample);';
+    'appearance?:Appearance; palette?:Appearance[]; get selected():Dozen {return "u1";} set selected(value:string){} get chosen():string {return "";} set chosen(value:Dozen){} set selection(value:readonly Dozen[]){} } customElements.define("x-sample",Sample);';
   const names = [
     ...fields.map((type) => 'field' + type),
     'selected',
+    'chosen',
+    'selection',
     'appearance',
     'palette',
   ];
@@ -438,15 +440,19 @@ test('hover expands only complete, bounded string aliases and reads getters', as
   for (const name of names) {
     const type =
       name === 'selected'
-        ? 'Dozen'
-        : name === 'appearance'
-          ? 'Appearance | undefined'
-          : name === 'palette'
-            ? 'Appearance[] | undefined'
-            : name.slice(5);
+        ? 'string'
+        : name === 'chosen'
+          ? 'Dozen'
+          : name === 'selection'
+            ? 'readonly Dozen[]'
+            : name === 'appearance'
+              ? 'Appearance | undefined'
+              : name === 'palette'
+                ? 'Appearance[] | undefined'
+                : name.slice(5);
     const hover = await session.hover(fileName, text.indexOf('.' + name) + 1);
     assert.equal(hover?.signature, '(property) .' + name + ': ' + type, name);
-    if (type === 'Dozen') {
+    if (type === 'Dozen' || type === 'readonly Dozen[]') {
       assert.equal(hover?.detail?.match(/"u\d+"/g)?.length, 12, name);
     } else if (type === 'Limit') {
       assert.equal(hover?.detail?.match(/"u\d+"/g)?.length, 24);

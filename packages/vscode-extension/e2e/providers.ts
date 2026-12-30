@@ -1412,20 +1412,44 @@ async function verifyProviders(events: Sdk[]) {
       source.lastIndexOf('textContent')
     );
     assert.equal(error.code, 'no-incompatible-type-binding');
-    await until('textContent read type', async () => {
-      const hovers = await execute<vscode.Hover[]>(
-        'vscode.executeHoverProvider',
-        native.uri,
-        native.positionAt(source.indexOf('.textContent') + 2)
-      );
-      return hovers.some((h) =>
-        h.contents.some(
-          (c) =>
-            typeof c !== 'string' &&
-            /textContent: string(?:\r?\n|`|$)/.test(c.value)
-        )
-      );
-    });
+    // A mapped class does not specialize an open setter parameter in TS7.
+    // The getter is for display only, even after a project refresh.
+    assert.ok(
+      result.issues.some(
+        ({code, range}) =>
+          code === 'binding-type-unavailable' &&
+          range &&
+          source.slice(range.start, range.end) === 'pending'
+      )
+    );
+    for (const [member, signature] of [
+      ['textContent', '.textContent: string | null'],
+      ['variant', '.variant: string'],
+      ['frozen', 'readonly .frozen: string'],
+      ['count', '.count: string | number'],
+      ['fixed', 'readonly .fixed: number'],
+      ['pending', '.pending: number'],
+    ]) {
+      const offset = source.indexOf('.' + member + '=') + 1;
+      assert.ok(offset > 0);
+      await until('property hover for ' + member, async () => {
+        const hovers = await execute<vscode.Hover[]>(
+          'vscode.executeHoverProvider',
+          native.uri,
+          native.positionAt(offset + 1)
+        );
+        return hovers.some(
+          (h) =>
+            h.range &&
+            native.getText(h.range) === member &&
+            h.contents.some(
+              (c) =>
+                typeof c !== 'string' &&
+                c.value.split(/\r?\n/).includes('(property) ' + signature)
+            )
+        );
+      });
+    }
   }
   const nativeNames = () =>
     findings(native)

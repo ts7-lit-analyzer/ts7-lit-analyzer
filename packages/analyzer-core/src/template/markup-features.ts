@@ -683,6 +683,7 @@ export async function markupHover(
   let detail: string | undefined;
   let kind = 'attribute';
   let knownTarget = false;
+  let readonly = false;
   if (targets.svg && position.kind === 'tag') {
     const instance = await targets.instance(tag);
     if (!instance || instance.isErrorType()) {
@@ -724,7 +725,19 @@ export async function markupHover(
     }
     const member =
       component && field ? findMember(component, field) : undefined;
-    if (component && field && member) {
+    if (modifier === '.' && member?.kind !== 'method') {
+      if (component && !member) {
+        return;
+      }
+
+      documentation = member?.description;
+      const property = await targets.propertyForHover(tag, name);
+      readonly = !!property?.readonly;
+      if (property?.type) {
+        detail = (await aliasDisplay(property.type, input))?.detail;
+        typeText = property.text;
+      }
+    } else if (component && field && member) {
       knownTarget = !!attribute;
       documentation = attribute?.description ?? member.description;
       if (member.kind === 'method') {
@@ -763,16 +776,6 @@ export async function markupHover(
     } else if (attribute) {
       knownTarget = true;
       documentation = attribute.description;
-    } else if (modifier === '.') {
-      if (component) {
-        return;
-      }
-      const instance = await targets.instance(tag);
-      const property =
-        instance && (await checker.getTypeOfPropertyOfType(instance, name));
-      if (property) {
-        typeText = await checker.typeToString(property);
-      }
     } else {
       const target = attributeTarget ?? (await targets.attribute(tag, name));
       const native = targets.svg
@@ -820,11 +823,17 @@ export async function markupHover(
       }
     }
   }
-  if (!typeText && !documentation && !knownTarget) {
+  if (!typeText && !documentation && !knownTarget && !readonly) {
     return;
   }
   const signature =
-    '(' + kind + ') ' + modifier + name + (typeText ? ': ' + typeText : '');
+    '(' +
+    kind +
+    ') ' +
+    (readonly ? 'readonly ' : '') +
+    modifier +
+    name +
+    (typeText ? ': ' + typeText : '');
   return {
     range,
     signature,

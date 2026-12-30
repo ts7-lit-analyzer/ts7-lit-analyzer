@@ -920,6 +920,11 @@ test('property checks use setter types and reject unavailable member semantics',
       assert.equal(
         (await session.hoverProperty(fileName, source.indexOf('.count') + 2))
           ?.typeText,
+        'string | number'
+      );
+      assert.equal(
+        (await session.hoverProperty(fileName, source.indexOf('.size') + 2))
+          ?.typeText,
         'number'
       );
       assert.equal(
@@ -2699,7 +2704,7 @@ test('a JS dependency added during expansion provides the final checker setter',
       assert.equal(
         (await session.hoverProperty(fileName, text.indexOf('.count') + 2))
           ?.typeText,
-        'number'
+        'string'
       );
     } finally {
       await registry.dispose();

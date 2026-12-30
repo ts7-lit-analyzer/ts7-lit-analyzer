@@ -57,8 +57,15 @@ For tracked project sources the extension SHALL expose completion, hover and def
 #### Scenario: Hover and navigate to the property
 
 - **WHEN** the user hovers over `count` and requests definition in the counter fixture
-- **THEN** the hover covers only the property name and presents its current checker type and available documentation as untrusted content
+- **THEN** the hover covers only the property name and presents its current checker write type when available, otherwise its available read type, with untrusted documentation
 - **AND** navigation links the name to the declaring property, including an inherited base property, using its verified mapped location when available and its canonical declaration URI and range otherwise
+
+#### Scenario: Hover on an asymmetric or read-only property binding
+
+- **WHEN** the current editor requests hover on a native or component property binding before or after a TypeScript server restart
+- **THEN** the extension renders the current core result, including a confirmed read-only indication, without deciding write eligibility
+- **AND** an asymmetric setter takes precedence, a read fallback cannot change diagnostics and an unresolved generic setter alone is not marked read-only
+- **AND** ordinary attribute and expression hovers keep their existing behavior
 
 #### Scenario: No applicable result
 

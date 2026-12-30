@@ -227,9 +227,10 @@ async function verifyExamples(host: TestHost) {
           typeof content === 'string' ? content : content.value
         )
       );
-      // #49 tracks the getter type currently shown for a write binding.
       assert.ok(
-        descriptions.some((value) => value.includes('.quantity: number\n')),
+        descriptions.some((value) =>
+          value.includes('.quantity: string | number\n')
+        ),
         JSON.stringify(descriptions)
       );
 

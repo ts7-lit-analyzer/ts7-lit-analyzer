@@ -461,7 +461,7 @@ The real editor driver SHALL separate ordinary latency and instrumented work in 
 
 - **WHEN** a separate functional fixture uses an ordinary DOM property, Element.textContent with different read and write types, and an iterable binding across a refresh
 - **THEN** current diagnostics and provider results agree with the canonical checker and on-demand reads remain available
-- **AND** under strict null checks the textContent setter accepts null and rejects a number while hover reports the string read type
+- **AND** under strict null checks the textContent setter accepts null and rejects a number and hover includes both string and null from that setter
 - **AND** results after a server restart agree with fresh admission
 
 ### Requirement: Independent project responsiveness in VS Code
