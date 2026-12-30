@@ -37,6 +37,8 @@ interface Child {
 
 const directiveClasses = new Map([
   ['cache', 'CacheDirective'],
+  ['classMap', 'ClassMapDirective'],
+  ['styleMap', 'StyleMapDirective'],
   ['ref', 'RefDirective'],
   ['guard', 'GuardDirective'],
   ['keyed', 'Keyed'],

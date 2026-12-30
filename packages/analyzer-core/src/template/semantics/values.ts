@@ -24,6 +24,7 @@ import type {BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
 import {directiveExport, exportedSentinel} from './lit-exports.js';
 import {chooseChildren} from './choose.js';
+import {storedMap} from './stored-map.js';
 import {guardOutcome} from './guard.js';
 import {
   conditionalChild,
@@ -415,6 +416,14 @@ async function resolve(
 
   if (symbol.name !== 'DirectiveResult' || !file.endsWith('/directive.d.ts')) {
     return [type];
+  }
+
+  if (node && isIdentifier(node)) {
+    const map = await storedMap(checks, node, type);
+    if (map)
+      return [
+        checkDirective(map) ? 'blocked' : await checks.checker.getStringType(),
+      ];
   }
 
   const output = await effectiveOutput(checks, type);

@@ -13,24 +13,11 @@ import {
   type CallExpression,
 } from 'typescript/ast';
 import {settleAll, type BindingContext} from '../binding-context.js';
-import {directLitSignature} from './nodes.js';
-import {exportedSentinel} from './lit-exports.js';
+import {directLitSignature, singleCall} from './nodes.js';
+import {retainedOr} from './lit-exports.js';
 import {matchingDirectiveInstance} from './rendering.js';
 
 const contracts = new WeakMap<BindingContext, Map<number, Promise<boolean>>>();
-
-async function singleCall(type: Type | undefined, arity: number) {
-  if (!type || type.isUnionType() || type.isIntersectionType()) return;
-  const calls = await type.getCallSignatures();
-  const [call] = calls;
-  return calls.length === 1 &&
-    call.parameters.length === arity &&
-    !call.typeParameters?.length &&
-    !call.thisParameter &&
-    !call.hasRestParameter
-    ? call
-    : undefined;
-}
 
 async function callbackReturns(type: Type, expected: Type) {
   const callback = await singleCall(type, 0);
@@ -130,21 +117,7 @@ async function validContract(
   // Earlier versions declare all three results as unknown. Only an inline
   // callback can supply more precise evidence for that distinct signature.
   if (!parameter) return result.flags === TypeFlags.Unknown;
-  if (!result.isUnionType()) return false;
-  const parts = await result.getTypes();
-  if (parts.length !== 2 || !parts.some((part) => part.id === parameter.id))
-    return false;
-  const retained = parts.find((part) => part.flags & TypeFlags.UniqueESSymbol);
-  const sentinel = await retained?.getSymbol();
-  return (
-    sentinel?.name === 'noChange' &&
-    sentinel.valueDeclaration?.path ===
-      symbol.valueDeclaration?.path.replace(
-        /directives\/guard\.d\.ts$/,
-        'lit-html.d.ts'
-      ) &&
-    exportedSentinel(checks, sentinel)
-  );
+  return retainedOr(checks, symbol, result, parameter);
 }
 
 function verified(checks: BindingContext, symbol: Symbol, target: Signature) {

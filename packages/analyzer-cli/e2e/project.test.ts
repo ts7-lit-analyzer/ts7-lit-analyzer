@@ -1812,3 +1812,51 @@ test('guard writes, placement and uncertain outputs use distinct exit policies',
     assert.match(detail, /0 errors/);
   }
 });
+
+test('stored map directives distinguish invalid placement from opaque values', (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  symlinkSync(
+    join(import.meta.dirname, '../../../tests/fixtures/reference/node_modules'),
+    join(root, 'node_modules'),
+    'dir'
+  );
+  write(
+    'tsconfig.json',
+    '{"compilerOptions":{"module":"NodeNext","strict":true}}'
+  );
+  write('package.json', '{"type":"module"}');
+  write(
+    'maps.ts',
+    [
+      "import {html} from 'lit';",
+      "import {classMap} from 'lit/directives/class-map.js';",
+      'const verified = classMap({});',
+      'declare const opaque: ReturnType<typeof classMap>;',
+      'html`<div class=${verified}></div>`;',
+      'html`<div title=${verified}></div>`;',
+      'html`<div title=${opaque}></div>`;',
+    ].join('\n')
+  );
+  const flags = ['--no-color', '--format', 'list', '--show-incomplete'];
+  const report = check(root, 1, ...flags, 'maps.ts');
+  assert.match(
+    report,
+    /maps\.ts:6:11–6:16  error .*\(no-invalid-directive-binding\)/
+  );
+  assert.match(
+    report,
+    /maps\.ts:7:11–7:16  issue .*\(unsupported-lit-binding-value\)/
+  );
+  assert.doesNotMatch(report, /maps\.ts:5:/);
+  const muted = check(
+    root,
+    0,
+    ...flags,
+    '--rules.no-invalid-directive-binding',
+    'off',
+    'maps.ts'
+  );
+  assert.match(muted, /0 errors/);
+  assert.doesNotMatch(muted, /maps\.ts:6:/);
+  assert.match(muted, /maps\.ts:7:11–7:16  issue/);
+});

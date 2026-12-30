@@ -5,7 +5,12 @@ import {
   type CallExpression,
   type Node,
 } from 'typescript/ast';
-import {SymbolFlags, type Checker, type Symbol} from 'typescript/async';
+import {
+  SymbolFlags,
+  type Checker,
+  type Symbol,
+  type Type,
+} from 'typescript/async';
 import {selectDeclaration} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import type {BindingContext} from '../binding-context.js';
 
@@ -96,5 +101,18 @@ export async function directLitSignature(
       declaration.index === selected.index
   )
     ? signature
+    : undefined;
+}
+
+export async function singleCall(type: Type | undefined, arity: number) {
+  if (!type || type.isUnionType() || type.isIntersectionType()) return;
+  const calls = await type.getCallSignatures();
+  const [call] = calls;
+  return calls.length === 1 &&
+    call.parameters.length === arity &&
+    !call.typeParameters?.length &&
+    !call.thisParameter &&
+    !call.hasRestParameter
+    ? call
     : undefined;
 }

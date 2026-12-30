@@ -20,7 +20,13 @@ import {
   type CallExpression,
   type Expression,
 } from 'typescript/ast';
-import type {Checker, Program, Symbol} from 'typescript/async';
+import {
+  TypeFlags,
+  type Type,
+  type Checker,
+  type Program,
+  type Symbol,
+} from 'typescript/async';
 import type {TemplateLanguage} from '../language.js';
 import type {BindingContext} from '../binding-context.js';
 import {identity} from './nodes.js';
@@ -205,12 +211,34 @@ export async function canonicalLanguage(
   if (name === 'css') {
     return module === '@lit/reactive-element/css-tag' ? 'css' : undefined;
   }
+  return markupLanguage(module, name);
+}
+
+function markupLanguage(module: string | undefined, name: 'html' | 'svg') {
   if (module === 'lit-html/static') {
     return name === 'html' ? 'static-html' : 'static-svg';
   }
   return module === 'lit-html/lit-html' || module === 'lit-html/index'
     ? name
     : undefined;
+}
+
+/** A configured language does not prove that a wrapper stays inside Lit. */
+export async function canonicalMarkupTag(
+  checks: BindingContext,
+  tag: Expression
+) {
+  const origin = await identity(
+    checks.checker,
+    tag,
+    (s) => s.name === 'html' || s.name === 'svg'
+  );
+  const name = origin?.symbol.name;
+  return (
+    !!origin &&
+    (name === 'html' || name === 'svg') &&
+    !!markupLanguage(await litModule(checks, origin.file, tag), name)
+  );
 }
 
 export async function isStaticLiteral(
@@ -286,4 +314,27 @@ export async function isHtmlExport(
 ) {
   const module = await litModule(checks, file, tag);
   return module === 'lit-html/lit-html' || module === 'lit-html/static';
+}
+
+export async function retainedOr(
+  checks: BindingContext,
+  symbol: Symbol,
+  result: Type,
+  value: Type
+) {
+  if (!result.isUnionType()) return false;
+  const parts = await result.getTypes();
+  if (parts.length !== 2 || !parts.some((part) => part.id === value.id))
+    return false;
+  const retained = parts.find((part) => part.flags & TypeFlags.UniqueESSymbol);
+  const sentinel = await retained?.getSymbol();
+  return (
+    sentinel?.name === 'noChange' &&
+    sentinel.valueDeclaration?.path ===
+      symbol.valueDeclaration?.path.replace(
+        /directives\/[^/]+$/,
+        'lit-html.d.ts'
+      ) &&
+    exportedSentinel(checks, sentinel)
+  );
 }
