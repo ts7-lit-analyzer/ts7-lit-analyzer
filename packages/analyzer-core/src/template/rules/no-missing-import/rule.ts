@@ -1,18 +1,8 @@
 import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
-import {
-  isImportDeclaration,
-  isExportDeclaration,
-  isNamedImports,
-  isNamedExports,
-  isStringLiteralLikeNode,
-  isCallExpression,
-  isDecorator,
-  SyntaxKind,
-  type SourceFile,
-  type Node,
-} from 'typescript/ast';
-import {defineRule, type RuleContext} from '../../rule-engine/context.js';
+import {isCallExpression, isDecorator} from 'typescript/ast';
+import {defineRule} from '../../rule-engine/context.js';
 import {nodeAt} from '../../semantics/nodes.js';
+import {reachability} from '../../semantics/reachability.js';
 
 export const rule = defineRule({
   id: 'no-missing-import',
@@ -29,13 +19,21 @@ export const rule = defineRule({
         }
 
         const record = context.targets.component(tag);
-        if (!range || !record) {
+        if (
+          !range ||
+          context.targets.conflict(tag) ||
+          (!record && !tag.includes('-'))
+        ) {
           return;
         }
 
         const paths = new Set<string>();
 
-        for (const registration of record.registrations) {
+        const dependencies = tag.includes('-')
+          ? await context.checks.dependencies()
+          : undefined;
+        const external = dependencies?.tags.get(tag) ?? [];
+        for (const registration of record?.registrations ?? []) {
           if (registration.tagName !== tag || registration.scope !== 'global') {
             continue;
           }
@@ -55,6 +53,11 @@ export const rule = defineRule({
           }
         }
 
+        const registrations = external.filter(
+          (item) => item.kind === 'registration'
+        );
+        const externalOnly = !paths.size;
+        for (const candidate of registrations) paths.add(candidate.site);
         const [target] = paths;
         if (paths.size !== 1) {
           return;
@@ -65,13 +68,21 @@ export const rule = defineRule({
           return;
         }
 
-        graph ??= reachability(context, source);
+        graph ??= reachability(context.checks, source, dependencies);
         const {visited, incomplete} = await graph;
         if (visited.has(target)) {
           return;
         }
 
-        if (incomplete) {
+        if (
+          incomplete ||
+          (externalOnly &&
+            (registrations.length !== 1 ||
+              new Set(external.map((item) => item.root)).size !== 1 ||
+              external.some(
+                (item) => !item.complete || item.kind === 'conditional'
+              )))
+        ) {
           context.incomplete(
             'import-path-unavailable',
             `Cannot verify the registration path for <${tag}>.`,
@@ -88,96 +99,3 @@ export const rule = defineRule({
     };
   },
 });
-
-function uncertain(node: Node): boolean {
-  return (
-    (isCallExpression(node) &&
-      (node.expression.kind === SyntaxKind.ImportKeyword ||
-        node.expression.getText() === 'require')) ||
-    !!node.forEachChild((child) => uncertain(child) || undefined)
-  );
-}
-
-async function reachability(context: RuleContext, source: SourceFile) {
-  const visited = new Set<string>();
-  const pending = [source];
-  let incomplete = false;
-
-  for (const file of pending) {
-    if (visited.has(file.fileName)) {
-      continue;
-    }
-
-    visited.add(file.fileName);
-    if (uncertain(file)) {
-      incomplete = true;
-    }
-
-    for (const statement of file.statements) {
-      if (!isImportDeclaration(statement) && !isExportDeclaration(statement)) {
-        continue;
-      }
-
-      if (isImportDeclaration(statement)) {
-        const clause = statement.importClause;
-        const named = clause?.namedBindings;
-        if (
-          clause?.phaseModifier === SyntaxKind.TypeKeyword ||
-          (!clause?.name &&
-            named &&
-            isNamedImports(named) &&
-            named.elements.length &&
-            named.elements.every((item) => item.isTypeOnly))
-        ) {
-          continue;
-        }
-      } else if (
-        statement.isTypeOnly ||
-        (statement.exportClause &&
-          isNamedExports(statement.exportClause) &&
-          statement.exportClause.elements.length &&
-          statement.exportClause.elements.every((item) => item.isTypeOnly))
-      ) {
-        continue;
-      }
-
-      const specifier = statement.moduleSpecifier;
-      if (!specifier || !isStringLiteralLikeNode(specifier)) {
-        continue;
-      }
-
-      const resolved =
-        await context.checks.program.getResolvedModuleFromModuleSpecifier(
-          specifier,
-          file.fileName
-        );
-
-      if (!resolved) {
-        incomplete = true;
-        continue;
-      }
-
-      const name = resolved.resolvedFileName;
-      if (visited.has(name)) {
-        continue;
-      }
-
-      if (/\.d\.[cm]?ts$/.test(name)) {
-        if (!/^lit(?:-html)?(?:\/|$)/.test(specifier.text)) {
-          incomplete = true;
-        }
-
-        continue;
-      }
-
-      const next = await readProgramSource(context.checks.program, name);
-      if (next) {
-        pending.push(next);
-      } else {
-        incomplete = true;
-      }
-    }
-  }
-
-  return {visited, incomplete};
-}

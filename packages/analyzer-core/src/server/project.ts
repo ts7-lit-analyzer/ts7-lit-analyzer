@@ -3,7 +3,7 @@ import type {LazyRegistrySession} from '../session.js';
 import {cssComponentIds, cssParts} from '../template/css-metadata.js';
 import {cssSelectors} from '../template/css-selectors.js';
 import {isDeepStrictEqual} from 'node:util';
-import {isAbsolute} from 'node:path';
+import {dirname, isAbsolute} from 'node:path';
 import {currentRoutes} from '../rename-inputs.js';
 import {resolveDefinition} from './declaration-navigation.js';
 import {verifyLocations} from './locations.js';
@@ -259,6 +259,11 @@ export async function prepareProject(
   }
   let last: ServerProjectInputs | undefined;
   let lastStartup: ReturnType<StartupDocumentation['watched']>;
+  let catalogs = new Set<
+    Awaited<ReturnType<typeof context.dependencyTags.forFile>>
+  >();
+  let dependencyFiles: readonly string[] | undefined;
+  let lastDependencies: readonly string[] | undefined;
   let lastMetadata: readonly string[] | undefined;
   let lastResolutions: readonly string[] | undefined;
   let lastProject: Project | undefined;
@@ -337,6 +342,44 @@ export async function prepareProject(
       return {...cssParts(requested, view, offset), severity: level};
     },
     current: () => registry.current(),
+    observeDependencyTags(signal) {
+      for (const catalog of catalogs) catalog.watched(signal);
+    },
+    async prepareDependencyTags(files, signal) {
+      const prepared = new Set<
+        Awaited<ReturnType<typeof context.dependencyTags.forFile>>
+      >();
+      const view = registry.current();
+      if (!view) return;
+      const paths = new Set<string>();
+      await context.read(view, async (access) => {
+        for (const file of files) {
+          signal.throwIfAborted();
+          const source = await readProgramSource(access.program, file);
+          // Plain HTML needs the index only on an explicit tag completion.
+          if (
+            !source?.text.includes('`') ||
+            !/<[a-z][\w.]*-/i.test(source.text)
+          )
+            continue;
+          const catalog = await context.dependencyTags.forFile(
+            access.program,
+            file,
+            signal
+          );
+          prepared.add(catalog);
+          const config = context.supplied?.project.configFileName;
+          for (const path of catalog.files(dirname(config ?? file)))
+            paths.add(path);
+          access.assertCurrent();
+        }
+      });
+      signal.throwIfAborted();
+      if (view === registry.current()) {
+        catalogs = prepared;
+        dependencyFiles = mergePaths(undefined, [...paths], dependencyFiles);
+      }
+    },
     inputs() {
       const current = context.supplied?.project;
       const base =
@@ -357,6 +400,7 @@ export async function prepareProject(
       if (
         current === lastProject &&
         last &&
+        lastDependencies === dependencyFiles &&
         lastMetadata === metadataFiles &&
         last.lookupDirectories === lookupDirectories &&
         lastResolutions === resolutionFiles &&
@@ -366,11 +410,12 @@ export async function prepareProject(
       const {observedTransition} = context;
       lastProject = current;
       lastStartup = observed;
+      lastDependencies = dependencyFiles;
       lastMetadata = metadataFiles;
       lastResolutions = resolutionFiles;
       const observedMetadata = mergePaths(
         metadataFiles,
-        observed?.metadataFiles,
+        mergePaths(observed?.metadataFiles, dependencyFiles, undefined),
         last?.metadataFiles
       );
       const observedResolutions = mergePaths(

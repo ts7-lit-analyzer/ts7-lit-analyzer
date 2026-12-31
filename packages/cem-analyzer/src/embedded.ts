@@ -1,4 +1,9 @@
 export {registrationLayout, successorView} from './registry/view.js';
+export type {
+  DependencyCatalog,
+  DependencyChoice,
+  DependencyTags,
+} from './registry/dependency-tags.js';
 export {currentSnapshotOnly, forEnrichment} from './session/operations.js';
 export {ManifestReadBudget} from './recovery/artifacts.js';
 export {
@@ -41,3 +46,5 @@ export {
   checkConsumer,
   decision,
 } from './work.js';
+
+export type {DependencyLimit} from './registry/dependency-tags.js';

@@ -90,6 +90,11 @@ function renderHover(document: TextDocument, hover: MarkupHover) {
   return new Hover(body, range(document, hover.range));
 }
 
+const dependencyItems = new WeakMap<
+  CompletionItem,
+  {document: TextDocument; version: number; offset: number; tag: string}
+>();
+
 function completions(
   document: TextDocument,
   items: readonly MarkupCompletion[]
@@ -98,6 +103,18 @@ function completions(
   return items.map((item, index) => {
     // VS Code discards suggestions with a blank label.
     const completion = new CompletionItem(item.label || '""', kinds[item.kind]);
+    if (item.dependency) {
+      completion.label = {
+        label: item.label,
+        description: item.dependency.source,
+      };
+      dependencyItems.set(completion, {
+        document,
+        version: document.version,
+        offset: item.range.end,
+        tag: item.label,
+      });
+    }
     if (item.componentEvent) {
       const {tagName, documentedType} = item.componentEvent;
       const type = (item.typeText ?? documentedType)
@@ -466,6 +483,46 @@ export class LitProviders implements Publication, Disposable {
       languages.registerCompletionItemProvider(
         selector,
         {
+          async resolveCompletionItem(item, token) {
+            const request = dependencyItems.get(item);
+            const owner = current();
+            if (!owner || !request || token.isCancellationRequested)
+              return item;
+            const {document, version, offset, tag} = request;
+            if (document.isClosed || document.version !== version) return item;
+            const controller = new AbortController();
+            const subscription = token.onCancellationRequested(() =>
+              controller.abort()
+            );
+            try {
+              const response = await owner.completion(
+                document.uri,
+                version,
+                offset,
+                controller.signal,
+                undefined,
+                tag
+              );
+              if (
+                response?.valid() &&
+                current() === owner &&
+                document.version === version &&
+                !token.isCancellationRequested
+              ) {
+                const route = response.items.find(
+                  (entry) => entry.label === tag
+                )?.dependency;
+                if (route?.specifier) {
+                  item.detail =
+                    route.specifier +
+                    (route.evidence === 'map' ? ' (inferred from types)' : '');
+                }
+              }
+              return item;
+            } finally {
+              subscription.dispose();
+            }
+          },
           async provideCompletionItems(document, position, token, context) {
             if (
               context.triggerCharacter === '/' &&

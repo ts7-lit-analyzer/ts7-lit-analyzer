@@ -12,6 +12,8 @@ Change a component's API and see which open templates need an update **before yo
 
 ## What you can do
 
+- **Find tags before importing them.** Dependency suggestions show the package name. Choosing one inserts the tag only. Add the import to make its component API available. An import path marked “inferred from types” may need a separate registration module. Look in Output for large dependency indexes. A warning appears if the path limit cuts discovery short.
+
 - **Write templates with IntelliSense.** Complete tags and attributes, type `.` for properties, `?` for Boolean attributes or `@` for events. Choose from valid values when the component declares a set of options.
 - **Explore a component.** Hover over a binding for its type and documentation. Press **F12** to jump to the declaration, including inherited properties in installed packages.
 - **Edit SVG.** Get diagnostics and IntelliSense in inline `<svg>` elements and [Lit `svg` fragments](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/svg.md).

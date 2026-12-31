@@ -907,7 +907,8 @@ export class EditorAnalysisCoordinator implements Disposable {
     version: number,
     offset: number,
     signal: AbortSignal,
-    wait?: StartupWait
+    wait?: StartupWait,
+    dependencyTag?: string
   ) {
     const trace = this.beginFeature(uri, 'completion', version, offset, wait);
     const doc = this.tracker.get(uri);
@@ -931,7 +932,7 @@ export class EditorAnalysisCoordinator implements Disposable {
     const early = Promise.withResolvers<NameAnswer>();
     let delivered = false;
     const cancel =
-      edit && runtime.openFiles.has(doc.uri)
+      !dependencyTag && edit && runtime.openFiles.has(doc.uri)
         ? edit.request({
             fileName: doc.fileName,
             signal,
@@ -954,6 +955,7 @@ export class EditorAnalysisCoordinator implements Disposable {
           if (delivered) return;
           const items = await project.templates.complete(doc.fileName, offset, {
             signal: combined,
+            ...(dependencyTag && {dependencyTag}),
           });
           const current = this.featureGuard(uri);
           return {

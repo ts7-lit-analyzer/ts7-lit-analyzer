@@ -251,6 +251,7 @@ async function checkEviction(
   const firstRuntime = registry.runtimeFor(app);
   assert.ok(firstRuntime);
   firstRuntime.coverage = {
+    limits: new Map(),
     discovery: new Map([
       ['unresolved-module', {signature: './first.js', owners: new Set()}],
     ]),

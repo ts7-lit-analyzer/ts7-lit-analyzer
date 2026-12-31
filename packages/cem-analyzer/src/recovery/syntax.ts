@@ -2,7 +2,6 @@ import {
   isImportDeclaration,
   isStringLiteralLikeNode,
   isNamedImports,
-  isNamedExports,
   isExportDeclaration,
   isClassDeclaration,
   isIdentifier,
@@ -24,16 +23,14 @@ import type {
 import {bundledSetup} from './bundled-class.js';
 import {staticSetup, type StaticSetup} from './static-setup.js';
 
-export interface Reference {
-  name: string;
-  from?: string;
-  position?: number;
-  typeOnly?: boolean;
-}
-export interface NamedImport extends Reference {
-  from: string;
-  position: number;
-}
+import {
+  namedImport,
+  recordExports,
+  linkExports,
+  type NamedImport,
+  type Reference,
+} from '../graph/module-bindings.js';
+export type {NamedImport, Reference} from '../graph/module-bindings.js';
 
 export interface ModuleSyntax {
   file: SourceFile;
@@ -123,34 +120,16 @@ export function syntax(
       if (names && isNamedImports(names)) {
         for (const item of names.elements) {
           const key = item.name.text;
-          const name = (item.propertyName ?? item.name).text;
           bind(key);
-          info.imports.set(key, {
-            from,
-            name,
-            position: statement.moduleSpecifier.pos,
-            typeOnly:
-              clause.phaseModifier === SyntaxKind.TypeKeyword ||
-              item.isTypeOnly,
-          });
+          info.imports.set(
+            key,
+            namedImport(item, clause, from, statement.moduleSpecifier.pos)
+          );
         }
       } else if (names) bind(names.name.text);
     } else if (isExportDeclaration(statement)) {
-      const from =
-        statement.moduleSpecifier &&
-        isStringLiteralLikeNode(statement.moduleSpecifier)
-          ? statement.moduleSpecifier.text
-          : undefined;
-      if (!statement.exportClause && from) info.stars.push(from);
-      if (statement.exportClause && isNamedExports(statement.exportClause)) {
-        for (const item of statement.exportClause.elements) {
-          addExport(item.name.text, {
-            name: (item.propertyName ?? item.name).text,
-            ...(from ? {from, position: statement.moduleSpecifier!.pos} : {}),
-            typeOnly: statement.isTypeOnly || item.isTypeOnly,
-          });
-        }
-      }
+      const star = recordExports(statement, addExport);
+      if (star) info.stars.push(star.from);
     } else if (isClassDeclaration(statement) && statement.name) {
       const name = statement.name.text;
       bind(name);
@@ -212,19 +191,7 @@ export function syntax(
         info.unsafe.add(left.text);
     }
   }
-  // Local re-exports still refer to the imported identity.
-  for (const [key, ref] of info.exports) {
-    const imported = info.imports.get(ref.name);
-    if (!ref.from && imported) {
-      if (info.unsafe.has(ref.name)) {
-        info.unsafe.add(key);
-      }
-      info.exports.set(
-        key,
-        ref.typeOnly ? {...imported, typeOnly: true} : imported
-      );
-    }
-  }
+  linkExports(info.imports, info.exports, info.unsafe);
   return info;
 }
 

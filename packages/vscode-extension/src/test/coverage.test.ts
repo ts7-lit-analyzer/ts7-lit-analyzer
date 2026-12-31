@@ -204,3 +204,41 @@ suite('Project coverage', () => {
     assert.equal(app([changed], issues).length, 2);
   });
 });
+
+test('reports size once and alerts only on a newly truncated index', () => {
+  const {logger} = recording();
+  const alerts: string[] = [];
+  let previous: CoverageSummary | undefined;
+  const lines: string[] = [];
+  logger.normal = (event) => {
+    lines.push(event);
+  };
+  function publish(truncated: boolean) {
+    const result = {
+      fileName: 'view.ts',
+      issues: [],
+      dependencyLimits: [
+        {provider: 'ui-kit', paths: truncated ? 4096 : 1024, truncated},
+      ],
+    };
+    previous = reportCoverage(
+      logger,
+      'project',
+      previous,
+      {issues: []},
+      [result, result],
+      (message) => alerts.push(message)
+    );
+  }
+  publish(false);
+  publish(false);
+  assert.deepEqual(lines, ['dependencyIndex.size']);
+  assert.equal(alerts.length, 0);
+  publish(true);
+  publish(true);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /incomplete.*ui-kit/);
+  publish(false);
+  publish(true);
+  assert.equal(alerts.length, 2);
+});

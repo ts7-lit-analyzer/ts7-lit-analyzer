@@ -7,6 +7,7 @@ import type {
   Type,
 } from 'typescript/async';
 import {resolve} from 'node:path';
+import {DependencyTags} from '../registry/dependency-tags.js';
 import type {ModuleGraph, ProjectSnapshot} from '../graph/module-graph.js';
 import {lookup} from '../graph/lookup.js';
 import {factoryKey, type FactorySource} from '../graph/factory-source.js';
@@ -196,6 +197,7 @@ export class ProjectContext {
   readonly mutations = new OperationQueue();
   /** @internal */
   readonly overlays = new Map<string, string>();
+  readonly dependencyTags: DependencyTags;
   /** @internal */
   readonly retention: SnapshotRetention;
 
@@ -206,6 +208,10 @@ export class ProjectContext {
   ) {
     this.lease = supplied;
     this.client = client;
+    this.dependencyTags = new DependencyTags(
+      client,
+      supplied?.metadataOverlays ?? this.overlays
+    );
     if (
       retentionBound !== undefined &&
       (!Number.isInteger(retentionBound) || retentionBound < 0)
@@ -300,6 +306,7 @@ export class ProjectContext {
     if (supplied) {
       const {snapshot, project, scope} = supplied;
       this.lease = {snapshot, project, scope};
+      this.dependencyTags.overlays = supplied.metadataOverlays ?? this.overlays;
       this.transition = transition &&
         result && {...transition, generation: result.generation};
     }

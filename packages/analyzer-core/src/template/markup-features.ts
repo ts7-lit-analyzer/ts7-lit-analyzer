@@ -1,4 +1,6 @@
 import {svgAttributes} from './semantics/svg-data.js';
+import {reachability} from './semantics/reachability.js';
+import type {DependencyChoice} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {bindingOrder} from './binding-order.js';
 import {SymbolFlags, TypeFlags, type Type} from 'typescript/async';
 import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer';
@@ -44,6 +46,7 @@ export interface MarkupCompletion {
   typeText?: string;
   /** Component events alone carry a receiver. Documentation is display-only. */
   componentEvent?: {tagName: string; documentedType?: string};
+  dependency?: DependencyChoice;
 }
 
 export interface MarkupHover {
@@ -190,7 +193,8 @@ export function bindingKey(raw: string) {
 
 export async function completeMarkup(
   position: MarkupPosition,
-  input: SemanticInput
+  input: SemanticInput,
+  dependencyTag?: string
 ) {
   if (emptyClosingName(position)) {
     const item = closingNameCompletion(position);
@@ -228,6 +232,55 @@ export async function completeMarkup(
 
   if (position.kind === 'tag') {
     await tagNames(targets, add);
+    if (
+      !targets.svg &&
+      !position.document.virtualText.startsWith('</', position.startTagStart)
+    ) {
+      const catalog = await input.checks.dependencies();
+      if (catalog) {
+        for (const [name, providers] of catalog.tags) {
+          if (items.has(name) || targets.conflict(name)) continue;
+          add('tag', name);
+          const item = items.get(name);
+          if (!item) continue;
+          const source = [...new Set(providers.map((p) => p.provider))]
+            .sort()
+            .join(', ');
+          item.dependency = {source};
+          if (name !== dependencyTag) continue;
+          const route = await input.checks.dependencyRoute(name);
+          const file = route && (await input.checks.source());
+          if (!route || !file) {
+            item.dependency = {source, reason: 'unverified'};
+            continue;
+          }
+          const {visited, incomplete} = await reachability(
+            input.checks,
+            file,
+            catalog,
+            route.evidence === 'map' ? undefined : providers[0]
+          );
+          const entry = catalog.entries.get(route.specifier);
+          if (
+            entry &&
+            input.checks.dependencyGuard?.() &&
+            !incomplete &&
+            !visited.has(entry.runtime) &&
+            !providers.some((p) => visited.has(p.site))
+          ) {
+            item.dependency = {source, ...route};
+          } else
+            item.dependency = {
+              source,
+              reason:
+                (entry && visited.has(entry.runtime)) ||
+                providers.some((p) => visited.has(p.site))
+                  ? 'reachable'
+                  : 'incomplete',
+            };
+        }
+      }
+    }
   } else if (tag && !targets.conflict(tag)) {
     if (position.kind === 'value') {
       await valueChoices(position, targets, add);

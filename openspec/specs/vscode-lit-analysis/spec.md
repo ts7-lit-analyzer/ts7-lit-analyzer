@@ -285,7 +285,7 @@ An unchanged open consumer SHALL reflect the latest verified component declarati
 
 ### Requirement: Editor presentation of recovered dependency facts
 
-VS Code SHALL limit component presentation to confirmed bindings and independently validated public documentation, with provisional names allowed during initial manifest documentation. It SHALL preserve the original spelling and distinguish a property type from an unverified attribute conversion. It SHALL retain the existing declaration or named-document target when supported. A supplementary implementation MUST NOT replace canonical declaration evidence.
+VS Code SHALL present only confirmed bindings, validated public documentation and current source-labelled dependency tag suggestions. Only initial manifest documentation may show provisional names. It SHALL preserve the original spelling and distinguish a property type from an unverified attribute conversion. It SHALL retain the existing declaration or named-document target when supported. A supplementary implementation MUST NOT replace canonical declaration evidence.
 
 #### Scenario: An inherited alias resolves through a barrel
 
@@ -320,6 +320,19 @@ VS Code SHALL limit component presentation to confirmed bindings and independent
 - **AND** a resolved but unreadable or unsupported implementation retains these attribute features and reports remaining gaps while property hover and navigation remain available
 - **AND** a verified contradictory alias displaces `appearance` and receives the confirmed features instead
 - **AND** an independently verified name remains usable when only its converter is unknown, without conversion-dependent suggestions
+
+#### Scenario: An external tag appears while typing
+
+- **WHEN** a recognized opening tag prefix advances from `<` to `<ui-` as the dependency index publishes
+- **THEN** automatic and explicit suggestions for the current text can show the external button with its public package source
+- **AND** existing automatic suggestion settings and stale response guards remain effective
+
+#### Scenario: An inferred route is labelled before acceptance
+
+- **WHEN** the current suggestion has a unique route inferred from a global tag map
+- **THEN** the editor shows the public specifier and identifies the inference from types before selection is accepted, even with missing-import diagnostics disabled
+- **AND** a name with no eligible route remains available without promising an import
+- **AND** the name completion provided by this change replaces only the tag text and preserves surrounding markup
 
 ### Requirement: Verified local declaration map targets
 
@@ -802,3 +815,13 @@ When Native Preview formats a supported document or selection, the extension SHA
 - **WHEN** an earlier response transformer holds either command while the document changes and is reanalyzed, the cursor moves, or the same URI closes and reopens
 - **THEN** the real client applies no edits from the cancelled operation, including when coordinates still fit or the reopened document has the same version
 - **AND** if the server restarts during the hold, a callback captured on the old connection adds no Lit edits even if the native client still runs it, and a fresh request can format the template
+
+### Requirement: Dependency index size feedback
+
+The extension SHALL log a dependency size notice in Output and alert the user when a path limit truncates discovery. Repeated publication of unchanged results MUST NOT repeat notifications.
+
+#### Scenario: A dependency grows
+
+- **WHEN** a package reaches the soft threshold
+- **THEN** Output identifies the package without adding a diagnostic or interrupting editing
+- **AND** if the hard ceiling prevents further lookups the extension warns that diagnostics may be incomplete

@@ -1949,3 +1949,58 @@ test('unavailable readonly writes remain separate from failing property checks',
   assert.match(clean, /0 errors/);
   assert.doesNotMatch(clean, /no-incompatible-type-binding/);
 });
+
+test('dependency size notices stay separate from the warning budget and coverage policy', async (t) => {
+  const root = fixture(t, {
+    'package.json': JSON.stringify({
+      type: 'module',
+      dependencies: {large: '1'},
+    }),
+    'views/a.ts': tag + valid,
+    'views/b.ts': tag + valid,
+    'node_modules/large/package.json': '{}',
+  });
+  async function checkPaths(paths: number, fail = false) {
+    const exports = Object.fromEntries(
+      Array.from({length: paths - 1}, (_, i) => ['./' + i, './' + i + '.ts'])
+    );
+    await writeFile(
+      join(root, 'node_modules/large/package.json'),
+      JSON.stringify({name: 'large', exports})
+    );
+    const result = spawnSync(
+      process.execPath,
+      [
+        binPath,
+        '--rules.no-missing-import',
+        'warn',
+        '--quiet',
+        '--show-incomplete',
+        '--max-warnings',
+        '0',
+        ...(fail ? ['--fail-on-incomplete'] : []),
+      ],
+      {cwd: root, encoding: 'utf8'}
+    );
+    assert.ifError(result.error);
+    assert.equal(
+      result.status,
+      fail && paths > 4096 ? 1 : 0,
+      result.stderr + result.stdout
+    );
+    assert.equal(
+      result.stderr.match(/Large dependency index for large/g)?.length ?? 0,
+      paths >= 1024 ? 1 : 0
+    );
+    assert.equal(
+      result.stdout.includes('dependency-index-limit'),
+      paths > 4096
+    );
+    assert.match(result.stdout, /0 warnings/);
+  }
+  await checkPaths(1023);
+  await checkPaths(1024);
+  await checkPaths(4096);
+  await checkPaths(4097);
+  await checkPaths(4097, true);
+});

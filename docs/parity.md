@@ -145,6 +145,8 @@ In `<input ?type=${flag}>`, a Boolean flag toggles whether `type` exists. The in
 
 Suppose `other.js` calls `customElements.define('x-other', Other)`. The legacy editor can offer an import fix for `<x-other></x-other>`. In strict mode TS7 warns when it finds the registration but cannot trace a static runtime import to it. A type-only import disappears during compilation.
 
+External dependency suggestions can be available before import. With the tag rules enabled, external manifest or type evidence alone leaves an otherwise unknown tag subject to `no-unknown-tag-name`. A supported runtime registration can instead produce `no-missing-import` when the static graph proves absence. Both rules remain off by default.
+
 **TL;DR** — Add `import './other.js'` yourself. [The import tests](../packages/analyzer-core/src/template/rules/no-missing-import/rule.test.ts) show direct and indirect paths. A separate bootstrap or a dynamic import may run outside the paths the checker can follow.
 
 ### Bindings and templates

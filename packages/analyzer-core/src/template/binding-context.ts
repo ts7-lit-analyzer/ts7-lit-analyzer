@@ -1,4 +1,8 @@
 import type {SourceParser} from '../project-context.js';
+import type {
+  DependencyTags,
+  DependencyCatalog,
+} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {settleAll} from '../settle-all.js';
 import {readProgramSource} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {resolve} from 'node:path';
@@ -33,9 +37,11 @@ export class BindingContext {
     fileName: string,
     options?: DiscoveryOperationOptions,
     expressions?: ExpressionTypes,
-    parse?: SourceParser
+    parse?: SourceParser,
+    dependencies?: DependencyTags
   ) {
     this.parse = parse;
+    this.index = dependencies;
     this.access = access;
     this.fileName = resolve(directory, fileName);
     this.options = options;
@@ -46,6 +52,36 @@ export class BindingContext {
    * lookups for the same file's rule pass under the current lease. */
   preparedExpressions(): ExpressionTypes | undefined {
     return this.expressions.size ? this.expressions : undefined;
+  }
+
+  private readonly index: DependencyTags | undefined;
+  private catalog?: Promise<DependencyCatalog>;
+  dependencyLimits: DependencyCatalog['limits'] | undefined;
+  dependencyGuard: (() => boolean) | undefined;
+  async dependencies() {
+    if (!this.index) return;
+    const catalog = await (this.catalog ??= this.index.forFile(
+      this.program,
+      this.fileName,
+      this.options?.signal
+    ));
+    this.assertCurrent();
+    const index = this.index;
+    this.dependencyLimits = catalog.limits;
+    this.dependencyGuard = () => index.valid(catalog);
+    return catalog;
+  }
+  async dependencyRoute(tag: string) {
+    const catalog = await this.dependencies();
+    if (!catalog || !this.index) return;
+    const route = await this.index.resolve(
+      this.program,
+      this.fileName,
+      catalog,
+      tag
+    );
+    this.assertCurrent();
+    return route;
   }
 
   get program() {
