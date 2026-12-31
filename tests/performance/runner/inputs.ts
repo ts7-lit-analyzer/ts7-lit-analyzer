@@ -39,6 +39,7 @@ function products(discovery: string) {
     'packages/vscode-extension/syntaxes',
   ];
 }
+const preparedReference = 'tests/fixtures/reference';
 const harness = [
   'tests/performance',
   'tests/helpers',
@@ -48,7 +49,7 @@ const harness = [
   'packages/vscode-extension/test/helpers',
   'packages/vscode-extension/e2e',
   'packages/vscode-extension/src/test/provider-races.ts',
-  'tests/fixtures/reference',
+  preparedReference,
 ];
 const defaultStore = '.test-dist/perf-snapshots';
 type Edits = Record<string, string>;
@@ -128,7 +129,7 @@ function entries(
     const link = stat.isSymbolicLink();
     if (link) {
       const target = readlinkSync(source);
-      const reference = resolve(root, 'tests/fixtures/reference') + sep;
+      const reference = resolve(root, preparedReference) + sep;
       assert.ok(
         resolve(source).startsWith(reference) &&
           !isAbsolute(target) &&
@@ -153,7 +154,7 @@ function entries(
   }
 
   for (const path of paths) {
-    visit(path, path === 'tests/performance' ? policy : root);
+    visit(path, path === preparedReference ? root : policy);
   }
   return hash.digest('hex');
 }
