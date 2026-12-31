@@ -90,6 +90,30 @@ test('editing PR text cannot create a newer suite for the required workflow', ()
   }
 });
 
+test('the PR matrix and drivers follow the same base policy as independent assessment', () => {
+  for (const [job, operation] of [
+    [checks.plan, 'matrix'],
+    [checks.Benchmarks, 'plan'],
+  ]) {
+    const commands = job.steps
+      .map((step: {run?: string}) => step.run)
+      .join('\n');
+    expect(commands).toContain(
+      'git archive "$BASE_SHA" tests packages/vscode-extension'
+    );
+    expect(commands).toContain(
+      '"LIT_PERF_POLICY_ROOT=$policy" >> "$GITHUB_ENV"'
+    );
+    expect(commands).toContain(
+      '"$LIT_PERF_POLICY_ROOT/tests/ci/performance.ts" ' + operation
+    );
+  }
+  expect(checks.assessment.steps[0].with.ref).toBe('${{ env.BASE_SHA }}');
+  expect(checks.assessment.steps.at(-1).run).toContain(
+    'tests/ci/performance.ts assess'
+  );
+});
+
 function read(overrides: Record<string, unknown> = {}) {
   const sources: Record<string, unknown> = {
     'pulls/7': request,

@@ -105,15 +105,20 @@ export function referenceContract(
   return {version, origin: edited ? source.kind : 'commit', sha256};
 }
 
-function entries(root: string, paths: string[], copyTo?: string) {
+function entries(
+  root: string,
+  paths: string[],
+  copyTo?: string,
+  policy = root
+) {
   const hash = createHash('sha256');
-  function visit(file: string) {
-    const source = join(root, file);
+  function visit(file: string, originRoot: string) {
+    const source = join(originRoot, file);
     const stat = lstatSync(source);
     if (stat.isDirectory()) {
       for (const name of readdirSync(source).sort()) {
         if (['.vite', '.cache', '.git', '.DS_Store'].includes(name)) continue;
-        visit(join(file, name));
+        visit(join(file, name), originRoot);
       }
       return;
     }
@@ -147,12 +152,14 @@ function entries(root: string, paths: string[], copyTo?: string) {
     hash.update(JSON.stringify([file, link, digest(value)]));
   }
 
-  for (const path of paths) visit(path);
+  for (const path of paths) {
+    visit(path, path === 'tests/performance' ? policy : root);
+  }
   return hash.digest('hex');
 }
 
-export function workload(destination?: string, root = '.') {
-  const sources = entries(root, harness, destination);
+export function workload(destination?: string, root = '.', policy = root) {
+  const sources = entries(root, harness, destination, policy);
   const lock = digest(readFileSync(join(root, 'pnpm-lock.yaml')));
   return {id: digest(sources + lock), sources, lock};
 }

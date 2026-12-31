@@ -224,14 +224,14 @@ type Builds = {
 };
 
 export async function withBuilds<T>(
-  sources: Record<Side, Endpoint>,
+  sources: Record<Side, Endpoint> & {policy?: string | undefined},
   selection: readonly Pick<Selection, 'name' | 'product'>[],
   measure: (builds: Builds) => Promise<T>
 ) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'lit-compare-')));
   try {
     const frozen = join(dir, 'workload');
-    const inputs = workload(frozen);
+    const inputs = workload(frozen, '.', sources.policy);
     const roots = {base: join(dir, 'base'), head: join(dir, 'head')};
     materialize(sources.base, roots.base);
     materialize(sources.head, roots.head);

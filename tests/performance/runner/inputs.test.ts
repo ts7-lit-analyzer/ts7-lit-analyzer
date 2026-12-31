@@ -62,6 +62,13 @@ test('one current workload feeds both builds despite later driver and reference 
   symlinkSync('apps/catalog', link, 'dir');
   const frozen = join(root, 'frozen');
   const before = workload(frozen, root);
+  const policy = join(root, 'policy');
+  const planned = join(root, 'planned');
+  expect(() => workload(undefined, root, policy)).toThrow();
+  write('policy/' + driver, 'base driver');
+  const comparison = workload(planned, root, policy);
+  expect(comparison.id).not.toBe(before.id);
+  write('policy/' + driver, 'updated policy');
   write(driver, 'changed driver');
   write(
     'packages/vscode-extension/src/test/provider-races.ts',
@@ -89,6 +96,10 @@ test('one current workload feeds both builds despite later driver and reference 
     ).toBe('before');
     expect(existsSync(join(target, extra))).toBe(false);
     writeFileSync(join(target, example), 'private edit');
+    const measured = join(root, 'PR', side);
+    restoreWorkload(planned, measured);
+    expect(readFileSync(join(measured, driver), 'utf8')).toBe('base driver');
+    expect(readFileSync(join(measured, example), 'utf8')).toBe('before');
   }
   expect(readFileSync(join(root, example), 'utf8')).toBe('later edit');
   symlinkSync('../outside', join(root, 'tests/fixtures/reference/external'));

@@ -138,17 +138,26 @@ jobs:
     steps:
       - *checkout-head
       - &fetch-base
-        name: Fetch the exact target revision
+        name: Fetch the exact target revision and its measurement policy
+        shell: bash
         run: |
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --no-recurse-submodules --depth=1 origin "$BASE_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$BASE_SHA"
+          policy=.
+          if git cat-file -e "$BASE_SHA:tests/ci/performance.ts"; then
+            mkdir -p .test-dist
+            policy=$(mktemp -d .test-dist/pr-policy-XXXXXXXX)
+            git archive "$BASE_SHA" tests packages/vscode-extension | tar -xf - -C "$policy"
+            echo "PR plan and performance drivers from base \`$BASE_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "LIT_PERF_POLICY_ROOT=$policy" >> "$GITHUB_ENV"
       - uses: ./.github/actions/prepare
         with:
           head: ${{ env.HEAD_SHA }}
       - name: Partition mandatory and affected scenarios
         id: matrix
-        run: pnpm exec tsx tests/ci/performance.ts matrix
+        run: pnpm exec tsx "$LIT_PERF_POLICY_ROOT/tests/ci/performance.ts" matrix
 
   # GitHub appends the matrix group to the job ID for each scheduled run.
   Benchmarks:
@@ -173,7 +182,7 @@ jobs:
       - name: Prepare the comparison for this group
         run: |
           mkdir -p "$RUNNER_TEMP/performance"
-          pnpm exec tsx tests/ci/performance.ts plan "$RUNNER_TEMP/performance"
+          pnpm exec tsx "$LIT_PERF_POLICY_ROOT/tests/ci/performance.ts" plan "$RUNNER_TEMP/performance"
       - name: Compare both revisions on this runner
         # Redirect only Node stdout inside Xvfb. Keep setup and progress in the job log.
         shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}

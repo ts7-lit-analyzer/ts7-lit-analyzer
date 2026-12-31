@@ -104,7 +104,13 @@ async function measure(
     ...(base && {base: describe(base)}),
     ...(comparison && {pairs}),
   };
-  const {select} = await import('./selection.js');
+  const policy = comparison ? process.env.LIT_PERF_POLICY_ROOT : undefined;
+  const {select}: typeof import('./selection.js') = policy
+    ? await import(
+        pathToFileURL(join(policy, 'tests/performance/runner/selection.ts'))
+          .href
+      )
+    : await import('./selection.js');
   report.selection = select({names: positionals, all: values.all, changed});
   const selected = report.selection.filter((item) => item.selected);
   for (const item of report.selection) {
@@ -149,7 +155,7 @@ async function measure(
   }
 
   if (comparison && base) {
-    await withBuilds({base, head}, selected, async (builds) => {
+    await withBuilds({base, head, policy}, selected, async (builds) => {
       report.inputs = {
         ...report.inputs,
         workload: builds.workload,
