@@ -33,7 +33,7 @@ Require a fresh route for both actions. A confirmed registration can support eit
 
 ### Resolve the first runtime import
 
-Keep the TS7 usage-site mode when an ordinary import is available. Otherwise require an existing external module according to TS7. Use the snapshot's implied format for Node resolution. For Bundler, ordinary ESM and Preserve inputs use import conditions unless the file has an explicit CommonJS format. The [first-import comparison](../../../docs/research/2026-12-31-import-evidence.md#choosing-the-first-registration-import) shows why the raw format alone can select the wrong export. Keep the same resolver and destination checks in both cases. Adding a first import to a global script could hide its declarations.
+Keep the TS7 usage-site mode when an ordinary import is available. Otherwise require an existing external module according to TS7. Use the snapshot's implied format for Node resolution. For Bundler, ordinary ESM and Preserve inputs use import conditions unless the file has an explicit CommonJS format. The [first-import comparison](../../../../docs/research/2026-12-31-import-evidence.md#choosing-the-first-registration-import) shows why the raw format alone can select the wrong export. Keep the same resolver and destination checks in both cases. Adding a first import to a global script could hide its declarations.
 
 ### Check dynamic arguments for the selected external provider
 
