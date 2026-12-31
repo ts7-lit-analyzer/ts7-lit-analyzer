@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-alpha.4] - 2026-12-31
+
+### Added
+
+- VS Code suggests custom element tags from direct dependencies and devDependencies before the first import. Suggestions show the package name and flag import paths inferred from types.
+- Accepting an opening tag in VS Code can add a side-effect import for a local or packaged component, even with import diagnostics disabled. Undo removes the import separately from the tag.
+- For a `no-missing-import` warning, VS Code offers a Quick Fix when it can confirm a single safe path to the registration.
+
+### Changed
+
+- With both rules enabled, the CLI and VS Code report `no-missing-import` for a verified dependency registration that the template cannot reach. Tags known only from external metadata still trigger `no-unknown-tag-name`.
+- The CLI and VS Code report large dependency indexes and warn when discovery limits leave diagnostics incomplete.
+
+### Fixed
+
+- Respect TypeScript 7 defaults when `moduleResolution` is omitted so projects using `Preserve` or `ESNext` select the same package exports in the CLI and VS Code.
+
 ## [1.0.0-alpha.3] - 2026-12-30
 
 ### Added
@@ -58,7 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Analyze bindings, index markup references and query code actions through the core API.
 - Install the VS Code extension from a VSIX to get diagnostics, navigation and quick fixes.
 
-[Unreleased]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/compare/v1.0.0-alpha.3...HEAD
+[Unreleased]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/compare/v1.0.0-alpha.4...HEAD
+[1.0.0-alpha.4]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.4
 [1.0.0-alpha.3]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.3
 [1.0.0-alpha.2]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.2
 [1.0.0-alpha.1]: https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/releases/tag/v1.0.0-alpha.1

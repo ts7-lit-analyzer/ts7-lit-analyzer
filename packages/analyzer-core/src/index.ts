@@ -1,4 +1,4 @@
-export const analyzerPackageVersion = '1.0.0-alpha.3';
+export const analyzerPackageVersion = '1.0.0-alpha.4';
 
 export type {
   AnalyzerCodeFix,
