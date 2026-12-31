@@ -4,6 +4,8 @@ const css = "import {css} from 'lit';\n";
 testRule('no-invalid-css', {
   valid: [
     css + 'css`a { color: #369; width: ${2}px; }`;',
+    css +
+      'css`@layer primitives { #controls { position: fixed; bottom: 45px; padding: 0 50px; right: 0; left: 0; } }`;',
     'html`<style>article { color: red }</style>`;',
   ],
   invalid: [
