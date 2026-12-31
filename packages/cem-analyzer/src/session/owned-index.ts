@@ -20,35 +20,37 @@ export async function independentIndex(
   const current = after.project.program;
   if (
     !previous ||
-    changes.length !== 1 ||
-    old.id !== current.id ||
+    changes.length > 1 ||
+    (file !== undefined && old.id !== current.id) ||
     old === current ||
-    previous.hasEvidence(file) ||
-    !before.sourceFiles.has(file) ||
-    !after.sourceFiles.has(file)
+    (file !== undefined &&
+      (previous.hasEvidence(file) ||
+        !before.sourceFiles.has(file) ||
+        !after.sourceFiles.has(file)))
   )
     return;
 
-  const left = await readProgramSource(old, file);
-  const right = await readProgramSource(current, file);
-  if (
-    !left ||
-    !right ||
-    left.fileName !== file ||
-    right.fileName !== file ||
-    left.canonicalSourceFileName !== right.canonicalSourceFileName ||
-    left.scriptKind !== right.scriptKind ||
-    !independentExpressionEdit(left, right)
-  )
-    return;
-
+  if (file !== undefined) {
+    const left = await readProgramSource(old, file);
+    const right = await readProgramSource(current, file);
+    if (
+      !left ||
+      !right ||
+      left.fileName !== file ||
+      right.fileName !== file ||
+      left.canonicalSourceFileName !== right.canonicalSourceFileName ||
+      left.scriptKind !== right.scriptKind ||
+      !independentExpressionEdit(left, right)
+    )
+      return;
+  }
   const graph = before.indexGraph ?? before.graph;
   const next = after.indexGraph ?? after.graph;
   if (
-    !graph.rootFiles.includes(file) ||
+    (file !== undefined && !graph.rootFiles.includes(file)) ||
     !isDeepStrictEqual(graph.rootFiles, next.rootFiles) ||
     !isDeepStrictEqual(graph.modules, next.modules) ||
-    lookup(graph).incoming.has(file) ||
+    (file !== undefined && lookup(graph).incoming.has(file)) ||
     !isDeepStrictEqual(
       await suppliedSourceNames(old),
       await suppliedSourceNames(current)
@@ -56,6 +58,9 @@ export async function independentIndex(
   )
     return;
 
+  // The snapshot factory shares membership only for an unchanged, closed
+  // virtual graph with a single verified edit. Disk inputs still need proof.
+  if (before.sourceFiles === after.sourceFiles) return previous;
   // Declarations brought in by a reference directive or type package can
   // consume the export without being represented by an indexed edge.
   const changed = new Set(changes);
@@ -79,7 +84,9 @@ export async function independentIndex(
         source?.fileName === fileName &&
         !!metadata &&
         (fileName === file ||
-          source === (await readProgramSource(current, fileName))) &&
+          (file === undefined
+            ? source.text === (await readProgramSource(current, fileName))?.text
+            : source === (await readProgramSource(current, fileName)))) &&
         isDeepStrictEqual(
           metadata,
           await readProgramMetadata(current, fileName)

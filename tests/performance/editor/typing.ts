@@ -24,6 +24,7 @@ type TestingHost = {
     logger: ProviderLogger;
     connection(): {
       discoveryCheckpoint(): {records: Record<string, {enriched: boolean}>};
+      discoveryQueryWork(): unknown;
       pendingSnapshotCount(): number;
     };
     coordinator(): {
@@ -574,6 +575,38 @@ export async function run() {
         await until(key, () => samples[key].length);
         await observe(key);
         assert.equal(document.getText(), expected);
+        if (process.env.LIT_VERIFY_IMPORT_WORK === '1') {
+          const locations = await vscode.commands.executeCommand<
+            (vscode.Location | vscode.LocationLink)[]
+          >(
+            'vscode.executeDefinitionProvider',
+            uri,
+            document.positionAt(offset - 1)
+          );
+          assert.ok(
+            locations.some((location) =>
+              ('targetUri' in location
+                ? location.targetUri
+                : location.uri
+              ).path.endsWith('/unopened-elements/index.d.ts')
+            ),
+            'Missing imported definition'
+          );
+          await host.orchestration.idle();
+          work[key + 'Definition'] = host.testing
+            .connection()
+            .discoveryQueryWork();
+          assert.equal(document.getText(), expected);
+          assert.ok(
+            !vscode.languages
+              .getDiagnostics(uri)
+              .some(
+                (d) =>
+                  d.range.contains(document.positionAt(offset - 1)) &&
+                  /unknown tag|missing import/i.test(d.message)
+              )
+          );
+        }
       } finally {
         listener.dispose();
       }

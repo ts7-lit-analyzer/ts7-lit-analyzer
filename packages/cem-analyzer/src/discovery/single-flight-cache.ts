@@ -19,6 +19,13 @@ export class SingleFlightCache<V> {
   private readonly epochs = new Map<string, number>();
   private generation = 0;
 
+  copySettled(keep: (key: string, value: V) => boolean) {
+    const next = new SingleFlightCache<V>();
+    for (const [key, value] of this.values)
+      if (keep(key, value)) next.values.set(key, value);
+    return next;
+  }
+
   get(key: string): V | undefined {
     return this.values.get(key);
   }

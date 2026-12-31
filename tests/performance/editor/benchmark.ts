@@ -61,6 +61,7 @@ try {
       LIT_PERF_CATALOG: catalog ? '1' : '',
       LIT_PERF_TYPING: typing ? '1' : '',
       LIT_PERF_SDK: sdk,
+      LIT_VERIFY_IMPORT_WORK: process.env.LIT_VERIFY_IMPORT_WORK ?? '',
       LIT_PERF_REPORT: process.argv[2],
       LIT_PERF_REPEATS: process.argv[3],
       TS_API_TIMING_DIR: process.env.TS_API_TIMING_DIR ?? '',
@@ -151,6 +152,10 @@ async function instrumentedExtension(root: string) {
   if (!source.includes(hook)) throw new Error('Missing TS7 source counter');
   const framework = /async function collectFrameworkMetadata\([^)]*\) \{/;
   const provenance = /async function collectConsumerProvenance\([^)]*\) \{/;
+  const artifact = 'countWork("artifactChecks");';
+  const documentation = 'const fragment = baseMetadata(declaration, key);';
+  if (!source.includes(artifact) || !source.includes(documentation))
+    throw new Error('Missing artifact or documentation counters');
   if (!framework.test(source) || !provenance.test(source)) {
     throw new Error('Missing discovery pass counters');
   }
@@ -159,17 +164,19 @@ async function instrumentedExtension(root: string) {
     source
       .replace(
         framework,
-        '$& observeSource("frameworkScans", context.sourceFiles.length);'
+        '$& observePass("frameworkScans", context.sourceFiles);'
       )
+      .replace(provenance, '$& observePass("provenanceScans", modules);')
+      .replaceAll(artifact, '$& observeOwner(path).artifactChecks++;')
       .replace(
-        provenance,
-        '$& observeSource("provenanceScans", modules.length);'
+        documentation,
+        '$& observeOwner(declaration.getSourceFile().fileName).documentationMisses++;'
       )
       .replace(nodeHook, 'observeSource($1.fileName);$&')
       .replace(hook, 'observeSource(this.fileName, data.byteLength);' + hook) +
       `
 import {observeDiscovery} from './discovery-counters.ts';
-const observeSource = observeDiscovery({ServerAnalysis, SnapshotFactory, RegistrationIndex, ComponentCollector, Program, API, TimingCollector, LazyQueryTracker, TemplateAnalysisSessionImpl});
+const {transfer: observeSource, pass: observePass, owner: observeOwner} = observeDiscovery({ServerAnalysis, SnapshotFactory, RegistrationIndex, ComponentCollector, Program, API, TimingCollector, LazyQueryTracker, TemplateAnalysisSessionImpl});
 `
   );
   return copy;

@@ -4,6 +4,7 @@ import {
   diskVersion,
   includesSource,
   sameInputs,
+  touchesSupplemental,
   sourceName,
   physicalPath,
 } from './project-inputs.js';
@@ -241,6 +242,7 @@ export class ServerAnalysis {
     document?: TrackedDocument,
     debounceMs = 0
   ): void {
+    delete runtime.diskEdit;
     runtime.pendingEdit =
       document && observeEdit(runtime, document, debounceMs);
     runtime.acceptedRun?.controller.abort();
@@ -471,7 +473,20 @@ export class ServerAnalysis {
     const resident = runtime.serverProject;
     const startupFiles = manifestConsumers(documents);
     const edit = runtime.pendingEdit;
-    const priorInputs = edit && resident?.inputs();
+    const diskEdit = runtime.diskEdit;
+    const verifiedDisk =
+      diskEdit &&
+      disk.get(diskEdit.fileName)?.version &&
+      !metadataOverlays.has(diskEdit.fileName) &&
+      resident?.current()?.snapshotId === diskEdit.baseSnapshotId
+        ? diskEdit
+        : undefined;
+    const previousDiskText =
+      verifiedDisk && !edit
+        ? await resident?.sourceText(verifiedDisk.fileName)
+        : undefined;
+    signal.throwIfAborted();
+    const priorInputs = (edit || verifiedDisk) && resident?.inputs();
     if (edit) edit.submitted = versions;
     const restored = new Map<string, string | undefined>();
     let pendingWatches: InputSubscription | undefined;
@@ -500,6 +515,14 @@ export class ServerAnalysis {
       expected,
       metadataOverlays,
       absent,
+      ...(verifiedDisk &&
+        previousDiskText !== undefined && {
+          documentEdit: {
+            ...verifiedDisk,
+            previousText: previousDiskText,
+            observation: signal,
+          },
+        }),
       ...(edit && {
         documentEdit: {
           fileName: edit.before.fileName,
@@ -639,7 +662,11 @@ export class ServerAnalysis {
         return extra;
       },
       collectTiming: run.startedAt !== undefined,
-      isCurrent: () => this.current(run),
+      isCurrent: () =>
+        this.current(run) &&
+        (!verifiedDisk ||
+          diskVersion(verifiedDisk.fileName) ===
+            disk.get(verifiedDisk.fileName)?.version),
     };
 
     try {
@@ -681,12 +708,20 @@ export class ServerAnalysis {
       );
       try {
         if (signal.aborted) return;
-        // A verified local edit retains the previous subscription without a gap.
+        // An import can grow program membership while the old package catalog
+        // is still continuously watched. New catalog keys validate on creation.
+        const observed = edit && transition(project.inputs(), edit);
         if (
           edit &&
           runtime.watches &&
           resident === project &&
-          transition(project.inputs(), edit)?.stableInputs
+          observed &&
+          (observed.stableInputs ||
+            (priorInputs &&
+              sameInputs(runtime.watches.inputs, priorInputs) &&
+              ![edit.before, ...edit.otherSources].some(({fileName}) =>
+                touchesSupplemental(priorInputs, fileName)
+              )))
         ) {
           project.observeDependencyTags?.(signal);
         }
@@ -766,6 +801,7 @@ export class ServerAnalysis {
           else runtime.removedSources.delete(path);
         }
         runtime.diskVersions = diskVersions;
+        delete runtime.diskEdit;
         runtime.externalSources.clear();
         if (!resident) transfer();
         runtime.pendingEdit = undefined;

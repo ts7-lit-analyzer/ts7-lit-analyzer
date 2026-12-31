@@ -1,4 +1,6 @@
-import {countWork} from '../work.js';
+import {independentEntry} from './independent-entry.js';
+import {inside} from './installed-paths.js';
+import {countWork, readProgramSource} from '../work.js';
 import {affectedRoot, declarationLimit} from './declaration-overflow.js';
 import {graphUpdate} from '../graph/observed.js';
 import {lookup} from '../graph/lookup.js';
@@ -75,6 +77,7 @@ function ownWrites(
   });
 }
 
+const maxVisits = 4096;
 interface Runtime {
   path?: string;
   status: 'read' | 'absent' | 'blocked';
@@ -132,6 +135,8 @@ export class Recovery {
 
   // Both successful and negative mixin decisions depend on the consumer's
   // type environment. Keep file keys, never symbols from a retired checker.
+  private visits = 0;
+  private reached = 0;
   private readonly checkerSources = new Set<string>();
   readonly origins = new WeakMap<
     MemberConfiguration | ConfigurationWrite,
@@ -243,6 +248,108 @@ export class Recovery {
     return isDeepStrictEqual(inputs(graph), inputs(this.graph));
   }
 
+  // Only independently scanned entries are detachable. No reference to the
+  // previous recovery, program, lease or pending operation survives publication.
+  private isolated = new Map<string, {visits: number; reached: number}>();
+
+  private canTransfer() {
+    return (
+      !!this.ready &&
+      !this.dependsOnChecker() &&
+      !this.limitedRoots.size &&
+      !this.contributions.size &&
+      !this.factories
+    );
+  }
+
+  async reconcileEntry(
+    previous: Recovery,
+    before: ModuleGraph,
+    change: {added: string[]; removed: string[]},
+    program: Program,
+    checker: Checker,
+    signal: AbortSignal
+  ) {
+    if (
+      !previous.canTransfer() ||
+      !isDeepStrictEqual(this.conditions, previous.conditions) ||
+      !!change.added.length === !!change.removed.length
+    )
+      return false;
+    signal.throwIfAborted();
+    const adding = !!change.added.length;
+    const files = new Set(adding ? change.added : change.removed);
+    const route = adding
+      ? independentEntry(before, this.graph, files)
+      : independentEntry(this.graph, before, files);
+    if (!route) return false;
+    const {root, entry} = route;
+    this.isolated = new Map(previous.isolated);
+    if (adding) {
+      for (const input of previous.artifacts.observations.values())
+        if (
+          input.root === root ||
+          inside(input.root, root) ||
+          inside(root, input.root)
+        )
+          return false;
+      const declarations: SourceFile[] = [];
+      for (const name of files) {
+        const source = await readProgramSource(program, name);
+        if (!source?.isDeclarationFile) return false;
+        declarations.push(source);
+      }
+      await this.prepare(
+        checker,
+        program,
+        declarations,
+        previous.strategies,
+        entry
+      );
+      if (
+        !this.canTransfer() ||
+        this.visits + previous.visits >= maxVisits ||
+        this.reached + previous.reached >= declarationLimit ||
+        [...this.artifacts.observations.values()].some(
+          (input) => input.root !== root
+        )
+      )
+        return false;
+      this.isolated.set(root, {visits: this.visits, reached: this.reached});
+    } else {
+      const prior = this.isolated.get(root);
+      if (!prior) return false;
+      this.isolated.delete(root);
+      this.strategies = previous.strategies;
+      this.ready = Promise.resolve();
+      this.visits = -prior.visits;
+      this.reached = -prior.reached;
+    }
+    if (
+      !this.artifacts.inheritObserved(
+        previous.artifacts,
+        adding ? undefined : root
+      )
+    )
+      return false;
+    this.visits += previous.visits;
+    this.reached += previous.reached;
+    for (const name of previous.visitedDeclarations)
+      if (!files.has(name)) this.visitedDeclarations.add(name);
+    for (const [name, ids] of previous.byFile)
+      if (!files.has(name)) this.byFile.set(name, ids);
+    for (const [id, owner] of previous.owners) {
+      if (!adding && owner.root === root) continue;
+      this.owners.set(id, owner);
+      for (const write of owner.fragment.configurationWrites ?? [])
+        this.origins.set(
+          write.kind === 'member' ? write.configuration : write,
+          id
+        );
+    }
+    return true;
+  }
+
   compatible(
     graph: ModuleGraph,
     changed: readonly string[],
@@ -267,8 +374,12 @@ export class Recovery {
     );
   }
 
-  validate(overlays?: ReadonlyMap<string, string>, changed?: () => void) {
-    if (this.artifacts.current(overlays)) return;
+  validate(
+    overlays?: ReadonlyMap<string, string>,
+    changed?: () => void,
+    observation?: AbortSignal
+  ) {
+    if (this.artifacts.current(overlays, observation)) return;
     changed?.();
     throw new DOMException(
       'Dependency metadata changed during discovery.',
@@ -283,15 +394,7 @@ export class Recovery {
     strategies: readonly FrameworkStrategy[],
     selected?: ReadonlySet<string>
   ) {
-    this.ready ??= this.scan(checker, program, files, strategies).then(() => {
-      for (const [id, {fragment}] of this.owners) {
-        const {fileName} = fragment.declaration;
-        const ids = this.byFile.get(fileName) ?? [];
-        ids.push(id);
-        this.byFile.set(fileName, ids);
-      }
-    });
-    await this.ready;
+    await this.prepare(checker, program, files, strategies);
     const ids = selected
       ? [...selected].flatMap((file) => this.byFile.get(file) ?? [])
       : this.owners.keys();
@@ -311,11 +414,31 @@ export class Recovery {
       fragments.set(id, target);
     }
   }
+  private prepare(
+    checker: Checker,
+    program: Program,
+    files: readonly SourceFile[],
+    strategies: readonly FrameworkStrategy[],
+    entry?: ModuleDependency
+  ) {
+    this.ready ??= this.scan(checker, program, files, strategies, entry).then(
+      () => {
+        for (const [id, {fragment}] of this.owners) {
+          const {fileName} = fragment.declaration;
+          const ids = this.byFile.get(fileName) ?? [];
+          ids.push(id);
+          this.byFile.set(fileName, ids);
+        }
+      }
+    );
+    return this.ready;
+  }
   private async scan(
     checker: Checker,
     program: Program,
     files: readonly SourceFile[],
-    strategies: readonly FrameworkStrategy[]
+    strategies: readonly FrameworkStrategy[],
+    onlyEntry?: ModuleDependency
   ) {
     this.strategies = strategies;
     const declarations = new Map<string, SourceFile>(
@@ -344,7 +467,7 @@ export class Recovery {
         store.watchDeclaration(root, file);
       visitedFiles.add(file);
     }
-    const maxVisits = 4096;
+
     const seen = new Set<string>();
     const limitedRoots = this.limitedRoots;
     const deferred = new Map<
@@ -1149,23 +1272,26 @@ export class Recovery {
     }
 
     try {
-      const processed = new Set<string>();
-      for (const module of this.graph.modules) {
-        if (declarations.has(module.fileName)) continue;
-        for (const edge of module.dependencies) {
-          if (
-            !edge.resolutionInputs?.length ||
-            edge.moduleSpecifier.startsWith('.')
-          )
-            continue;
-          const key = JSON.stringify([
-            edge.resolvedFileName,
-            edge.moduleSpecifier,
-            edge.resolutionMode,
-          ]);
-          if (processed.has(key)) continue;
-          processed.add(key);
-          await visitPackage(edge, 0);
+      if (onlyEntry) await visitPackage(onlyEntry, 0);
+      else {
+        const processed = new Set<string>();
+        for (const module of this.graph.modules) {
+          if (declarations.has(module.fileName)) continue;
+          for (const edge of module.dependencies) {
+            if (
+              !edge.resolutionInputs?.length ||
+              edge.moduleSpecifier.startsWith('.')
+            )
+              continue;
+            const key = JSON.stringify([
+              edge.resolvedFileName,
+              edge.moduleSpecifier,
+              edge.resolutionMode,
+            ]);
+            if (processed.has(key)) continue;
+            processed.add(key);
+            await visitPackage(edge, 0);
+          }
         }
       }
       for (const {root, file, name, depth} of deferred.values()) {
@@ -1272,6 +1398,8 @@ export class Recovery {
         );
       }
     } finally {
+      this.visits = seen.size;
+      this.reached = visitedFiles.size;
       store.releaseText();
       await Promise.all(leases.map((l) => l.dispose()));
     }

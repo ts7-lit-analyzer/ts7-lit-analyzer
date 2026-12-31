@@ -95,6 +95,18 @@ export class SessionConfiguration {
     return this.options.mode === 'standalone' && this.includesRoot(fileName);
   }
 
+  virtualText(path: string) {
+    return this.files.get(path);
+  }
+
+  get fixedVirtualInputs() {
+    return (
+      this.options.mode === 'standalone' &&
+      !this.options.symlinks &&
+      this.files.size > 0
+    );
+  }
+
   isVirtualFile(path: string): boolean {
     return this.files.has(path);
   }

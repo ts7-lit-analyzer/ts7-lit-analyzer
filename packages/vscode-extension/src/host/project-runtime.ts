@@ -57,6 +57,7 @@ export class ProjectRuntime {
   reactivating = false;
   watches: InputSubscription | undefined;
   readonly removedSources = new Set<string>();
+  diskEdit?: {fileName: string; baseSnapshotId: string};
   readonly externalSources = new Set<string>();
   deferred = false;
   structuralChange = false;
@@ -78,6 +79,7 @@ export class ProjectRuntime {
     this.watches = undefined;
     this.removedSources.clear();
     this.diskVersions.clear();
+    delete this.diskEdit;
     this.externalSources.clear();
     this.coverage = undefined;
     this.restoreFiles.clear();

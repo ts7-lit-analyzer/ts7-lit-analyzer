@@ -1329,7 +1329,37 @@ export class EditorAnalysisCoordinator implements Disposable {
       )
         continue;
 
+      // Only a single event against a fully published lease is a complete
+      // delta. A second event, an alias or a dirty model forces reconciliation.
+      const base = runtime.view;
+      const observed =
+        base &&
+        runtime.watches &&
+        runtime.acceptedRun &&
+        !runtime.acceptedRun.controller.signal.aborted &&
+        !runtime.stale &&
+        !runtime.pendingEdit &&
+        !runtime.reactivating &&
+        !runtime.hiddenChange &&
+        !runtime.structuralChange &&
+        !runtime.externalSources.size &&
+        !runtime.restoreFiles.size &&
+        !runtime.resolutionChanges.size &&
+        !runtime.removedSources.size &&
+        !tracked &&
+        !structural &&
+        !link &&
+        !metadata &&
+        !resolution &&
+        source &&
+        !/\.d\.[cm]?ts$/i.test(file) &&
+        file === physical &&
+        observedSources.size === 1 &&
+        observedSources.has(file) &&
+        runtime.serverProject?.current()?.snapshotId === base.snapshotId;
       this.invalidate(runtime, false);
+      if (observed)
+        runtime.diskEdit = {fileName: file, baseSnapshotId: base.snapshotId};
       if (this.logger.debugEnabled)
         this.work.note(
           runtime,

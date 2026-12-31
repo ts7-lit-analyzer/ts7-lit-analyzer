@@ -488,3 +488,85 @@ test('an eager rebuild cannot publish or dispose its parent on a native no-op', 
   assert.equal(await session.collect(), old);
   assert.notEqual((await session.update(changes)).snapshotId, old.snapshotId);
 });
+
+test('empty updates and a restored independent virtual overlay retain registrations', async (t) => {
+  const {session, view} = await open(t);
+  const entry = view.components[0].declarationEvidence.id;
+  const warm = await session.enrich([entry]);
+  for (const run of [
+    () => session.update([]),
+    () => session.update([{fileName: app, text: changed}]),
+    () => session.removeOverlays([app]),
+  ]) {
+    const work: AnalyzerWork = {counts: {}, paths: [], decisions: []};
+    const next = await withAnalyzerWork(work, run);
+    assert.equal(next.components[0], warm.components[0]);
+    assert.equal(work.counts.indexFiles, 0, JSON.stringify(work.counts));
+    assert.ok(
+      work.counts.sourceLookups! < registered.length,
+      JSON.stringify(work.counts)
+    );
+    assert.ok(
+      work.counts.metadataChecks! < registered.length,
+      JSON.stringify(work.counts)
+    );
+  }
+  assert.deepEqual((await session.collect()).overlayFiles, []);
+});
+
+for (const size of [10, 500]) {
+  test(
+    'growing the virtual scope preserves an independent index beside ' +
+      size +
+      ' sources',
+    async (t) => {
+      const extra = Array.from({length: size}, (_, i) => ({
+        fileName: '/virtual/independent' + i + '.ts',
+        text: 'export const choice=1;',
+      }));
+      const {session, view} = await open(t, plain, extra);
+      const id = view.components[0].declarationEvidence.id;
+      const warm = await session.enrich([id]);
+      const work: AnalyzerWork = {counts: {}, paths: [], decisions: []};
+      const scope = await withAnalyzerWork(work, () =>
+        session.collectScope([extra[0].fileName])
+      );
+      assert.equal(scope.components[0], warm.components[0]);
+      assert.equal(work.counts.indexFiles, 0);
+      assert.equal(work.counts.strategyFiles, 0);
+      const next = await edit(session, changed);
+      assert.equal(next.counts.indexFiles, 0);
+      assert.ok(next.counts.sourceLookups! <= 16, JSON.stringify(next.counts));
+      assert.ok(next.counts.metadataChecks! <= 8, JSON.stringify(next.counts));
+      const fresh = await open(t, changed, extra);
+      const full = await fresh.session.collectScope([extra[0].fileName]);
+      assert.deepEqual(registrations(next.view), registrations(full));
+    }
+  );
+}
+
+test('eager independent edits retain registrations and match a fresh session', async (t) => {
+  async function eager(text: string) {
+    const files = [...registered, cards, {fileName: app, text}];
+    const session = await createDiscoverySession({
+      mode: 'standalone',
+      eagerness: 'eager',
+      currentDirectory: '/virtual',
+      files,
+      rootFiles: files.map((f) => f.fileName),
+    });
+    t.onTestFinished(() => session.dispose());
+    return session;
+  }
+  const session = await eager(plain);
+  const old = await session.collect();
+  const work: AnalyzerWork = {counts: {}, paths: [], decisions: []};
+  const next = await withAnalyzerWork(work, () =>
+    session.update([{fileName: app, text: changed}])
+  );
+  const fresh = await eager(changed);
+  assert.deepEqual(registrations(next), registrations(await fresh.collect()));
+  assert.equal(next.components.length, registered.length);
+  assert.ok(next.components.every((item, i) => item === old.components[i]));
+  assert.equal(work.counts.classCollections, 0);
+});

@@ -2244,3 +2244,114 @@ test('host input inspection can supply a removal after source capture', async (t
   await refresh();
   assert.notEqual(owner.current(), prior);
 });
+
+test('an observed package addition matches fresh binding diagnostics for both packages', async (t) => {
+  const {connection, sources} = await fixture(t);
+  for (const name of ['lit-html', 'widget', 'buttons'])
+    sources.set(
+      '/app/node_modules/' + name + '/package.json',
+      JSON.stringify({name, types: 'index.d.ts'})
+    );
+  sources.set(
+    '/app/node_modules/lit-html/index.d.ts',
+    'export declare function html(strings: TemplateStringsArray, ...values: unknown[]): unknown;'
+  );
+  sources.set(
+    '/app/node_modules/buttons/index.d.ts',
+    "export declare class Button extends HTMLElement { count: number } declare global {interface HTMLElementTagNameMap {'x-button': Button}}"
+  );
+  const previousText = [
+    "import {html} from 'lit-html';",
+    "import 'widget';",
+    "html`<x-widget .value=${42}></x-widget><x-button .count=${'bad'}></x-button>`;",
+  ].join('\n');
+  sources.set(app, previousText);
+  const association = await connection.defaultProject(app);
+  assert.ok(association);
+  const project = await connection.openProject(association, [app]);
+  async function findings(target: typeof project) {
+    const [result] = await target.templates.analyzeFiles([app]);
+    return result.diagnostics.map(({source, severity, range, message}) => ({
+      source,
+      severity,
+      range,
+      message,
+    }));
+  }
+  const rule = 'no-incompatible-type-binding';
+  const before = await findings(project);
+  assert.deepEqual(
+    before.map((d) => d.source),
+    [rule]
+  );
+  const text = "import 'buttons';\n" + previousText;
+  sources.set(app, text);
+  await connection.refreshProject(project, [app], undefined, {
+    documentEdit: {
+      fileName: app,
+      baseSnapshotId: project.current()!.snapshotId,
+      previousText,
+    },
+    expected: new Map([[app, text]]),
+    isCurrent: () => true,
+  });
+  const incremental = await findings(project);
+  const fresh = await findings(
+    await connection.openProject(association, [app])
+  );
+  assert.deepEqual(incremental, fresh);
+  assert.deepEqual(
+    fresh.map((d) => d.source),
+    [rule, rule]
+  );
+  assert.notDeepEqual(before, fresh);
+});
+
+for (const size of [10, 500]) {
+  test(
+    'a verified saved contributor refresh stays bounded beside ' +
+      size +
+      ' unrelated sources',
+    async (t) => {
+      const {connection, sources} = await fixture(t);
+      const names = Array.from({length: size}, (_, i) => 'other' + i + '.ts');
+      for (const name of names)
+        sources.set('/app/' + name, 'export const n=1;');
+      sources.set(
+        appConfig,
+        JSON.stringify({files: ['app.ts', 'card.ts', ...names]})
+      );
+      const file = '/app/card.ts';
+      const old =
+        "export class Card extends HTMLElement {count=1} customElements.define('x-card',Card);";
+      const text = old.replace('x-card', 'x-tile');
+      sources.set(file, old);
+      sources.set(app, "import './card.js';");
+      const association = await connection.defaultProject(app);
+      assert.ok(association);
+      const project = await connection.openProject(association, [app]);
+      const base = project.current()!;
+      assert.ok(base.byTagName('x-card'));
+      sources.set(file, text);
+      const work: AnalyzerWork = {counts: {}, paths: [], decisions: []};
+      await connection.withWork!(work, () =>
+        connection.refreshProject(project, [app], undefined, {
+          documentEdit: {
+            fileName: file,
+            baseSnapshotId: base.snapshotId,
+            previousText: old,
+            observation: new AbortController().signal,
+          },
+          expected: new Map([[file, text]]),
+          metadataOverlays: new Map(),
+          isCurrent: () => true,
+        })
+      );
+      assert.ok(project.current()?.byTagName('x-tile'));
+      assert.equal(project.current()?.byTagName('x-card'), undefined);
+      assert.ok(work.counts.sourceLookups! <= 16, JSON.stringify(work.counts));
+      assert.ok(work.counts.metadataChecks! <= 8, JSON.stringify(work.counts));
+      assert.ok(work.counts.indexFiles! <= 2, JSON.stringify(work.counts));
+    }
+  );
+}

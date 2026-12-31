@@ -342,18 +342,19 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       !this.ownsContext
     );
 
-    const {state, registry, transition} = await prepareProgramUpdate({
-      project: this.project,
-      registry: this.registry,
-      previous,
-      supplied,
-      configuration,
-      snapshots,
-      options,
-      previousConfiguration: this.configuration,
-      overlays: this.overlays,
-      timingChanged: collectTiming !== this.collectTiming,
-    });
+    const {state, registry, transition, documentationChanges} =
+      await prepareProgramUpdate({
+        project: this.project,
+        registry: this.registry,
+        previous,
+        supplied,
+        configuration,
+        snapshots,
+        options,
+        previousConfiguration: this.configuration,
+        overlays: this.overlays,
+        timingChanged: collectTiming !== this.collectTiming,
+      });
 
     state.metadataOverlays = metadataDocuments(supplied.metadataOverlays);
     await verifyResolutions(
@@ -397,8 +398,10 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
     // A reused recovery can still hold the original document spellings.
     // Revalidate the candidate's open overlays, including an empty set.
     if (!reuseRecovery)
-      state.recovery.validate(state.metadataOverlays, () =>
-        supplied.metadataChanged?.()
+      state.recovery.validate(
+        state.metadataOverlays,
+        () => supplied.metadataChanged?.(),
+        state.observation
       );
     supplied.assertCurrent?.();
     if (this.state !== previous || generation !== this.generation) {
@@ -425,7 +428,9 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
     this.configuration = configuration;
     this.snapshots = snapshots;
     this.collectTiming = collectTiming;
-    this.baseDocumentationCache = new BaseDocumentationCache();
+    this.baseDocumentationCache = documentationChanges
+      ? this.baseDocumentationCache.successor(documentationChanges)
+      : new BaseDocumentationCache();
     this.state = state;
     this.generation = result.generation;
     state.result = result;
@@ -1209,10 +1214,17 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
     const {revisions, rebuild} =
       previous.recovery.artifacts.declarationRefresh();
     this.baseDocumentationCache.invalidate(changedFiles);
+    const refreshFromDisk =
+      removed.length > 0 &&
+      (!this.configuration.fixedVirtualInputs ||
+        removed.length !== 1 ||
+        !this.configuration.isVirtualFile(removed[0]) ||
+        !/\.[cm]?tsx?$/i.test(removed[0]) ||
+        /\.d\.[cm]?ts$/i.test(removed[0]));
     let next: SessionState | undefined;
     try {
       next = await this.buildSnapshot({
-        previous: rebuild || removed.length > 0 ? undefined : previous,
+        previous: rebuild || refreshFromDisk ? undefined : previous,
         changedFiles,
         options,
         overlays: nextOverlays,
@@ -1220,7 +1232,7 @@ class DiscoverySessionImpl implements LazyDiscoverySession {
       next.index = new RegistrationIndex();
       await this.refreshIndex(
         next,
-        removed.length || rebuild ? undefined : previous,
+        refreshFromDisk || rebuild ? undefined : previous,
         changedFiles
       );
       const graph = previous.indexGraph ?? previous.graph;

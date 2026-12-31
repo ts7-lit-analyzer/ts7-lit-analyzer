@@ -43,6 +43,7 @@ interface ProgramUpdate {
 }
 
 interface Candidate {
+  documentationChanges?: ReadonlySet<string>;
   state: SessionState;
   registry: ComponentRegistry;
   transition?: Omit<ObservedTransition, 'generation'>;
@@ -163,21 +164,41 @@ async function observedSuccessor(
     }
 
     if (state.recovery !== previous.recovery) {
-      decision('package-inputs-changed');
-      await buildIndex(state, configuration);
-      return {
-        state,
-        registry: newRegistry(update),
-        transition: {
-          baseSnapshotId,
-          files,
-          impact: 'shared',
-          stableInputs: false,
-        },
-      };
+      const signal = supplied.documentEdit?.observation;
+      if (
+        signal &&
+        previous.fullFragments &&
+        !observed.reordered.length &&
+        (await state.recovery.reconcileEntry(
+          previous.recovery,
+          before,
+          observed,
+          state.project.program,
+          state.project.checker,
+          signal
+        ))
+      ) {
+        decision('independent-package');
+      } else {
+        state.recovery = snapshots.recovery(
+          after,
+          supplied.metadataOverlays ?? update.overlays
+        );
+        decision('package-inputs-changed');
+        await buildIndex(state, configuration);
+        return {
+          state,
+          registry: newRegistry(update),
+          transition: {
+            baseSnapshotId,
+            files,
+            impact: 'shared',
+            stableInputs: false,
+          },
+        };
+      }
     }
   }
-
   state.observation = supplied.documentEdit?.observation;
   const shifted = edits.size ? relocate(previous, edits, registry) : undefined;
   if (
@@ -291,6 +312,16 @@ async function observedSuccessor(
   );
   decision('affected-sources');
   return {
+    ...(state.recovery !== previous.recovery &&
+      state.observation &&
+      !state.recovery.dependsOnChecker() && {
+        documentationChanges: new Set([
+          ...files,
+          ...affected,
+          ...patch.selected,
+          ...(patch.mapped ?? []),
+        ]),
+      }),
     state,
     registry: successor,
     transition: {

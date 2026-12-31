@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {basename} from 'node:path';
 
 export type DiscoveryRecord = {
-  declarationEvidence: {id: number};
+  declarationEvidence: {id: number; fileName: string};
   members: {memberName: string}[];
 };
 export type DiscoveryView = {
@@ -17,6 +17,7 @@ export type DiscoveryCheckpoint = ReturnType<typeof emptyWork> & {
 };
 export type DiscoveryConnection = {
   discoveryCheckpoint(): DiscoveryCheckpoint;
+  discoveryQueryWork?(): ReturnType<typeof emptyWork>;
   checksSinceCheckpoint(): string[];
 };
 type Totals = {
@@ -44,7 +45,7 @@ type CounterHooks = {
     };
   };
   RegistrationIndex: {
-    prototype: {refresh(context: {sourceFiles: object[]}): void};
+    prototype: {read(context: {sourceFiles: NamedFile[]}): void};
   };
   ComponentCollector: {
     prototype: {collectClass(target: DiscoveryRecord): void};
@@ -53,13 +54,14 @@ type CounterHooks = {
     prototype: {
       getResolvedModule(...args: unknown[]): unknown;
       getResolvedModuleFromModuleSpecifier?: (...args: unknown[]) => unknown;
-      getSourceFileMetadata?: (...args: unknown[]) => unknown;
+      getSourceFileMetadata(file: string): unknown;
+      getSourceFile(file: string): unknown;
     };
   };
   API: {
     prototype: {
       getCurrentLanguageServerSnapshot(...args: unknown[]): unknown;
-      createSourceFile?: (file: string, ...args: unknown[]) => unknown;
+      createSourceFile: (file: string, ...args: unknown[]) => unknown;
     };
   };
   TimingCollector: {
@@ -81,8 +83,29 @@ type SourceCount = {
   duplicates: number;
   nodes: number;
 };
+type NamedFile = {fileName: string};
+
+export function packageWork() {
+  return {
+    parses: 0,
+    indexFiles: 0,
+    frameworkFiles: 0,
+    provenanceFiles: 0,
+    classCollections: 0,
+    sourceLookups: 0,
+    metadataChecks: 0,
+    artifactChecks: 0,
+    documentationMisses: 0,
+  };
+}
+
 function emptyWork() {
   return {
+    byPackage: {
+      existing: packageWork(),
+      added: packageWork(),
+      other: packageWork(),
+    },
     snapshotRequests: 0,
     resolutionChecks: 0,
     metadataChecks: 0,
@@ -133,7 +156,7 @@ export function observeDiscovery({
   TimingCollector,
   LazyQueryTracker,
   TemplateAnalysisSessionImpl,
-}: CounterHooks): (name: string, bytes?: number) => void {
+}: CounterHooks) {
   let work = emptyWork();
   const transferred = new Set<string>();
   let collector: CounterHooks['TimingCollector']['prototype'] | undefined;
@@ -167,14 +190,31 @@ export function observeDiscovery({
       () => work.referenceResolutions++
     );
   }
-  if (Program.prototype.getSourceFileMetadata) {
-    before(Program, 'getSourceFileMetadata', () => work.metadataChecks++);
+  // The synthetic typing fixture owns these two package names. Never export paths.
+  function owner(file: string) {
+    const name = file
+      .split(/[/\\]node_modules[/\\]/)
+      .at(-1)
+      ?.split(/[/\\]/, 1)[0];
+    if (name === 'typing-elements') return work.byPackage.existing;
+    if (name === 'unopened-elements') return work.byPackage.added;
+    return work.byPackage.other;
   }
-  if (API.prototype.createSourceFile) {
-    before(API, 'createSourceFile', (file: string) => {
-      if (/\.[cm]?js$/.test(file)) work.parses++;
-    });
-  }
+  before(Program, 'getSourceFileMetadata', (file: string) => {
+    work.metadataChecks++;
+    owner(file).metadataChecks++;
+  });
+  before(
+    Program,
+    'getSourceFile',
+    (file: string) => owner(file).sourceLookups++
+  );
+  before(API, 'createSourceFile', (file: string) => {
+    if (/\.[cm]?js$/.test(file)) {
+      work.parses++;
+      owner(file).parses++;
+    }
+  });
   if (LazyQueryTracker)
     before(LazyQueryTracker, 'track', () => work.retainedQueries++);
   before(
@@ -184,12 +224,15 @@ export function observeDiscovery({
       work.checkedFiles.push(basename(fileName));
     }
   );
-  before(RegistrationIndex, 'refresh', (context: {sourceFiles: object[]}) => {
+  // Both a full refresh and a contribution patch end in read.
+  before(RegistrationIndex, 'read', (context: {sourceFiles: NamedFile[]}) => {
     work.indexPasses++;
     work.indexFiles += context.sourceFiles.length;
+    for (const file of context.sourceFiles) owner(file.fileName).indexFiles++;
   });
   before(ComponentCollector, 'collectClass', (target: DiscoveryRecord) => {
     work.classCollections++;
+    owner(target.declarationEvidence.fileName).classCollections++;
     if (enriched.has(target.declarationEvidence.id)) {
       work.recollections++;
     }
@@ -221,6 +264,7 @@ export function observeDiscovery({
       published = view;
       this.host.connection.pendingSnapshotCount = () => work.snapshotRequests;
       this.host.connection.discoveryCheckpoint = checkpoint;
+      this.host.connection.discoveryQueryWork = () => structuredClone(work);
       this.host.connection.checksSinceCheckpoint = () => [...work.checkedFiles];
     }
     return accepted;
@@ -294,13 +338,17 @@ export function observeDiscovery({
     return result;
   }
 
-  return (name, bytes) => {
-    if (name === 'frameworkScans' || name === 'provenanceScans') {
-      work[name]++;
-      work[name === 'frameworkScans' ? 'frameworkFiles' : 'provenanceFiles'] +=
-        bytes!;
-      return;
-    }
+  function pass(
+    name: 'frameworkScans' | 'provenanceScans',
+    files: readonly NamedFile[]
+  ) {
+    work[name]++;
+    const count =
+      name === 'frameworkScans' ? 'frameworkFiles' : 'provenanceFiles';
+    work[count] += files.length;
+    for (const file of files) owner(file.fileName)[count]++;
+  }
+  function transfer(name: string, bytes?: number) {
     const kind = /[/\\]lib(\.[^/\\]+)?\.d\.ts$/.test(name)
       ? 'library'
       : /\.d\.[cm]?ts$/.test(name)
@@ -326,5 +374,6 @@ export function observeDiscovery({
     }
     group.files++;
     group.bytes += bytes;
-  };
+  }
+  return {transfer, pass, owner};
 }

@@ -1,3 +1,7 @@
+import {
+  packageWork,
+  type DiscoveryCheckpoint,
+} from './editor/discovery-counters.js';
 import assert from 'node:assert/strict';
 import {summarize, type Sample} from './statistics.js';
 
@@ -13,6 +17,7 @@ type Counter =
   | 'recollections'
   | 'parses';
 export type Checkpoint = Record<Counter, number> & {
+  byPackage: DiscoveryCheckpoint['byPackage'];
   referenceResolutions: number;
   retainedQueries: number;
   localUpdates: number;
@@ -27,7 +32,10 @@ export type Checkpoint = Record<Counter, number> & {
 };
 type Cold = Pick<
   Checkpoint,
-  Exclude<Counter, 'recollections'> | 'metadataChecks' | 'projectEdges'
+  | Exclude<Counter, 'recollections'>
+  | 'metadataChecks'
+  | 'projectEdges'
+  | 'byPackage'
 >;
 export type TypingWork = {cold: Cold; beforeFinalRequest: number} & Record<
   string,
@@ -61,6 +69,35 @@ function verifyCount(value: number, label: string) {
     Number.isSafeInteger(value) && value >= 0,
     'Missing or invalid ' + label
   );
+}
+
+function verifyPackages(block: Cold, key: string) {
+  for (const owner of ['existing', 'added', 'other'] as const) {
+    const group: ReturnType<typeof packageWork> = block.byPackage?.[owner];
+    assert.ok(group, key + ' missing package ' + owner);
+    for (const field of Object.keys(packageWork())) {
+      assert.ok(Object.hasOwn(group, field), key + ' missing ' + field);
+      verifyCount(
+        group[field as keyof typeof group],
+        key + ' ' + owner + ' ' + field
+      );
+    }
+  }
+  const {existing, added, other} = block.byPackage;
+  for (const field of [
+    'indexFiles',
+    'metadataChecks',
+    'parses',
+    'classCollections',
+    'frameworkFiles',
+    'provenanceFiles',
+  ] as const) {
+    assert.equal(
+      existing[field] + added[field] + other[field],
+      block[field],
+      key + ' inconsistent ' + field
+    );
+  }
 }
 
 /** Verify the measurement shape and work separately from relative speed. */
@@ -116,6 +153,7 @@ export function checkTyping(
   for (const counter of counts)
     if (counter !== 'recollections')
       verifyCount(work.cold[counter], 'cold ' + counter);
+  verifyPackages(work.cold, 'cold');
   verifyCount(work.cold.metadataChecks, 'cold metadataChecks');
   verifyCount(work.cold.projectEdges, 'cold projectEdges');
   verifyCount(work.beforeFinalRequest, 'beforeFinalRequest');
@@ -150,6 +188,7 @@ export function checkTyping(
     ] as const) {
       verifyCount(block[counter], key + ' ' + counter);
     }
+    verifyPackages(block, key);
     verifyCount(block.client?.sourceFilesFetched, key + ' source transfers');
     for (const source of Object.values(block.sources))
       verifyCount(source.files, key + ' files');
@@ -179,4 +218,49 @@ export function checkTyping(
     }
   }
   return summary;
+}
+
+// Candidate-only. Paired measurements must still accept a correct rebuilding base.
+export function checkImportWork(work: TypingWork) {
+  verifyPackages(work.cold, 'cold');
+  const cold = work.cold.byPackage.existing;
+  for (const key of [
+    'artifactChecks',
+    'documentationMisses',
+    'indexFiles',
+    'parses',
+    'frameworkFiles',
+    'provenanceFiles',
+    'classCollections',
+    'sourceLookups',
+  ] as const)
+    assert.ok(cold[key] > 0, 'Inactive package counter ' + key);
+  for (const key of [
+    'importOnly',
+    'closeAfterImport',
+    'closeSettled',
+    'closeAfterImportDefinition',
+    'closeSettledDefinition',
+  ]) {
+    const block = work[key] as Checkpoint;
+    assert.ok(block, 'Missing ' + key);
+    verifyPackages(block, key);
+    if (!key.endsWith('Definition'))
+      for (const tag of ['x-button', 'x-card-10'])
+        assert.ok(block.records[tag]?.reused, key + ' replaced ' + tag);
+    const prior = block.byPackage.existing;
+    for (const field of [
+      'indexFiles',
+      'parses',
+      'frameworkFiles',
+      'provenanceFiles',
+      'artifactChecks',
+      'metadataChecks',
+      'documentationMisses',
+      'classCollections',
+    ] as const) {
+      assert.equal(prior[field], 0, key + ' repeated ' + field);
+    }
+    assert.ok(prior.sourceLookups <= 8, key + ' queried unrelated sources');
+  }
 }
