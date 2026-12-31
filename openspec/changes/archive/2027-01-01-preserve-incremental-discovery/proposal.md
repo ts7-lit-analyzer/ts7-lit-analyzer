@@ -2,7 +2,7 @@
 
 ## Why
 
-[Issue #120](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/120) tracks a registration import that preserved 180 of 181 graph edges but discarded both tracked component records and triggered two framework passes across 92 files. The [invalidation audit](../../../docs/research/2026-12-31-invalidation-audit.md) also found paths where retaining the index still requires checking every source.
+[Issue #120](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/120) tracks a registration import that preserved 180 of 181 graph edges but discarded both tracked component records and triggered two framework passes across 92 files. The [invalidation audit](../../../../docs/research/2026-12-31-invalidation-audit.md) also found paths where retaining the index still requires checking every source.
 
 ## What Changes
 

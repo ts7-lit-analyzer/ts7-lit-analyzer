@@ -2,7 +2,7 @@
 
 ## Context
 
-See [proposal](proposal.md) and [audit](../../../docs/research/2026-12-31-invalidation-audit.md). On the observed path, a failed package comparison can replace recovery before the normal contribution patch. The replacement currently triggers a new registration index and registry. Losing full fragments also makes the next enrichment expensive. On other paths an index hit can mask verification across the entire program.
+See [proposal](proposal.md) and [audit](../../../../docs/research/2026-12-31-invalidation-audit.md). On the observed path, a failed package comparison can replace recovery before the normal contribution patch. The replacement currently triggers a new registration index and registry. Losing full fragments also makes the next enrichment expensive. On other paths an index hit can mask verification across the entire program.
 
 ## Goals / Non-Goals
 
