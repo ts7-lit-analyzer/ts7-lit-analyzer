@@ -17,9 +17,15 @@ import type {SemanticInput} from './semantics/context.js';
 import {validTag} from './semantics/declarations.js';
 import {builtInHtmlVocabulary} from './semantics/html-data.js';
 import {svgPropertyName} from './semantics/svg-data.js';
+import {
+  importCandidate,
+  registrationImport,
+  insertion,
+} from './registration-import.js';
 import {Targets} from './semantics/targets.js';
 
 export interface MarkupCodeAction {
+  readonly registrationRevision?: string;
   readonly title: string;
   readonly source: string;
   readonly range: Readonly<SourceRange>;
@@ -243,6 +249,7 @@ const nameRules = new Set([
 const supported = new Set([
   ...nameRules,
   'no-unknown-tag-name',
+  'no-missing-import',
   'no-unknown-slot',
   'no-boolean-in-attribute-binding',
   'no-invalid-boolean-binding',
@@ -408,6 +415,37 @@ export async function markupActions(
       position.range.start !== range.start ||
       position.range.end !== range.end
     ) {
+      continue;
+    }
+
+    if (source === 'no-missing-import') {
+      const {tagName, namespace, kind, document, startTagStart} = position;
+      if (
+        namespace === 'svg' ||
+        kind !== 'tag' ||
+        document.virtualText.startsWith('</', startTagStart) ||
+        file.text.slice(range.start, range.end) !== tagName
+      )
+        continue;
+      const catalog = await input.checks.dependencies();
+      const candidate = catalog && importCandidate(root, catalog, tagName);
+      if (!catalog || !candidate) continue;
+      const route = await registrationImport(root, tagName, catalog, candidate);
+      if (
+        !route?.specifier ||
+        !route.revision ||
+        route.evidence !== 'registration'
+      )
+        continue;
+      const edit = insertion(file, route.specifier, range.start);
+      if (edit)
+        actions.push({
+          source,
+          range,
+          registrationRevision: route.revision,
+          title: `Import '${route.specifier}' to register <${tagName}>`,
+          edits: [edit],
+        });
       continue;
     }
 

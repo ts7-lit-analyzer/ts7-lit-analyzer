@@ -55,11 +55,16 @@ export async function run() {
   const external = (await list('external <ui-')).filter((item) =>
     completionLabel(item).startsWith('ui-')
   );
+  const panel = external.find((item) => completionLabel(item) === 'ui-panel');
+  assert.ok(panel && typeof panel.label !== 'string');
+  assert.equal(panel.label.description, '@example/ui');
+  assert.ok(!panel.label.detail);
+  assert.ok(!panel.command);
   const button = external.find((item) => completionLabel(item) === 'ui-button');
   assert.ok(button && typeof button.label !== 'string');
   assert.equal(button.label.description, '@example/ui');
   assert.equal(button.insertText, 'ui-button');
-  assert.equal(button.command, undefined);
+  assert.ok(button.command);
   assert.ok(!button.additionalTextEdits?.length);
   assert.equal(
     external.filter((item) => completionLabel(item) === 'ui-icon').length,
@@ -131,6 +136,11 @@ export async function run() {
     assert.equal(await detail(), '@example/ui/button.js');
     await writeFile(implementation, 'bootstrap()');
     await checkButton('no-unknown-tag-name');
+    const inferred = (await list('external <ui-')).find(
+      (item) => completionLabel(item) === 'ui-button'
+    );
+    assert.ok(inferred && typeof inferred.label !== 'string');
+    assert.equal(inferred.label.detail?.trim(), '(inferred from types)');
     assert.equal(await detail(), '@example/ui/button.js (inferred from types)');
     await writeFile(implementation, registration);
     await checkButton('no-missing-import');
@@ -570,6 +580,16 @@ export async function run() {
       if (doc.getText() !== before) break;
     }
     await until('accepted ' + prefix, () => doc.getText() !== before);
+    if (insert === 'x-card') {
+      await until('local registration', () =>
+        doc.getText().includes("import './card.js';")
+      );
+      await until(
+        'published registration import',
+        () => version === doc.version
+      );
+      await execute('undo');
+    }
     assert.equal(
       doc.getText(),
       before.slice(0, end - typed.length) + insert + before.slice(end),
@@ -668,7 +688,7 @@ async function verifyTyping(
   const doc = editor.document;
   const execute = vscode.commands.executeCommand;
   const coordinator = host.testing.coordinator();
-  const original = coordinator.feature.bind(coordinator);
+  const original = coordinator.completion.bind(coordinator);
   const before = doc.getText();
   const start = doc.offsetAt(cursor);
   for (const [prefix, name] of [
@@ -685,12 +705,15 @@ async function verifyTyping(
     const release = Promise.withResolvers<void>();
     let pending = false;
     let continuation: AbortSignal | undefined;
-    coordinator.feature = async (...args) => {
+    coordinator.completion = async (...args) => {
       if (
         args[0].fsPath === doc.fileName &&
+        !args[5] &&
+        args[2] >= start + 1 &&
+        args[2] <= start + 1 + prefix.length &&
         (!pending || !name || prefix === 'bu')
       ) {
-        if (pending) continuation = args[2];
+        if (pending) continuation = args[3];
         pending = true;
         await release.promise;
       }
@@ -722,7 +745,7 @@ async function verifyTyping(
         await execute('cursorRight');
       }
     } finally {
-      coordinator.feature = original;
+      coordinator.completion = original;
       release.resolve();
     }
     await delay(800);
@@ -733,6 +756,13 @@ async function verifyTyping(
     }
     await execute('acceptSelectedSuggestion');
     await delay(150);
+    if (name === 'x-card' || name === 'ui-button') {
+      const path = name === 'x-card' ? './card.js' : '@example/ui/button.js';
+      await until('automatic import ' + path, () =>
+        doc.getText().includes("import '" + path + "';")
+      );
+      await execute('undo');
+    }
     assert.equal(
       doc.getText(),
       before.slice(0, start) + '<' + (name ?? prefix) + before.slice(start),

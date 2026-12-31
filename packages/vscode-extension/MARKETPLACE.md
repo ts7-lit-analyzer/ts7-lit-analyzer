@@ -12,7 +12,7 @@ Change a component's API and see which open templates need an update **before yo
 
 ## What you can do
 
-- **Find tags before importing them.** Dependency suggestions show the package name. Choosing one inserts the tag only. Add the import to make its component API available. An import path marked “inferred from types” may need a separate registration module. Look in Output for large dependency indexes. A warning appears if the path limit cuts discovery short.
+- **Find tags before importing them.** Dependency suggestions show the package name. When the extension can identify a single eligible module, accepting an opening tag adds a side-effect import. The first Undo removes the import and keeps the tag. An import path marked “inferred from types” may need a separate registration module. Look in Output for large dependency indexes. A warning appears if the path limit cuts discovery short.
 
 - **Write templates with IntelliSense.** Complete tags and attributes, type `.` for properties, `?` for Boolean attributes or `@` for events. Choose from valid values when the component declares a set of options.
 - **Explore a component.** Hover over a binding for its type and documentation. Press **F12** to jump to the declaration, including inherited properties in installed packages.
@@ -67,7 +67,7 @@ Place the caret on `disabled`, open **Quick Fix** and choose **Use '?disabled'**
 
 Quick fixes follow your [rule settings](#rules-at-a-glance). They can correct an unambiguous property, attribute, toggle or event name, a direct child's explicit slot name, or both names of a matching custom element in HTML. Other fixes can remove `?` for a string attribute, switch a complex value to its verified writable property, or move a direct Lit `classMap` or `styleMap` call to `class` or `style` by changing the binding name.
 
-Each fix applies once in the active file. If you edit a dependency, reopen the file or restart the server, request a fresh fix. With `onSave`, save pending changes first. Quick fixes leave expressions and imports untouched.
+Each fix applies once in the active file. If you edit a dependency, reopen the file or restart the server, request a fresh fix. With `onSave`, save pending changes first. Quick fixes preserve expressions. Only the registration fix inserts an import.
 
 ## Rename a local custom element
 
@@ -171,7 +171,7 @@ To catch misspelled event names, add `"no-unknown-event": "warn"` to `rules`. Se
 
 Keep [lit-plugin](https://marketplace.visualstudio.com/items?itemName=runem.lit-plugin) if you need the classic TypeScript service. With Native Preview, this extension checks local components and installed packages. In our [VS Code comparison](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/blob/main/docs/parity.md#choosing-a-vs-code-extension), both extensions caught the counter error above. On a Material Web button, only the TS7 extension flagged a numeric ID bound to the inherited `.value` property and showed that it expects a string.
 
-The extension can warn about a missing component import in strict mode. You still need to add the import yourself. [Auto-imports](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/10) are planned.
+In strict mode, a missing registration import can offer a Quick Fix for an existing tag. The fix requires a confirmed registration. Completion can also use an explicit manifest definition or a labelled inference from types. If several routes compete, choose the module manually.
 
 ## Missing results?
 

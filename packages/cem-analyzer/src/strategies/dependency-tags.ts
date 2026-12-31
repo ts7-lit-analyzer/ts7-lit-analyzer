@@ -5,6 +5,7 @@ import {
   isBinaryExpression,
   isCallExpression,
   isClassDeclaration,
+  isClassExpression,
   isDecorator,
   isExportDeclaration,
   isExpressionStatement,
@@ -42,6 +43,7 @@ export interface TagSite {
   tag: string;
   name: string;
   kind: 'map' | 'registration' | 'conditional';
+  offset?: number;
 }
 
 export interface ModuleFacts {
@@ -54,6 +56,7 @@ export interface ModuleFacts {
   imports?: ReadonlyMap<string, NamedImport>;
   opaque: boolean;
   classOnly: boolean;
+  forwardsOnly?: boolean;
 }
 
 /** Read syntax only. A dependency outside the program has no checker symbols. */
@@ -83,6 +86,7 @@ export function dependencySyntax(
   const invalid = !!(file.flags & NodeFlags.ThisNodeOrAnySubNodesHasError);
   let opaque = invalid;
   let classOnly = true;
+  let declaresClass = false;
   const types = file.isDeclarationFile;
   for (const statement of file.statements) {
     if (
@@ -159,7 +163,9 @@ export function dependencySyntax(
             )))
       )
         edges.push(statement.moduleSpecifier.text);
-    } else if (isClassDeclaration(statement) && statement.name) {
+    } else if (isClassDeclaration(statement)) {
+      declaresClass = true;
+      if (!statement.name) continue;
       bind(statement.name.text);
       classes.add(statement.name.text);
       if (
@@ -173,8 +179,10 @@ export function dependencySyntax(
           {name: statement.name.text}
         );
     } else if (isVariableStatement(statement)) {
-      classOnly = false;
       for (const entry of statement.declarationList.declarations) {
+        if (entry.initializer && isClassExpression(entry.initializer))
+          declaresClass = true;
+        else classOnly = false;
         if (!isIdentifier(entry.name)) {
           opaque = true;
           bind('customElements');
@@ -315,6 +323,7 @@ export function dependencySyntax(
         if (name && classes.has(name))
           sites.push({
             tag: tag.text,
+            offset: node.pos,
             name,
             kind:
               direct && !node.questionDotToken && !invalid
@@ -342,6 +351,8 @@ export function dependencySyntax(
     edges,
     sites,
     opaque,
-    classOnly: classOnly && classes.size > 0 && !edges.length && !sites.length,
+    classOnly: classOnly && declaresClass && !sites.length,
+    forwardsOnly:
+      classOnly && !declaresClass && edges.length > 0 && !sites.length,
   };
 }

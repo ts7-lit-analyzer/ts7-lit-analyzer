@@ -37,13 +37,14 @@ async function fixture(
         moduleResolution: 'bundler',
         types: [],
       },
-      files: ['app.ts'],
+      files: ['app.ts', 'other.ts'],
     })
   );
   write(
     'package.json',
     JSON.stringify({type: 'module', devDependencies: {'ui-kit': '1'}})
   );
+  const other = write('other.ts', 'export {}');
   write('empty.ts', 'export {}');
   const text = extra + markup;
   const file = write('app.ts', text);
@@ -84,6 +85,7 @@ async function fixture(
     (await session.analyzeFile(file)).diagnostics.map((item) => item.source);
   return {
     root,
+    other,
     write,
     pkg,
     completion,
@@ -348,8 +350,8 @@ test('nested consumers select their own installation even at the same version', 
       name + '/' + lib + 'button.js',
       button.replace('ui-button', 'ui-' + name)
     );
-    write(name + '/empty.ts', 'export {}');
-    return write(name + '/app.ts', markup);
+    write(name + '/src/empty.ts', 'export {}');
+    return write(name + '/src/app.ts', markup);
   });
   const configFileName = write(
     'tsconfig.json',
@@ -380,6 +382,38 @@ test('nested consumers select their own installation even at the same version', 
       [i ? 'ui-two' : 'ui-one']
     );
   }
+  const select = async () =>
+    (
+      await session.complete(files[0], markup.indexOf('ui-button') + 3, {
+        dependencyTag: 'ui-one',
+      })
+    ).find((item) => item.label === 'ui-one');
+  const before = await select();
+  assert.ok(before?.registration?.edit);
+  const nearer = 'one/src/' + lib;
+  function install() {
+    write(
+      nearer + 'package.json',
+      JSON.stringify({
+        name: 'ui-kit',
+        version: '1.0.0',
+        exports: {'.': './button.js'},
+      })
+    );
+    write(nearer + 'button.js', button.replace('ui-button', 'ui-one'));
+  }
+  install();
+  const after = await select();
+  assert.deepEqual(after?.registration?.edit, before.registration.edit);
+  assert.notEqual(after?.registration?.identity, before.registration.identity);
+  renameSync(join(root, nearer), join(root, 'previous'));
+  install();
+  const replaced = await select();
+  assert.deepEqual(replaced?.registration?.edit, before.registration.edit);
+  assert.notEqual(
+    replaced?.registration?.identity,
+    after?.registration?.identity
+  );
 });
 
 test('keeps competing origins and never infers an import from a conflicting class', async (t) => {
@@ -440,7 +474,7 @@ test('reuses one graph walk and the same package reads for repeated tags', async
   }
 });
 
-test('without an import-mode witness tag names survive without a route', async (t) => {
+test('a first package import preserves module scope and type-only headers', async (t) => {
   const {write, session, file, registry} = await fixture(t);
   write(lib + 'button.js', button);
   const text = markup.slice(markup.indexOf('html'));
@@ -453,6 +487,79 @@ test('without an import-mode witness tag names survive without a route', async (
   ).find((item) => item.label === 'ui-button');
   assert.equal(item?.dependency?.reason, 'unverified');
   assert.equal(item?.dependency?.specifier, undefined);
+  assert.ok(
+    !(await session.codeActions(file, item.range)).some(
+      (a) => a.source === missing
+    )
+  );
+
+  for (const [header, body] of [
+    ['// 😀\r\n', 'export const view = '],
+    ["import type {Button} from 'ui-kit';\r\n", ''],
+  ] as const) {
+    const source = header + body + text;
+    await registry.update([{fileName: file, text: source}]);
+    const selected = (
+      await session.complete(file, source.indexOf('ui-button') + 3, {
+        dependencyTag: 'ui-button',
+      })
+    ).find((entry) => entry.label === 'ui-button');
+    assert.ok(selected);
+    const edit = {
+      range: {start: header.length, end: header.length},
+      newText: "import 'ui-kit';\r\n",
+    };
+    assert.deepEqual(selected.registration?.edit, edit);
+    const fixes = await session.codeActions(file, selected.range);
+    assert.deepEqual(fixes.find((a) => a.source === missing)?.edits, [edit]);
+  }
+});
+
+test('Bundler with Preserve accepts forced modules but excludes explicit CommonJS', async (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  write('package.json', JSON.stringify({dependencies: {'ui-kit': '1'}}));
+  write(
+    lib + 'package.json',
+    JSON.stringify({name: 'ui-kit', type: 'module', exports: {'.': entry}})
+  );
+  write(lib + 'button.d.ts', 'export {}');
+  write(lib + 'button.js', button);
+  const configFileName = write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        module: 'preserve',
+        moduleResolution: 'bundler',
+        moduleDetection: 'force',
+        types: [],
+      },
+      files: ['app.ts', 'other.cts'],
+    })
+  );
+  const text = 'html`<ui-button></ui-button>`;';
+  const files = [write('app.ts', text), write('other.cts', text)];
+  const registry = await createRegistrySession({
+    mode: 'consumer',
+    configFileName,
+    currentDirectory: root,
+    eagerness: 'lazy',
+  });
+  t.onTestFinished(() => registry.dispose());
+  const session = createTemplateAnalysisSession(registry, {
+    htmlTemplateTags: ['html'],
+  });
+  for (const file of files) {
+    const items = await session.complete(file, text.indexOf('ui-button') + 3, {
+      dependencyTag: 'ui-button',
+    });
+    const item = items.find((i) => i.label === 'ui-button');
+    assert.ok(item, file);
+    assert.equal(
+      item.registration?.edit?.newText,
+      file.endsWith('.ts') ? "import 'ui-kit';\n" : undefined,
+      JSON.stringify(item)
+    );
+  }
 });
 
 test('a private definition remains verifiable without granting a public import', async (t) => {
@@ -680,6 +787,89 @@ test('rejects mixed revisions when a registration changes during a lookup', asyn
   );
 });
 
+async function serverFixture(
+  t: TestContext,
+  root: string,
+  configFile: string,
+  file: string
+) {
+  const api = new API<true>({cwd: root, runExternalCode: false});
+  vi.spyOn(api, 'getCurrentLanguageServerSnapshot').mockImplementation(() =>
+    api.createSnapshot({
+      openProjects: [configFile],
+      openFiles: [file],
+      ensurePrograms: true,
+    })
+  );
+  vi.spyOn(API, 'fromLSPConnection').mockResolvedValue(api);
+  const connection = await connectToServer('test-pipe');
+  t.onTestFinished(() => connection.dispose());
+  const owner = await connection.defaultProject(file);
+  assert.ok(owner);
+  const project = await connection.openProject(owner, [file]);
+  return {connection, owner, project};
+}
+
+test('rechecks competing providers before a watch notification for both actions', async (t) => {
+  const {root, write, file, start} = await fixture(t);
+  const configFile = write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        types: [],
+        plugins: [
+          {
+            name: 'ts7-lit-analyzer',
+            htmlTemplateTags: ['html'],
+            rules: {'no-missing-import': 'warn'},
+          },
+        ],
+      },
+      files: ['app.ts'],
+    })
+  );
+  write(
+    'package.json',
+    JSON.stringify({dependencies: {'ui-kit': '1', other: '1'}})
+  );
+  write(lib + 'button.js', button);
+  write(
+    'node_modules/other/package.json',
+    JSON.stringify({
+      name: 'other',
+      type: 'module',
+      exports: {'.': './other.js'},
+    })
+  );
+  const other = 'node_modules/other/other.js';
+  write(other, 'export {}');
+  const {project} = await serverFixture(t, root, configFile, file);
+  const {templates} = project;
+  const completion = async () =>
+    (
+      await templates.complete(file, start + 3, {dependencyTag: 'ui-button'})
+    ).some((i) => i.registration?.edit);
+  const fix = async () =>
+    (await templates.codeActions(file, {start, end: start + 9})).some(
+      (a) => a.source === missing
+    );
+  for (const action of [completion, fix]) {
+    await templates.analyzeFile(file);
+    assert.ok(await action());
+    const watcher = new AbortController();
+    await project.prepareDependencyTags!([file], watcher.signal);
+    project.observeDependencyTags!(watcher.signal);
+    write(other, button);
+    assert.equal(await action(), false);
+    watcher.abort();
+    assert.equal(await action(), false);
+    write(other, 'export {}');
+    assert.ok(await action());
+  }
+});
+
 test('refreshed consumer conditions, redirected exports and manifest edits agree with new server sessions', async (t) => {
   const {root, write} = createTestProject(t.onTestFinished);
   const conditions: string[] = [];
@@ -716,20 +906,12 @@ test('refreshed consumer conditions, redirected exports and manifest edits agree
   pkg('other');
   write(lib + 'button.js', button);
   write(lib + 'other.js', button.replace('ui-button', 'ui-other'));
-  const api = new API<true>({cwd: root, runExternalCode: false});
-  vi.spyOn(api, 'getCurrentLanguageServerSnapshot').mockImplementation(() =>
-    api.createSnapshot({
-      openProjects: [configFile],
-      openFiles: [file],
-      ensurePrograms: true,
-    })
+  const {connection, owner, project} = await serverFixture(
+    t,
+    root,
+    configFile,
+    file
   );
-  vi.spyOn(API, 'fromLSPConnection').mockResolvedValue(api);
-  const connection = await connectToServer('test-pipe');
-  t.onTestFinished(() => connection.dispose());
-  const owner = await connection.defaultProject(file);
-  assert.ok(owner);
-  const project = await connection.openProject(owner, [file]);
   async function names(current: ServerProject) {
     await current.templates.analyzeFile(file);
     const results = await current.templates.complete(
@@ -904,14 +1086,53 @@ test('direct and indirect target imports block edits even when other imports are
   assert.equal((await completion())?.dependency?.reason, 'reachable');
 });
 
-test('a dynamic import of the selected provider leaves the route uncertain', async (t) => {
-  const {write, completion} = await fixture(
-    t,
-    'lazy',
-    "void import('ui-kit'); "
-  );
+for (const [loader, blocked] of [
+  ["void import('ui-kit');", true],
+  ["const p = 'ui-kit'; const alias = p; void import(alias);", true],
+  ["const p = 'ui-kit/button'; require(p);", true],
+  ["declare const p: 'other' | 'ui-kit'; void import(p);", true],
+  ["declare const p: 'other' | 'ui-kit-extra'; void import(p);", false],
+  ["const p = 'other'; void import(p);", false],
+  ['function load(p: string) { return import(p) }', false],
+] as const) {
+  test('selected package route with ' + loader, async (t) => {
+    const {write, completion, file, session, start} = await fixture(
+      t,
+      'lazy',
+      loader
+    );
+    write(lib + 'button.js', button);
+    const list = await session.complete(file, start + 3);
+    assert.ok(list.some((item) => item.label === 'ui-button'));
+    const item = await completion();
+    assert.equal(item?.label, 'ui-button');
+    assert.equal(item.dependency?.specifier, blocked ? undefined : 'ui-kit');
+    const result = await session.analyzeFile(file);
+    assert.deepEqual(
+      result.diagnostics.map((item) => item.source),
+      [unknown]
+    );
+    assert.ok(
+      result.issues.some((issue) => issue.code === 'import-path-unavailable')
+    );
+  });
+}
+
+test('a loader in a static dependency follows the current snapshot', async (t) => {
+  const {write, completion, registry} = await fixture(t);
   write(lib + 'button.js', button);
-  assert.equal((await completion())?.dependency?.specifier, undefined);
+  const loader = write(
+    'empty.ts',
+    "const name = 'ui-kit'; void import(name); export {}"
+  );
+  assert.equal((await completion())?.dependency?.reason, 'incomplete');
+  await registry.update([
+    {
+      fileName: loader,
+      text: "const name = 'other'; void import(name); export {}",
+    },
+  ]);
+  assert.equal((await completion())?.dependency?.specifier, 'ui-kit');
 });
 
 test('an agreeing private CEM definition does not veto an independent registration route', async (t) => {
@@ -981,4 +1202,513 @@ test('tracks a re-exported class through registration aliases and cycles', async
   );
   write(lib + 'wrong.js', 'export class Button extends HTMLElement {}');
   assert.equal((await completion())?.dependency?.specifier, undefined);
+});
+
+for (const mode of ['lazy', 'eager'] as const) {
+  test(
+    'plans a separate import for the selected tag and current finding in ' +
+      mode,
+    async (t) => {
+      const header =
+        '// 😀\r\n"use strict";\r\nimport type {Button} from "ui-kit";\r\n';
+      const {completion, session, file, start, write} = await fixture(
+        t,
+        mode,
+        header
+      );
+      write(lib + 'button.js', button);
+      const range = {start, end: start + 9};
+      const items = await session.complete(file, start + 3);
+      assert.ok(items.every((item) => !item.registration?.edit));
+      const selected = await completion();
+      const offset = header.length + "import './empty.js'; ".length;
+      const edit = {
+        range: {start: offset, end: offset},
+        newText: "import 'ui-kit';\r\n",
+      };
+      assert.deepEqual(selected?.registration?.edit, edit);
+      const actions = await session.codeActions(file, range);
+      assert.deepEqual(
+        actions.find((action) => action.source === 'no-missing-import')?.edits,
+        [edit]
+      );
+      write(lib + 'button.js', 'bootstrap()');
+      assert.equal((await completion())?.dependency?.evidence, 'map');
+      assert.ok(
+        !(await session.codeActions(file, range)).some(
+          (action) => action.source === 'no-missing-import'
+        )
+      );
+    }
+  );
+}
+
+test('uses the executable local bootstrap and preserves a type import', async (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  const configFileName = write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        types: [],
+      },
+      include: ['src/**/*.ts'],
+    })
+  );
+  write('package.json', '{"type":"module"}');
+  write(
+    'src/elements/card.ts',
+    "export class Card extends HTMLElement {}\ndeclare global {interface HTMLElementTagNameMap {'x-card':Card}}"
+  );
+  const boot =
+    "import {Card} from './card.js';\ncustomElements.define('x-card',Card);";
+  const target = write('src/elements/register.ts', boot);
+  write('src/views/empty.ts', 'export {}');
+  const header =
+    '#!/usr/bin/env node\n// 😀\n"use strict";\nimport type {Card} from "../elements/card.js";\nimport "./empty.js"; // trailing\n';
+  const text = header + '// template\nhtml`<x-card></x-card>`;';
+  const file = write('src/views/page.ts', text);
+  const registry = await createRegistrySession({
+    mode: 'consumer',
+    configFileName,
+    currentDirectory: root,
+    eagerness: 'lazy',
+  });
+  t.onTestFinished(() => registry.dispose());
+  const session = createTemplateAnalysisSession(registry, {
+    htmlTemplateTags: ['html'],
+    rules: {'no-missing-import': 'warn'},
+  });
+  const selected = async (source: string) =>
+    (
+      await session.complete(file, source.indexOf('x-card') + 2, {
+        dependencyTag: 'x-card',
+      })
+    ).find((item) => item.label === 'x-card');
+  const item = await selected(text);
+  const edit = {
+    range: {start: header.length, end: header.length},
+    newText: 'import "../elements/register.js";\n',
+  };
+  assert.deepEqual(item?.registration?.edit, edit);
+  const fixes = await session.codeActions(file, item!.range);
+  assert.deepEqual(fixes.find((f) => f.source === 'no-missing-import')?.edits, [
+    edit,
+  ]);
+  const duplicate = boot + "\ncustomElements.define('x-card', Card);";
+  for (const unsafe of [
+    duplicate,
+    boot + "\nimport '../views/page.js';",
+    boot.replace('customElements', 'if(enabled) customElements'),
+    boot.replace('customElements', 'function later(){customElements') + '}',
+  ]) {
+    await registry.update([{fileName: target, text: unsafe}]);
+    if (unsafe === duplicate)
+      assert.ok(
+        !(await session.analyzeFile(file)).diagnostics.some(
+          (d) => d.source === missing
+        )
+      );
+    assert.equal((await selected(text))?.registration?.edit, undefined, unsafe);
+    assert.ok(
+      !(await session.codeActions(file, item!.range)).some(
+        (f) => f.source === missing
+      )
+    );
+  }
+  await registry.update([{fileName: target, text: boot}]);
+  assert.deepEqual((await selected(text))?.registration?.edit, edit);
+  const moduleOnly = 'export const view = html`<x-card></x-card>`;';
+  await registry.update([{fileName: file, text: moduleOnly}]);
+  const first = await selected(moduleOnly);
+  assert.ok(first);
+  const initialEdit = {
+    range: {start: 0, end: 0},
+    newText: "import '../elements/register.js';\n",
+  };
+  assert.deepEqual(first.registration?.edit, initialEdit);
+  assert.deepEqual(
+    (await session.codeActions(file, first.range)).find(
+      (f) => f.source === missing
+    )?.edits,
+    [initialEdit]
+  );
+  const withImport = edit.newText + text.replace('#!/usr/bin/env node\n', '');
+  await registry.update([{fileName: file, text: withImport}]);
+  assert.equal((await selected(withImport))?.registration?.edit, undefined);
+  await registry.update([{fileName: file, text}]);
+  write('src/elements/package.json', '{"type":"module"}');
+  assert.equal((await selected(text))?.registration?.edit, undefined);
+});
+
+test('keeps the public route when a sibling consumer admits the package', async (t) => {
+  const {other, file, start, write, completion, registry, session, pkg} =
+    await fixture(t);
+  write(lib + 'button.js', button);
+  const before = await completion();
+  assert.ok(before?.registration?.edit);
+  await registry.update([{fileName: other, text: "import 'ui-kit';"}]);
+  await session.analyzeFiles([other, file]);
+  const after = await completion();
+  assert.equal(after?.dependency?.specifier, 'ui-kit');
+  assert.deepEqual(after?.registration?.edit, before.registration.edit);
+  const actions = () => session.codeActions(file, {start, end: start + 9});
+  const fix = (await actions()).find((a) => a.source === missing);
+  assert.deepEqual(fix?.edits, [before.registration.edit]);
+  write(lib + 'redirect.js', button);
+  pkg({'.': {...entry, import: './redirect.js'}});
+  const changed = await completion();
+  assert.equal(changed?.dependency?.specifier, 'ui-kit');
+  assert.notEqual(
+    changed?.registration?.identity,
+    after?.registration?.identity
+  );
+  const fresh = (await actions()).find((a) => a.source === missing);
+  assert.ok(fresh?.registrationRevision);
+  assert.notEqual(fresh.registrationRevision, fix?.registrationRevision);
+  pkg({});
+  assert.equal((await completion())?.registration?.edit, undefined);
+  assert.ok(!(await actions()).some((a) => a.source === missing));
+  pkg({'.': entry});
+  assert.deepEqual(
+    (await completion())?.registration?.edit,
+    before.registration.edit
+  );
+});
+
+test('preserves nested templates, directives and avoids unsafe comments', async (t) => {
+  const {file, session, registry, write} = await fixture(t);
+  write(lib + 'button.js', button);
+  const query = async (header: string) => {
+    const text = header + 'html`<div>${html`<ui-button>`}</div>`';
+    await registry.update([{fileName: file, text}]);
+    const items = await session.complete(file, text.indexOf('ui-button') + 3, {
+      dependencyTag: 'ui-button',
+    });
+    return items.find((i) => i.label === 'ui-button')?.registration?.edit;
+  };
+  const header = '"use strict";\nimport "./empty.js"; // 😀\n';
+  assert.deepEqual(await query(header), {
+    range: {start: header.length, end: header.length},
+    newText: 'import "ui-kit";\n',
+  });
+  assert.equal(await query("import './empty.js'; /* comment */ "), undefined);
+  assert.equal(await query(''), undefined);
+});
+
+test('offers imports without diagnostics only for an opening HTML tag', async (t) => {
+  const {file, registry, write} = await fixture(t);
+  write(lib + 'button.js', button);
+  const session = createTemplateAnalysisSession(registry, {
+    htmlTemplateTags: ['html'],
+    rules: {'no-missing-import': 'off', 'no-unknown-tag-name': 'off'},
+  });
+  const header = "import './empty.js';\n";
+  for (const [body, eligible] of [
+    ['<ui-button>', true],
+    ['</ui-button>', false],
+    ['<svg><ui-button></ui-button></svg>', false],
+    ['<!-- <ui-button> -->', false],
+    ['<div .ui-button>', false],
+    ['${"ui-button"}', false],
+  ] as const) {
+    const text = header + 'html`' + body + '`';
+    await registry.update([{fileName: file, text}]);
+    const start = text.indexOf('ui-button');
+    const items = await session.complete(file, start + 3, {
+      dependencyTag: 'ui-button',
+    });
+    assert.equal(
+      items.some((item) => !!item.registration?.edit),
+      eligible,
+      body
+    );
+    assert.ok(
+      !(await session.codeActions(file, {start, end: start + 9})).some(
+        (a) => a.source === missing
+      )
+    );
+  }
+});
+
+test('a runtime import with a local binding alias prevents another import', async (t) => {
+  const {completion, write, diagnostics} = await fixture(
+    t,
+    'lazy',
+    "import {Button as Alias} from 'ui-kit'; "
+  );
+  write(lib + 'button.js', button);
+  const item = await completion();
+  assert.equal(item?.dependency?.reason, 'reachable');
+  assert.equal(item?.registration?.edit, undefined);
+  assert.deepEqual(await diagnostics(), [unknown]);
+});
+
+test('withholds uncertain local targets and keeps tag listing free of route resolution', async (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  const configFileName = write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        moduleSuffixes: ['.web', ''],
+        jsx: 'preserve',
+        types: [],
+      },
+      include: ['src/**/*'],
+    })
+  );
+  write('package.json', '{"type":"module"}');
+  const component = (tag: string) =>
+    "export class Card extends HTMLElement {} customElements.define('" +
+    tag +
+    "',Card);";
+  write('src/card.ts', component('x-card'));
+  write('src/card.web.ts', 'export {};');
+  write('src/ambiguous.tsx', component('x-ambiguous'));
+  write(
+    'src/scoped.ts',
+    "class Card extends HTMLElement {} const scoped = new CustomElementRegistry(); scoped.define('x-scoped', Card);"
+  );
+  write('src/other.ts', component('x-other'));
+  write('src/empty.ts', 'export {};');
+  const tags = ['x-card', 'x-ambiguous', 'x-scoped', 'x-self', 'x-other'];
+  const text =
+    "import './empty.js';\n" +
+    component('x-self') +
+    '\nhtml`' +
+    tags.map((tag) => '<' + tag + '></' + tag + '>').join('') +
+    '`;';
+  const file = write('src/page.ts', text);
+  const registry = await createRegistrySession({
+    mode: 'consumer',
+    configFileName,
+    currentDirectory: root,
+    eagerness: 'lazy',
+  });
+  t.onTestFinished(() => registry.dispose());
+  const session = createTemplateAnalysisSession(registry, {
+    htmlTemplateTags: ['html'],
+    rules: {'no-missing-import': 'warn'},
+  });
+  const offset = text.indexOf('<x-card') + 3;
+  await registry.collectScope([file]);
+  const resolver = vi.spyOn(API.prototype, 'createModuleResolver');
+  try {
+    const list = await session.complete(file, offset);
+    assert.ok(list.some((i) => i.label === 'x-other'));
+    assert.equal(resolver.mock.calls.length, 0);
+    for (const tag of tags) {
+      const start = text.indexOf('<' + tag) + 1;
+      const items = await session.complete(file, start + 2, {
+        dependencyTag: tag,
+      });
+      const item = items.find((i) => i.label === tag);
+      const edits = await session.codeActions(file, {
+        start,
+        end: start + tag.length,
+      });
+      assert.equal(
+        item?.registration?.edit?.newText,
+        tag === 'x-other' ? "import './other.js';\n" : undefined,
+        tag
+      );
+      assert.equal(
+        edits.some((a) => a.source === missing),
+        tag === 'x-other',
+        tag
+      );
+    }
+    assert.ok(resolver.mock.calls.length);
+  } finally {
+    resolver.mockRestore();
+  }
+});
+
+test('suppressed and unrelated findings cannot authorize a registration fix', async (t) => {
+  const {file, session, write, start, registry} = await fixture(t);
+  write(lib + 'button.js', button);
+  assert.deepEqual(await session.codeActions(file, {start: 0, end: 1}), []);
+  const text = markup.replace('<ui-button>', '<!-- @ts-ignore --><ui-button>');
+  await registry.update([{fileName: file, text}]);
+  const actions = await session.codeActions(file, {start, end: text.length});
+  assert.ok(!actions.some((a) => a.source === missing));
+});
+
+test('type inference rejects class-only barrels and retains opaque runtime behavior', async (t) => {
+  const {write, completion, file, session, start} = await fixture(t);
+  write(lib + 'button.js', "export * from './barrel.js'");
+  write(lib + 'barrel.js', "export {Button} from './class.js'");
+  for (const source of [
+    'export class Button extends HTMLElement {}',
+    'export const Button = class extends HTMLElement {};',
+  ]) {
+    write(lib + 'class.js', source);
+    const item = await completion();
+    assert.ok(item);
+    assert.equal(item.registration?.edit, undefined);
+    assert.ok(
+      !(await session.codeActions(file, {start, end: start + 9})).some(
+        (a) => a.source === missing
+      )
+    );
+  }
+  write(lib + 'class.js', 'bootstrap()');
+  assert.equal((await completion())?.dependency?.evidence, 'map');
+  write(lib + 'class.js', button);
+  assert.equal((await completion())?.dependency?.evidence, 'registration');
+});
+
+test('same-file registrations conflict but repeated traversal of one call does not', async (t) => {
+  const {write, completion, diagnostics, session, file, start, pkg} =
+    await fixture(t);
+  write(lib + 'panel.js', "import './button.js';export class Panel {}");
+  pkg({'.': entry, './panel': './panel.js'});
+  write(
+    lib + 'button.js',
+    button + "; customElements.define('ui-button',Button)"
+  );
+  assert.deepEqual(await diagnostics(), [unknown]);
+  assert.equal((await completion())?.registration?.edit, undefined);
+  const actions = async () =>
+    (await session.codeActions(file, {start, end: start + 9})).filter(
+      (a) => a.source === missing
+    );
+  assert.deepEqual(await actions(), []);
+  write(lib + 'button.js', button);
+  assert.deepEqual(await diagnostics(), [missing, unknown]);
+  assert.ok((await completion())?.registration?.edit);
+  assert.equal((await actions()).length, 1);
+});
+
+test('only map evidence can supply the inference label', async (t) => {
+  const {write, completion} = await fixture(t);
+  write(lib + 'button.js', 'bootstrap()');
+  assert.equal((await completion())?.registration?.inferred, true);
+  write(lib + 'button.d.ts', 'export {}');
+  write(
+    lib + 'custom-elements.json',
+    JSON.stringify({
+      schemaVersion: '1.0.0',
+      modules: [
+        {
+          kind: 'javascript-module',
+          path: 'button.js',
+          declarations: [
+            {
+              kind: 'class',
+              name: 'Button',
+              tagName: 'ui-button',
+              customElement: true,
+            },
+          ],
+        },
+      ],
+    })
+  );
+  const name = await completion();
+  assert.equal(name?.dependency?.source, 'ui-kit');
+  assert.equal(name?.registration, undefined);
+  write(
+    lib + 'button.js',
+    button.replace('customElements', 'if (enabled) customElements')
+  );
+  assert.equal((await completion())?.registration, undefined);
+});
+
+test('NodeNext chooses node and the actual consumer format even in a shared directory', async (t) => {
+  const {root, write} = createTestProject(t.onTestFinished);
+  const configFileName = write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        module: 'nodenext',
+        moduleResolution: 'nodenext',
+        types: [],
+      },
+      include: ['*.ts', '*.mts', '*.cts'],
+    })
+  );
+  write(
+    'package.json',
+    JSON.stringify({type: 'module', dependencies: {'ui-kit': '1'}})
+  );
+  write(
+    lib + 'package.json',
+    JSON.stringify({
+      name: 'ui-kit',
+      type: 'module',
+      exports: {
+        '.': {
+          types: './button.d.ts',
+          node: {import: './esm.js', require: './cjs.cjs'},
+          default: './browser.js',
+        },
+      },
+    })
+  );
+  write(lib + 'button.d.ts', 'export {}');
+  for (const name of ['esm', 'cjs', 'browser'])
+    write(
+      lib + name + (name === 'cjs' ? '.cjs' : '.js'),
+      button.replace('ui-button', 'ui-' + name)
+    );
+  const text =
+    "import './empty.js';\nhtml`<ui-esm></ui-esm><ui-cjs></ui-cjs><ui-browser></ui-browser>`";
+  write('empty.ts', 'export {}');
+  const files = ['cts', 'mts', 'ts'].map((ext) => write('app.' + ext, text));
+  const registry = await createRegistrySession({
+    mode: 'consumer',
+    configFileName,
+    currentDirectory: root,
+    eagerness: 'lazy',
+  });
+  t.onTestFinished(() => registry.dispose());
+  const session = createTemplateAnalysisSession(registry, {
+    htmlTemplateTags: ['html'],
+    rules: {'no-unknown-tag-name': 'warn', 'no-missing-import': 'warn'},
+  });
+  for (const file of [...files, files[0]]) {
+    const cjs = file.endsWith('.cts');
+    const tag = cjs ? 'ui-cjs' : 'ui-esm';
+    const items = await session.complete(file, text.indexOf(tag) + 3, {
+      dependencyTag: tag,
+    });
+    assert.deepEqual(
+      items.filter((i) => i.dependency).map((i) => i.label),
+      [tag],
+      file
+    );
+    assert.equal(
+      items.find((i) => i.label === tag)?.dependency?.specifier,
+      cjs ? undefined : 'ui-kit'
+    );
+    const diagnostics = (await session.analyzeFile(file)).diagnostics;
+    assert.deepEqual(
+      diagnostics.map((d) => d.source),
+      cjs ? [unknown, missing, unknown] : [missing, unknown, unknown]
+    );
+  }
+  const bare = text.slice(text.indexOf('html'));
+  await registry.update(files.map((fileName) => ({fileName, text: bare})));
+  for (const file of files) {
+    const cjs = file.endsWith('.cts');
+    const tag = cjs ? 'ui-cjs' : 'ui-esm';
+    const items = await session.complete(file, bare.indexOf(tag) + 3, {
+      dependencyTag: tag,
+    });
+    const item = items.find((i) => i.label === tag);
+    assert.ok(item);
+    assert.equal(
+      item.registration?.edit?.newText,
+      cjs ? undefined : "import 'ui-kit';\n"
+    );
+    const actions = await session.codeActions(file, item.range);
+    assert.equal(
+      actions.some((a) => a.source === missing),
+      !cjs
+    );
+  }
 });

@@ -84,6 +84,29 @@ export class BindingContext {
     return route;
   }
 
+  validRegistration(catalog: DependencyCatalog) {
+    this.assertCurrent();
+    return this.index?.validRoute(catalog);
+  }
+
+  async localImport(
+    specifier: string,
+    target: string,
+    declaration: string,
+    catalog: DependencyCatalog
+  ) {
+    const result = await this.index?.localImport(
+      this.program,
+      this.fileName,
+      specifier,
+      target,
+      declaration,
+      catalog
+    );
+    this.assertCurrent();
+    return result;
+  }
+
   get program() {
     this.assertCurrent();
     return this.access.program;

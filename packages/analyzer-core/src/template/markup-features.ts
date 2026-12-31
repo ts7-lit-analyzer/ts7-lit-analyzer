@@ -1,5 +1,10 @@
 import {svgAttributes} from './semantics/svg-data.js';
-import {reachability} from './semantics/reachability.js';
+import {
+  importCandidate,
+  registrationImport,
+  insertion,
+  type RegistrationImport,
+} from './registration-import.js';
 import type {DependencyChoice} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {bindingOrder} from './binding-order.js';
 import {SymbolFlags, TypeFlags, type Type} from 'typescript/async';
@@ -47,6 +52,7 @@ export interface MarkupCompletion {
   /** Component events alone carry a receiver. Documentation is display-only. */
   componentEvent?: {tagName: string; documentedType?: string};
   dependency?: DependencyChoice;
+  registration?: RegistrationImport;
 }
 
 export interface MarkupHover {
@@ -239,45 +245,34 @@ export async function completeMarkup(
       const catalog = await input.checks.dependencies();
       if (catalog) {
         for (const [name, providers] of catalog.tags) {
-          if (items.has(name) || targets.conflict(name)) continue;
-          add('tag', name);
+          if (targets.conflict(name)) continue;
+          if (!items.has(name)) add('tag', name);
           const item = items.get(name);
           if (!item) continue;
           const source = [...new Set(providers.map((p) => p.provider))]
             .sort()
             .join(', ');
           item.dependency = {source};
+        }
+        for (const [name, item] of items) {
+          if (!name.includes('-')) continue;
+          const candidate = importCandidate(targets, catalog, name);
+          if (!candidate) continue;
+          item.registration = candidate;
           if (name !== dependencyTag) continue;
-          const route = await input.checks.dependencyRoute(name);
-          const file = route && (await input.checks.source());
-          if (!route || !file) {
-            item.dependency = {source, reason: 'unverified'};
-            continue;
-          }
-          const {visited, incomplete} = await reachability(
-            input.checks,
-            file,
+          const route = await registrationImport(
+            targets,
+            name,
             catalog,
-            route.evidence === 'map' ? undefined : providers[0]
+            candidate
           );
-          const entry = catalog.entries.get(route.specifier);
-          if (
-            entry &&
-            input.checks.dependencyGuard?.() &&
-            !incomplete &&
-            !visited.has(entry.runtime) &&
-            !providers.some((p) => visited.has(p.site))
-          ) {
-            item.dependency = {source, ...route};
-          } else
-            item.dependency = {
-              source,
-              reason:
-                (entry && visited.has(entry.runtime)) ||
-                providers.some((p) => visited.has(p.site))
-                  ? 'reachable'
-                  : 'incomplete',
-            };
+          if (!route) continue;
+          item.dependency = route;
+          const file = route.specifier && (await input.checks.source());
+          if (file && route.specifier) {
+            const edit = insertion(file, route.specifier, range.start);
+            if (edit) item.registration.edit = edit;
+          }
         }
       }
     }

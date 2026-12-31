@@ -14,7 +14,7 @@ In templates that use Material Web, the TS7 CLI caught all 696 injected binding 
 
 ### What's missing
 
-The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. Add registration imports manually in the alpha.[^roadmap] Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
+The [markup Quick Fix provider](../packages/vscode-extension/MARKETPLACE.md#apply-a-quick-fix) targets individual findings. A current missing-import warning offers a Quick Fix when the extension can verify a unique registration import. Dynamic tag names, custom converters and unknown directive results can leave checks incomplete.
 
 [Release verification](release-verification.md) lists the evidence, how to try and restore either tool, and the remaining project-reference and release prerequisites.
 
@@ -33,7 +33,7 @@ We may extend support beyond Lit to other frameworks in the future.
 
 ## Choosing a VS Code extension
 
-Keep lit-plugin if you use the classic TypeScript service or rely on auto-imports for custom elements. The TS7 extension uses TypeScript Native Preview.[^setup] It can warn about a missing import in strict mode, but you need to add the import yourself.
+Use lit-plugin for the classic TypeScript service. The TS7 extension uses TypeScript Native Preview.[^setup] It can import a registration when you accept an opening tag. This works with diagnostics disabled. Undo removes the import separately.
 
 **Local components.** In the [counter example](../packages/vscode-extension/MARKETPLACE.md#try-a-binding), both extensions suggested `.count`, showed its `number` type on hover and jumped to the field with **F12**. Both flagged the string and cleared the error after this edit, before saving.
 
@@ -143,11 +143,11 @@ In `<input ?type=${flag}>`, a Boolean flag toggles whether `type` exists. The in
 
 ### Registration imports
 
-Suppose `other.js` calls `customElements.define('x-other', Other)`. The legacy editor can offer an import fix for `<x-other></x-other>`. In strict mode TS7 warns when it finds the registration but cannot trace a static runtime import to it. A type-only import disappears during compilation.
+Suppose `other.js` calls `customElements.define('x-other', Other)`. The legacy editor can offer an import fix for `<x-other></x-other>`. In strict mode TS7 warns when it finds the registration but cannot trace a static runtime import to it. An explicit `import type` disappears during compilation. The [import comparison](./research/2026-12-31-import-evidence.md) covers named imports used as types and dynamic imports.
 
 External dependency suggestions can be available before import. With the tag rules enabled, external manifest or type evidence alone leaves an otherwise unknown tag subject to `no-unknown-tag-name`. A supported runtime registration can instead produce `no-missing-import` when the static graph proves absence. Both rules remain off by default.
 
-**TL;DR** — Add `import './other.js'` yourself. [The import tests](../packages/analyzer-core/src/template/rules/no-missing-import/rule.test.ts) show direct and indirect paths. A separate bootstrap or a dynamic import may run outside the paths the checker can follow.
+**TL;DR** — Use the Quick Fix for a confirmed, unique registration. Otherwise add `import './other.js'` manually. [The import tests](../packages/analyzer-core/src/template/rules/no-missing-import/rule.test.ts) show direct and indirect paths. A separate bootstrap or a dynamic import may run outside the paths the checker can follow.
 
 ### Bindings and templates
 
@@ -326,7 +326,7 @@ Legacy accepts all four expressions. TS7 accepts `boolean | null | undefined` fo
 
 | Scenario                                                   | Legacy                                                             | TS7                                                                                                                      |
 | ---------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| A custom element needs an import                           | Offers a quick fix to import the registration module.              | Warns in strict mode. You add the import yourself.                                                                       |
+| A custom element needs an import                           | Offers a quick fix to import the registration module.              | Imports eligible tags on acceptance and offers a Quick Fix for confirmed registrations.                                  |
 | Complete an attribute value from a union or enum           | Converts literal choices to strings.                               | Suggests only values that survive conversion. It omits `false` for Boolean attributes because their presence means true. |
 | A CSS error starts on the first or last line of a template | Skips the error. This excludes every error in a one-line template. | Reports the error if it can locate it in the static text of the template.                                                |
 
@@ -379,7 +379,7 @@ Both CLIs merge global and tag-local choices. In TS7, use `--fail-on-incomplete`
 | CSS, SCSS and colors                          | [One-line diagnostic control][historical-inventory] and upstream [CSS service][legacy-css]. Interactive CSS and color comparisons remain pending.          | [Editor providers][editor-providers] check embedded diagnostics, CSS/SCSS intelligence, colors and replacement edits in the same host as TypeScript providers.                                                                                                                                                                                               |
 | Completion, hover and definition              | Partially verified on [local and installed components](#choosing-a-vs-code-extension).                                                                     | [Markup editing][markup-editor] checks insertion and recovery. [Editor providers][editor-providers] check markup and embedded styles. Displayed suggestions are also covered by the [candidate smoke](release-verification.md#evidence-for-the-assessment).                                                                                                  |
 | Analyze Active File                           | Upstream reference for a terminal command.[^active-file]                                                                                                   | Reports current Lit errors, warnings and coverage gaps for one file. Verified in the [installed VSIX][installed-editor].                                                                                                                                                                                                                                     |
-| Diagnostics and quick fixes                   | Partially verified for missing imports. The [historical nullable rule][legacy-nullable] also offers an `ifDefined` edit.                                   | [Core][fix-tests] and the [Extension Development Host][fix-editor] cover name, modifier and map fixes. The [installed VSIX test][installed-editor] changes `disabled` to `?disabled`. Registration imports remain manual.                                                                                                                                    |
+| Diagnostics and quick fixes                   | Partially verified for missing imports. The [historical nullable rule][legacy-nullable] also offers an `ifDefined` edit.                                   | [Core][fix-tests] and the [Extension Development Host][fix-editor] cover name, modifier and map fixes. The [installed VSIX test][installed-editor] changes `disabled` to `?disabled`. The [registration tests](../packages/vscode-extension/e2e/registration-probe.ts) cover completion, Quick Fix and Undo.                                                 |
 | Tag closing                                   | [Legacy HTML service][legacy-close] and 2.0.3 probe.                                                                                                       | [Native Preview][closing-editor] closes static tags. [Core][closing-core] also completes the nearest name after `</`.                                                                                                                                                                                                                                        |
 | Local custom element tag rename               | [Tag visitor][legacy-rename] and 2.0.3 probe.                                                                                                              | [Core][rename-core] and [VS Code][rename-editor] cover one registration, global type-map keys and paired HTML tags.                                                                                                                                                                                                                                          |
 | Markup folding                                | [Outlining visitor][legacy-fold] and 2.0.3 probe.                                                                                                          | [Core][fold-core] locates paired bodies. [VS Code][fold-editor] folds whole lines alongside TypeScript ranges.                                                                                                                                                                                                                                               |
@@ -640,8 +640,6 @@ Use the rule ID in place of `<id>` to find the test for a row in the rule matrix
 | Project references                               | `packages/cem-analyzer/test/project-references.test.ts`                                                                                                        |
 
 </details>
-
-[^roadmap]: [Issue #82 tracks the registration import Quick Fix for beta](https://github.com/ts7-lit-analyzer/ts7-lit-analyzer/issues/82).
 
 [^active-file]: The [legacy command](https://github.com/runem/lit-analyzer/blob/a518bf7c84ac338a7e8ab3db9dad006c06144426/packages/vscode-lit-plugin/src/extension.ts#L201-L218) asks for a path or glob and runs the CLI in a terminal. In TS7, [analyze the active file](../packages/vscode-extension/MARKETPLACE.md#analyze-the-active-file) to include eligible unsaved edits. Use the [CLI](../packages/analyzer-cli/README.md) to check a directory or glob on disk. Tests cover the [active editor](../packages/vscode-extension/e2e/providers.ts), [independent projects](../packages/vscode-extension/e2e/selective.ts) and [installed VSIX](../packages/vscode-extension/test/packaging/installed-driver.ts).
 

@@ -2,16 +2,22 @@ import {createHash, randomUUID} from 'node:crypto';
 import {dirname, join} from 'node:path';
 import {
   ModuleKind,
+  ModuleResolutionKind,
   type API,
   type Program,
   type RawCompilerOptions,
 } from 'typescript/async';
-import {isImportDeclaration, isStringLiteralLikeNode} from 'typescript/ast';
+import {
+  isExternalModule,
+  isImportDeclaration,
+  isStringLiteralLikeNode,
+} from 'typescript/ast';
 import type {MetadataOptions} from '../contracts.js';
 import {Artifacts} from '../recovery/artifacts.js';
 import {inside} from '../recovery/installed-paths.js';
 import {readManifest} from '../recovery/manifest.js';
-import {readProgramSource} from '../work.js';
+import {readProgramFormat, readProgramSource} from '../work.js';
+import {nodeResolution} from '../graph/module-graph.js';
 import {
   ancestors,
   canonical,
@@ -56,7 +62,7 @@ export interface DependencyChoice {
 }
 
 export class DependencyCatalog {
-  private observation?: AbortSignal;
+  private observation: AbortSignal | undefined;
   watched(signal: AbortSignal) {
     if (this.owner) this.observation = signal;
   }
@@ -93,20 +99,27 @@ export class DependencyCatalog {
     this.paths.set(path, target);
     return target;
   }
-  current(overlays: ReadonlyMap<string, string>): boolean {
+  current(overlays: ReadonlyMap<string, string>, verifyRoute = false): boolean {
+    // A package that previously had no matching tag can gain a competing
+    // registration before its watch event arrives.
     if (
+      !verifyRoute &&
       this.observation &&
       !this.observation.aborted &&
       !this.store.options.allowRead
     )
       return true;
+    const valid =
+      this.currentConsumer(overlays) &&
+      this.packages.every((pkg) => pkg.current(overlays));
+    if (!valid) this.observation = undefined;
+    return valid;
+  }
+  private currentConsumer(overlays: ReadonlyMap<string, string>) {
     for (const [path, value] of this.paths) {
       if (canonical(path) !== value) return false;
     }
-    return (
-      this.store.current(overlays) &&
-      this.packages.every((pkg) => pkg.current(overlays))
-    );
+    return this.store.current(overlays);
   }
   files(projectRoot: string): string[] {
     // A package-less consumer can probe all the way to the filesystem root.
@@ -134,9 +147,15 @@ export class DependencyCatalog {
     const scan = dependencyModules(api, this.store, root, signal);
     const entries: Entry[] = [];
     const sites = new Map<string, Candidate>();
-    const add = (tag: string, owner: string, kind: Evidence, site: string) => {
+    const add = (
+      tag: string,
+      owner: string,
+      kind: Evidence,
+      site: string,
+      offset?: number
+    ) => {
       if (!/^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/.test(tag)) return;
-      const key = JSON.stringify([tag, owner, kind, site]);
+      const key = JSON.stringify([tag, owner, kind, site, offset]);
       if (sites.has(key)) return;
       const candidate = {
         provider,
@@ -178,9 +197,9 @@ export class DependencyCatalog {
       this.entries.set(entry.specifier, data);
       for (const closure of [graph, types]) {
         for (const [site, module] of closure.modules) {
-          for (const {tag, name, kind} of module.sites) {
+          for (const {tag, name, kind, offset} of module.sites) {
             if (closure === types && kind !== 'map') continue;
-            add(tag, name, kind, site);
+            add(tag, name, kind, site, offset);
           }
         }
       }
@@ -202,7 +221,7 @@ export class DependencyCatalog {
           for (const [path, module] of graph.modules) {
             for (const record of module.sites) {
               if (record.tag === tag && record.kind !== 'map')
-                add(tag, record.name, record.kind, path);
+                add(tag, record.name, record.kind, path, record.offset);
             }
           }
         }
@@ -312,12 +331,56 @@ export class DependencyCatalog {
     if (kind === 'registration' && !entry.graph.modules.has(site)) return;
     if (
       kind === 'map' &&
-      (entry.graph.modules.get(entry.runtime)?.classOnly ||
+      (classOnly(entry.graph) ||
         entries.some((other) => other.types.incomplete && other.declaration))
     )
       return;
     return {entry, kind};
   }
+}
+
+function classOnly(graph: ModuleClosure) {
+  let found = false;
+  for (const module of graph.modules.values()) {
+    if (module.classOnly) found = true;
+    else if (!module.forwardsOnly) return false;
+  }
+  return found;
+}
+
+async function registrationImportMode(program: Program, file: string) {
+  const source = await readProgramSource(program, file);
+  if (!source || source.isDeclarationFile || !isExternalModule(source)) return;
+  for (const statement of source.statements) {
+    if (
+      !isImportDeclaration(statement) ||
+      statement.importClause?.phaseModifier
+    )
+      continue;
+    const specifier = statement.moduleSpecifier;
+    if (!isStringLiteralLikeNode(specifier)) return;
+    return program.getModeForUsageLocation(file, specifier);
+  }
+
+  const options = program.getProject().parsedCommandLine.options;
+  if (nodeResolution(options)) return readProgramFormat(program, file);
+
+  // Bundler can report an implied CommonJS format for an ordinary .ts
+  // module even though a side-effect import selects the import condition.
+  const {module, moduleResolution} = options;
+  if (
+    (moduleResolution !== undefined &&
+      moduleResolution !== ModuleResolutionKind.Bundler) ||
+    (options.resolvePackageJsonExports === false &&
+      options.resolvePackageJsonImports === false) ||
+    /\.c[jt]s$/.test(file)
+  )
+    return;
+  const esm =
+    module !== undefined &&
+    module >= ModuleKind.ES2015 &&
+    module <= ModuleKind.ESNext;
+  return esm || module === ModuleKind.Preserve ? ModuleKind.ESNext : undefined;
 }
 
 export class DependencyTags {
@@ -398,9 +461,12 @@ export class DependencyTags {
     signal?.throwIfAborted();
     const dir = dirname(file);
     const options = program.getCompilerOptions();
+    const node = nodeResolution(program.getProject().parsedCommandLine.options);
+    const mode = node ? await readProgramFormat(program, file) : options.module;
     const conditions = new Set([
       'default',
-      'import',
+      ...(node ? ['node'] : []),
+      mode === ModuleKind.CommonJS ? 'require' : 'import',
       ...(options.customConditions ?? []).filter(
         (condition) => condition !== 'types'
       ),
@@ -430,6 +496,9 @@ export class DependencyTags {
     }
   }
 
+  validRoute(catalog: DependencyCatalog) {
+    return catalog.current(this.overlays, true);
+  }
   valid(catalog: DependencyCatalog) {
     return catalog.current(this.overlays);
   }
@@ -442,47 +511,63 @@ export class DependencyTags {
     const choice = catalog.choice(tag);
     if (!choice) return;
     const {entry, kind} = choice;
-    const source = await readProgramSource(program, file);
-    const witness = source?.statements.find(
-      (statement) =>
-        isImportDeclaration(statement) && !statement.importClause?.phaseModifier
-    );
+    const path = await this.resolveEntry(program, file, entry.specifier);
     if (
-      !witness ||
-      !isImportDeclaration(witness) ||
-      !isStringLiteralLikeNode(witness.moduleSpecifier)
+      !path ||
+      (path !== entry.runtime &&
+        path !== entry.declaration &&
+        !entry.types.modules.has(path))
     )
       return;
-    const mode = await program.getModeForUsageLocation(
-      file,
-      witness.moduleSpecifier
-    );
+    if (!catalog.current(this.overlays)) return;
+    return {
+      specifier: entry.specifier,
+      evidence: kind,
+      revision: catalog.revision(program, file, tag),
+    };
+  }
+
+  async localImport(
+    program: Program,
+    file: string,
+    specifier: string,
+    target: string,
+    declaration: string,
+    catalog: DependencyCatalog
+  ) {
+    for (const path of [target, declaration]) {
+      if (path.includes('/node_modules/') || canonical(path) !== path)
+        return false;
+      if (catalog.owner && !inside(catalog.owner, path)) return false;
+      for (const dir of ancestors(dirname(path))) {
+        if (dir === catalog.owner || dir === dirname(file)) break;
+        const pkg = catalog.store.read(dir, join(dir, 'package.json'));
+        if (pkg.status !== 'absent') return false;
+      }
+    }
+    const resolved = await this.resolveEntry(program, file, specifier);
+    return resolved === target;
+  }
+
+  private async resolveEntry(
+    program: Program,
+    file: string,
+    specifier: string
+  ) {
+    const mode = await registrationImportMode(program, file);
     if (mode !== ModuleKind.ESNext) return;
     const resolver = await this.api.createModuleResolver(
       program.getProject().parsedCommandLine.options as RawCompilerOptions
     );
     try {
       const answer = await resolver.resolveModuleName(
-        entry.specifier,
+        specifier,
         dirname(file),
         mode
       );
       const name = answer.resolvedModule?.resolvedFileName;
       if (!name) return;
-      const path = canonical(name);
-      if (
-        !path ||
-        (path !== entry.runtime &&
-          path !== entry.declaration &&
-          !entry.types.modules.has(path))
-      )
-        return;
-      if (!catalog.current(this.overlays)) return;
-      return {
-        specifier: entry.specifier,
-        evidence: kind,
-        revision: catalog.revision(program, file, tag),
-      };
+      return canonical(name);
     } finally {
       await resolver.dispose();
     }

@@ -27,17 +27,46 @@ function relevant(target: RouteTarget | undefined, request: string) {
   );
 }
 
-function uncertain(node: Node, target?: RouteTarget): boolean {
-  return (
-    (isCallExpression(node) &&
-      (node.expression.kind === SyntaxKind.ImportKeyword ||
-        node.expression.getText() === 'require') &&
-      (!target ||
-        (node.arguments[0] &&
-          isStringLiteralLikeNode(node.arguments[0]) &&
-          relevant(target, node.arguments[0].text)))) ||
-    !!node.forEachChild((child) => uncertain(child, target) || undefined)
+function uncertain(
+  node: Node,
+  target: RouteTarget | undefined,
+  argumentsToCheck: Node[]
+): boolean {
+  if (
+    isCallExpression(node) &&
+    (node.expression.kind === SyntaxKind.ImportKeyword ||
+      node.expression.getText() === 'require')
+  ) {
+    if (!target) return true;
+    const argument = node.arguments[0];
+    if (argument) {
+      if (!isStringLiteralLikeNode(argument)) argumentsToCheck.push(argument);
+      else if (relevant(target, argument.text)) return true;
+    }
+  }
+  return !!node.forEachChild(
+    (child) => uncertain(child, target, argumentsToCheck) || undefined
   );
+}
+
+async function mayLoadProvider(
+  checks: BindingContext,
+  target: RouteTarget,
+  nodes: Node[]
+) {
+  const types = await checks.checker.getTypeAtLocation(nodes);
+  checks.assertCurrent();
+  for (const type of types) {
+    const choices = type.isUnionType() ? await type.getTypes() : [type];
+    if (
+      choices.some(
+        (choice) =>
+          choice.isStringLiteralType() && relevant(target, choice.value)
+      )
+    )
+      return true;
+  }
+  return false;
 }
 
 export async function reachability(
@@ -48,6 +77,7 @@ export async function reachability(
 ) {
   const visited = new Set<string>();
   const pending = [source];
+  const argumentsToCheck: Node[] = [];
   let incomplete = false;
 
   for (const file of pending) {
@@ -56,7 +86,7 @@ export async function reachability(
     }
 
     visited.add(file.fileName);
-    if (uncertain(file, target)) {
+    if (!incomplete && uncertain(file, target, argumentsToCheck)) {
       incomplete = true;
     }
 
@@ -158,5 +188,11 @@ export async function reachability(
     }
   }
 
+  // Only a selected package route needs type evidence. A wide string alone
+  // cannot identify the provider, so generic loaders keep their suggestions.
+  if (!incomplete && target && argumentsToCheck.length) {
+    incomplete = await mayLoadProvider(checks, target, argumentsToCheck);
+    checks.assertCurrent();
+  }
   return {visited, incomplete};
 }

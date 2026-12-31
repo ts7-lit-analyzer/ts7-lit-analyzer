@@ -28,6 +28,7 @@ export const rule = defineRule({
         }
 
         const paths = new Set<string>();
+        let localSite: number | undefined;
 
         const dependencies = tag.includes('-')
           ? await context.checks.dependencies()
@@ -49,6 +50,8 @@ export const rule = defineRule({
 
           const node = nodeAt(source, registration.range);
           if (node && (isCallExpression(node) || isDecorator(node))) {
+            if (localSite !== undefined && localSite !== node.pos) return;
+            localSite = node.pos;
             paths.add(source.fileName);
           }
         }
@@ -56,6 +59,7 @@ export const rule = defineRule({
         const registrations = external.filter(
           (item) => item.kind === 'registration'
         );
+        if (registrations.length > 1) return;
         const externalOnly = !paths.size;
         for (const candidate of registrations) paths.add(candidate.site);
         const [target] = paths;

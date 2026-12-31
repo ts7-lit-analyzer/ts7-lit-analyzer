@@ -45,11 +45,32 @@ customElements.define('${tag}', ${name});`
   );
   await writeFile(join(ui, 'panel.d.ts'), 'export declare class Panel {}');
   await writeFile(
+    join(ui, 'custom-elements.json'),
+    JSON.stringify({
+      schemaVersion: '1.0.0',
+      modules: [
+        {
+          kind: 'javascript-module',
+          path: 'panel.js',
+          declarations: [
+            {
+              kind: 'class',
+              name: 'Panel',
+              customElement: true,
+              tagName: 'ui-panel',
+            },
+          ],
+        },
+      ],
+    })
+  );
+  await writeFile(
     join(ui, 'package.json'),
     JSON.stringify({
       name: '@example/ui',
       version: '1.0.0',
       type: 'module',
+      customElements: './custom-elements.json',
       exports: entries,
     })
   );
