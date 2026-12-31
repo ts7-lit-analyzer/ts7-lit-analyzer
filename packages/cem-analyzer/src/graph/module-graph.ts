@@ -178,7 +178,7 @@ export function usageKey({
   ]);
 }
 
-function nodeResolution({module, moduleResolution}: RawCompilerOptions) {
+export function nodeResolution({module, moduleResolution}: RawCompilerOptions) {
   if (moduleResolution !== undefined)
     return (
       moduleResolution === ModuleResolutionKind.Node16 ||

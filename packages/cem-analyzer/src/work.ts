@@ -1,5 +1,6 @@
-import type {Program} from 'typescript/async';
+import type {ModuleKind, Program} from 'typescript/async';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {dirname} from 'node:path';
 
 const counters = [
   'acquisitions',
@@ -107,9 +108,36 @@ export function readProgramSource(program: Program, path: string) {
   return program.getSourceFile(path);
 }
 
-export function readProgramMetadata(program: Program, path: string) {
+// Membership and edit checks already obtain the consumer's module format.
+// The same source can have different formats in different program snapshots.
+const formats = new WeakMap<Program, Map<string, ModuleKind>>();
+
+// Plain TS and JS siblings share a Node package scope. Explicit .cts/.mts
+// and .cjs/.mjs formats must never affect that scope.
+function formatKey(path: string) {
+  return /\.[jt]sx?$/.test(path) ? dirname(path) : path;
+}
+
+export async function readProgramMetadata(program: Program, path: string) {
   countWork('metadataChecks');
-  return program.getSourceFileMetadata(path);
+  const metadata = await program.getSourceFileMetadata(path);
+  if (
+    metadata &&
+    !metadata.isDefaultLibrary &&
+    !metadata.isFromExternalLibrary
+  ) {
+    let files = formats.get(program);
+    if (!files) formats.set(program, (files = new Map()));
+    files.set(formatKey(path), metadata.impliedNodeFormat);
+  }
+  return metadata;
+}
+
+export async function readProgramFormat(program: Program, path: string) {
+  return (
+    formats.get(program)?.get(formatKey(path)) ??
+    (await readProgramMetadata(program, path))?.impliedNodeFormat
+  );
 }
 
 export function checkConsumer(path: string): void {

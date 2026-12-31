@@ -77,6 +77,7 @@ function parseManifest(
   const exports = new Map<string, Set<string>>();
   const aliases = new Map<string, Map<string, Set<string>>>();
   const definitions = new Map<string, Set<string>>();
+  const definitionSites = new Map<string, Set<string>>();
   function define(module: string, name: string, tag: unknown) {
     if (typeof tag !== 'string' || !tag.includes('-') || /[\s<>]/.test(tag))
       return;
@@ -126,6 +127,11 @@ function parseManifest(
         if (!target) continue;
         if (item.kind === 'custom-element-definition') {
           define(target, ref.name, item.name);
+          if (typeof item.name === 'string') {
+            const sites = definitionSites.get(item.name) ?? new Set<string>();
+            sites.add(id);
+            definitionSites.set(item.name, sites);
+          }
           if (includeExports) {
             const reachable = exports.get(id) ?? new Set<string>();
             reachable.add(target + '#' + ref.name);
@@ -163,6 +169,7 @@ function parseManifest(
     root,
     packageName: name,
     registrations,
+    definitionSites,
   };
 }
 

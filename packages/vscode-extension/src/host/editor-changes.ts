@@ -18,6 +18,7 @@ import {sameInputs} from './project-inputs.js';
 export interface PublishedEvidence {
   fileName: string;
   sourceLength: number;
+  dependencyLimits?: NonNullable<TemplateAnalysisResult['dependencyLimits']>;
   issues: TemplateAnalysisResult['issues'];
   diagnostics: TemplateAnalysisResult['diagnostics'];
   segments: SourceRange[];
@@ -197,6 +198,7 @@ export function publishedEvidence(
     fileName: result.fileName,
     sourceLength: source.length,
     ...(folds.length && {folds}),
+    ...(result.dependencyLimits && {dependencyLimits: result.dependencyLimits}),
     issues: result.issues,
     diagnostics: result.diagnostics,
     templates: [

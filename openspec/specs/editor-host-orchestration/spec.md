@@ -1327,3 +1327,68 @@ For a current analysis that exhausts source synchronization retries, the VS Code
 - **WHEN** the user dismisses the warning
 - **THEN** the host takes no action
 - **AND** failures of either action cannot trigger an automatic restart or replace analysis results
+
+### Requirement: Publish dependency names after ordinary discovery
+
+The editor host SHALL keep document-scoped startup preload unchanged and schedule bounded dependency indexing after ordinary discovery for eligible active consumers. It MUST reject cancelled or obsolete results and bring affected consumers to the same settled diagnostics as shared analysis of the same inputs.
+
+#### Scenario: An unused dependency is discovered after startup
+
+- **WHEN** a restored document uses a tag from an unimported dependency and the first discovery commit is pending
+- **THEN** startup preload remains limited to the accepted document scope and no extra project or hidden editor is opened
+- **AND** while external evidence is pending, independently known suggestions remain available and no definitive absence is attributed to the pending lookup
+- **AND** publication rechecks the affected document without requiring a keystroke
+
+#### Scenario: The package changes under an unchanged consumer
+
+- **WHEN** a manifest appears or disappears, an export redirects, a declaration or runtime registration changes, or an installation is replaced
+- **THEN** affected names, routes and diagnostics are refreshed, including previously negative lookups
+- **AND** a superseded request cannot restore old facts even if the package version and consumer text stayed the same
+
+#### Scenario: Repeated requests and independent projects
+
+- **WHEN** an unchanged consumer requests the same prefix repeatedly while another project changes
+- **THEN** the host reuses valid results without repeating a package scan per request or resolving every possible import
+- **AND** eviction or disconnection prevents publication from the retired project
+
+### Requirement: Validate registration imports at the action boundary
+
+The host SHALL validate a selected completion import after native acceptance and immediately before insertion and a Quick Fix again immediately before application. Both require the original document lifetime, project ownership, current registration evidence, consumer reachability and a safe insertion boundary. The host MUST preserve existing freshness checks for completion lists and unrelated requests.
+
+#### Scenario: The consumer version advances during resolution
+
+- **WHEN** the current text at the same opening-tag anchor still identifies the complete accepted name and the user may have typed attributes
+- **THEN** a change of document version or program snapshot alone does not disqualify the completion import
+- **AND** the host verifies current context, route and edit before application, omitting the import if it cannot establish compatibility
+
+#### Scenario: The context becomes unsafe
+
+- **WHEN** the anchor shifts ambiguously, the name becomes incompatible, the editor loses ownership, the document closes or reopens, or the project or connection changes before application
+- **THEN** the old request contributes no import and cannot transfer to another matching tag
+
+#### Scenario: A provider changes before resolution finishes
+
+- **WHEN** a provider, class, evidence kind, installation or contributing export changes incompatibly before application, even with unchanged specifier spelling
+- **THEN** the old item receives no import and a new request can use the current route
+
+#### Scenario: An export changes after a resolved item was returned
+
+- **WHEN** a package redirects or removes an export after the editor receives preview details
+- **THEN** a fresh request after synchronization agrees with clean analysis and the host sends no independent corrective write
+- **AND** the old command cannot apply the obsolete route
+
+#### Scenario: Cancellation, deferral and recovery
+
+- **WHEN** the command is invalidated before application, a consumer is deferred under the save policy or only provisional results are available
+- **THEN** the request cannot supply an import or force deferred analysis
+- **AND** a fresh eligible request can succeed after recovery
+
+#### Scenario: A Quick Fix becomes stale
+
+- **WHEN** the document version, project, registration, installation or route inputs change after action publication, or the single-use handle is replayed
+- **THEN** the old fix cannot edit the document even if the specifier spelling is unchanged
+
+#### Scenario: The diagnostic disappears
+
+- **WHEN** the matching finding is withdrawn between Quick Fix publication and application
+- **THEN** the fix cannot edit the document even if the same import remains eligible for completion

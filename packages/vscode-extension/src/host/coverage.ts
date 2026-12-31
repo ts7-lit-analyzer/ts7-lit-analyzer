@@ -11,6 +11,7 @@ interface CoverageGroup {
 }
 
 export interface CoverageSummary {
+  limits: ReadonlyMap<string, boolean>;
   discovery: ReadonlyMap<string, CoverageGroup>;
   analysis: ReadonlyMap<string, CoverageGroup>;
   verboseSession: symbol | undefined;
@@ -35,7 +36,11 @@ export function reportCoverage(
   projectKey: string,
   previous: CoverageSummary | undefined,
   view: Pick<RegistryView, 'issues' | 'observedImporters'>,
-  results: readonly Pick<TemplateAnalysisResult, 'issues' | 'fileName'>[]
+  results: readonly Pick<
+    TemplateAnalysisResult,
+    'issues' | 'fileName' | 'dependencyLimits'
+  >[],
+  alert?: (message: string) => void
 ): CoverageSummary {
   const {verboseSession} = logger;
 
@@ -95,7 +100,33 @@ export function reportCoverage(
     return current;
   }
 
+  const limits = new Map<string, boolean>();
+  const truncated: string[] = [];
+  for (const result of results) {
+    for (const limit of result.dependencyLimits ?? []) {
+      const {provider, paths} = limit;
+      if (
+        limits.get(provider) === true ||
+        limits.get(provider) === limit.truncated
+      )
+        continue;
+      limits.set(provider, limit.truncated);
+      if (previous?.limits.get(provider) === limit.truncated) continue;
+      logger.normal('dependencyIndex.size', {
+        projectKey,
+        provider,
+        paths,
+        truncated: limit.truncated,
+      });
+      if (limit.truncated) truncated.push(provider);
+    }
+  }
+  if (truncated.length)
+    alert?.(
+      `Lit diagnostics may be incomplete. The dependency index reached its path limit for ${truncated.join(', ')}. See TypeScript 7 Lit Analyzer in Output.`
+    );
   return {
+    limits,
     discovery: report(
       'discovery',
       view.issues.map((issue) => evidence(issue))

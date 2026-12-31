@@ -10,6 +10,35 @@ import {API, ModuleKind, Snapshot} from 'typescript/async';
 import {collectSupplementary} from '../dist/recovery/program.js';
 import {createFragment} from '../dist/strategies/abstract.js';
 
+import {syntax, valueExport} from '../dist/recovery/syntax.js';
+import {forwardedName} from '../dist/recovery/forwarding.js';
+
+test('recovery retains aliases, erased bindings and strict forwarding checks', async () => {
+  const api = new API({cwd: process.cwd(), runExternalCode: false});
+  try {
+    const lease = await api.createSourceFile(
+      '/virtual/index.ts',
+      `
+ export { Local as Widget, Data };
+ import { Button as Local, type Data } from './button.js';
+ export type * from './extra.js';
+ `
+    );
+    try {
+      const info = syntax(lease.sourceFile, []);
+      assert.equal(valueExport(info, 'Widget')?.name, 'Button');
+      assert.equal(valueExport(info, 'Widget')?.from, './button.js');
+      assert.equal(valueExport(info, 'Data'), undefined);
+      assert.deepEqual(info.stars, ['./extra.js']);
+      assert.equal(forwardedName(info, './button.js'), undefined);
+    } finally {
+      await lease.dispose();
+    }
+  } finally {
+    await api.close();
+  }
+});
+
 test('recovery has no transitive imports of framework implementations', async () => {
   const cwd = resolve(import.meta.dirname, '..');
   const api = new API({cwd, runExternalCode: false});

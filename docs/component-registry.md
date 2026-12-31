@@ -10,6 +10,16 @@ A component can come from another file or an installed dependency. Including it 
 
 For a full index, call `collect` on an eager session. In a lazy session, start with `collectScope` to index the selected files and their dependencies. Calling `collect` alone returns the current view without expanding that scope.
 
+## Tags outside the TypeScript program
+
+Tag completion also checks installed direct dependencies of the consumer, including development, optional and peer dependencies. It reads package metadata, manifests, declarations and supported registration syntax without adding program roots. A declaration or manifest can supply a name. Members and navigation still require ordinary discovery after a real import. The CLI and editor recognize an otherwise unknown external tag for diagnostics only with supported runtime registration evidence.
+
+A public import route requires a unique provider and entry under the consumer's conditions. An entry can register the tag directly, declare its own CEM definition, or export the same class at runtime and reach its registration or definition. Named re-exports, aliases and unambiguous star exports preserve identity. Importing another component for side effects can make it reachable, but does not make the importer a candidate for that component. A side-effect-only barrel needs its own explicit CEM definition.
+
+For registration and CEM evidence the index considers concrete exports. It does not expand patterns. A pattern targeting the component, competing routes, truncation or uncertainty about an import from the same provider can prevent a suggestion from carrying a route. Only the declaring package can supply the import. The consumer may already load the component incidentally through a different package. That intermediary cannot replace or veto the direct route. This can miss a hidden transitive import or an alternative barrel behind a pattern. The missing-import diagnostic still requires a complete reachability check. Inference from a global tag map requires full enumeration and a complete graph and is labelled separately.
+
+Each installed package has its own path budget for this lookup. At 1024 distinct attempted paths the hosts report a size notice and indexing continues. An attempt beyond 4096 stops further reads for that package and reports incomplete coverage. Missing paths count and repeated requests for the same path count once. File size and total byte guards still apply. The CLI writes size notices to stderr separately from rule warning totals. Use `--fail-on-incomplete` to fail a check on incomplete coverage.
+
 ## Query discovery directly
 
 Import the view and lookup functions from `@ts7-lit-analyzer/cem-analyzer` to build an index without loading the Lit analyzer. This example starts a consumer session in the project directory and checks an installed component.

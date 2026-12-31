@@ -212,6 +212,7 @@ export async function openRegistry(
   parse: SourceParser,
   beforeDispose?: () => Promise<void>
 ): Promise<RegistrySession> {
+  context.dependencyTags.options = options.metadata ?? {};
   const engine = await createEmbeddedDiscovery(options, context);
   const session = new RegistrySessionImpl(
     engine,

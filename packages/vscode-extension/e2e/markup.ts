@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {resolve} from 'node:path';
+import {readFile, writeFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {MarkupCompletion} from '@ts7-lit-analyzer/analyzer-core';
 import * as vscode from 'vscode';
@@ -49,6 +51,124 @@ export async function run() {
     return result.items.filter(
       (item) => item.range && typeof item.insertText === 'string'
     );
+  }
+  const external = (await list('external <ui-')).filter((item) =>
+    completionLabel(item).startsWith('ui-')
+  );
+  const panel = external.find((item) => completionLabel(item) === 'ui-panel');
+  assert.ok(panel && typeof panel.label !== 'string');
+  assert.equal(panel.label.description, '@example/ui');
+  assert.ok(!panel.label.detail);
+  assert.ok(!panel.command);
+  const button = external.find((item) => completionLabel(item) === 'ui-button');
+  assert.ok(button && typeof button.label !== 'string');
+  assert.equal(button.label.description, '@example/ui');
+  assert.equal(button.insertText, 'ui-button');
+  assert.ok(button.command);
+  assert.ok(!button.additionalTextEdits?.length);
+  assert.equal(
+    external.filter((item) => completionLabel(item) === 'ui-icon').length,
+    1
+  );
+  await verifyDependency();
+  async function verifyDependency() {
+    const implementation = resolve(
+      folder!.uri.fsPath,
+      'installed/ui/button.js'
+    );
+    const registration = await readFile(implementation, 'utf8');
+    const original = doc.getText();
+    const version = doc.version;
+    async function checkButton(expected?: string) {
+      const tag = 'ui-button';
+      await until('button diagnostics ' + expected, () => {
+        const issues = findings(doc);
+        return (
+          issues.some(
+            (issue) =>
+              doc.getText(issue.range) === 'ui-buton' &&
+              issue.code === 'no-unknown-tag-name'
+          ) &&
+          issues.find((issue) => doc.getText(issue.range) === tag)?.code ===
+            expected
+        );
+      });
+      await host.orchestration.idle();
+      const cli = spawnSync(
+        'node',
+        [
+          resolve(import.meta.dirname, '../../analyzer-cli/dist/bin.js'),
+          '--no-color',
+          '--format',
+          'list',
+          doc.fileName,
+        ],
+        {cwd: folder!.uri.fsPath, encoding: 'utf8'}
+      );
+      assert.ifError(cli.error);
+      assert.ok(cli.status === 0 || cli.status === 1, cli.stderr);
+      const lines = cli.stdout
+        .split('\n')
+        .filter(
+          (line) =>
+            line.includes('<ui-button>') &&
+            /no-(unknown-tag-name|missing-import)/.test(line)
+        );
+      if (expected)
+        assert.ok(
+          lines.some((line) => line.includes(expected)),
+          cli.stdout
+        );
+      else assert.deepEqual(lines, []);
+    }
+    async function detail() {
+      const result = await execute<vscode.CompletionList>(
+        'vscode.executeCompletionItemProvider',
+        doc.uri,
+        at('external <ui-'),
+        undefined,
+        300
+      );
+      return result.items.find((item) => completionLabel(item) === 'ui-button')
+        ?.detail;
+    }
+    await checkButton('no-missing-import');
+    assert.equal(await detail(), '@example/ui/button.js');
+    await writeFile(implementation, 'bootstrap()');
+    await checkButton('no-unknown-tag-name');
+    const inferred = (await list('external <ui-')).find(
+      (item) => completionLabel(item) === 'ui-button'
+    );
+    assert.ok(inferred && typeof inferred.label !== 'string');
+    assert.equal(inferred.label.detail?.trim(), '(inferred from types)');
+    assert.equal(await detail(), '@example/ui/button.js (inferred from types)');
+    await writeFile(implementation, registration);
+    await checkButton('no-missing-import');
+    assert.equal(doc.version, version);
+    const members = async () =>
+      (await list('member <ui-button .act')).some(
+        (item) => completionLabel(item) === 'active'
+      );
+    assert.ok(!(await members()));
+    async function replace(text: string) {
+      const change = new vscode.WorkspaceEdit();
+      change.replace(
+        doc.uri,
+        new vscode.Range(
+          doc.positionAt(0),
+          doc.positionAt(doc.getText().length)
+        ),
+        text
+      );
+      assert.ok(await vscode.workspace.applyEdit(change));
+      assert.ok(await doc.save());
+    }
+    await replace("import '@example/ui/button.js';\n" + original);
+    await checkButton();
+    assert.ok(await members());
+    await replace(original);
+    await checkButton('no-missing-import');
+    assert.ok(!(await members()));
   }
   async function inspect() {
     for (const prefix of ['opening <', 'inside <', 'ending <']) {
@@ -460,6 +580,16 @@ export async function run() {
       if (doc.getText() !== before) break;
     }
     await until('accepted ' + prefix, () => doc.getText() !== before);
+    if (insert === 'x-card') {
+      await until('local registration', () =>
+        doc.getText().includes("import './card.js';")
+      );
+      await until(
+        'published registration import',
+        () => version === doc.version
+      );
+      await execute('undo');
+    }
     assert.equal(
       doc.getText(),
       before.slice(0, end - typed.length) + insert + before.slice(end),
@@ -558,13 +688,14 @@ async function verifyTyping(
   const doc = editor.document;
   const execute = vscode.commands.executeCommand;
   const coordinator = host.testing.coordinator();
-  const original = coordinator.feature.bind(coordinator);
+  const original = coordinator.completion.bind(coordinator);
   const before = doc.getText();
   const start = doc.offsetAt(cursor);
   for (const [prefix, name] of [
     ['di', 'div'],
     ['bu', 'button'],
     ['x-ca', 'x-card'],
+    ['ui-b', 'ui-button'],
     ['di', undefined],
   ] as const) {
     await execute('hideSuggestWidget');
@@ -574,12 +705,15 @@ async function verifyTyping(
     const release = Promise.withResolvers<void>();
     let pending = false;
     let continuation: AbortSignal | undefined;
-    coordinator.feature = async (...args) => {
+    coordinator.completion = async (...args) => {
       if (
         args[0].fsPath === doc.fileName &&
+        !args[5] &&
+        args[2] >= start + 1 &&
+        args[2] <= start + 1 + prefix.length &&
         (!pending || !name || prefix === 'bu')
       ) {
-        if (pending) continuation = args[2];
+        if (pending) continuation = args[3];
         pending = true;
         await release.promise;
       }
@@ -611,7 +745,7 @@ async function verifyTyping(
         await execute('cursorRight');
       }
     } finally {
-      coordinator.feature = original;
+      coordinator.completion = original;
       release.resolve();
     }
     await delay(800);
@@ -622,6 +756,13 @@ async function verifyTyping(
     }
     await execute('acceptSelectedSuggestion');
     await delay(150);
+    if (name === 'x-card' || name === 'ui-button') {
+      const path = name === 'x-card' ? './card.js' : '@example/ui/button.js';
+      await until('automatic import ' + path, () =>
+        doc.getText().includes("import '" + path + "';")
+      );
+      await execute('undo');
+    }
     assert.equal(
       doc.getText(),
       before.slice(0, start) + '<' + (name ?? prefix) + before.slice(start),
@@ -700,6 +841,7 @@ async function verifyOpeningHandoff(
   for (const [prefix, name, pause] of [
     ['bu', 'button'],
     ['x-ca', 'x-card'],
+    ['ui-b', 'ui-button'],
     ['bu', 'button', true],
   ] as [string, string, boolean?][]) {
     const entered = Promise.withResolvers<void>();

@@ -96,6 +96,12 @@ export interface ServerProject {
   ): Promise<
     StylesheetPartResult & {severity: 'warning' | 'error' | undefined}
   >;
+  /** Valid while the host observes all committed inputs without gaps. */
+  observeDependencyTags?(signal: AbortSignal): void;
+  prepareDependencyTags?(
+    files: readonly string[],
+    signal: AbortSignal
+  ): Promise<void>;
   /** Changes with the committed lease, independently of lazy enrichment. */
   inputs(): ServerProjectInputs | undefined;
   /** A fresh native config parse can veto the accepted membership but never supply edits. */

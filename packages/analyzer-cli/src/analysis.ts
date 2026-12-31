@@ -75,10 +75,20 @@ export async function analyzeSelection(
       await registry.collectScope(files, {projectSourcesOnly: true});
     }
 
+    const warned = new Set<string>();
     for (const batch of batches) {
       const results = await session.analyzeFiles(batch);
       for (const result of results) {
         log('verbose', 'Checked ' + result.fileName);
+        for (const {provider, paths, truncated} of result.dependencyLimits ??
+          []) {
+          if (warned.has(provider)) continue;
+          warned.add(provider);
+          console.error(
+            `[warn] Large dependency index for ${provider} (${paths} paths).` +
+              (truncated ? ' Diagnostics may be incomplete.' : '')
+          );
+        }
         report.fileCount++;
         for (const diagnostic of result.diagnostics) {
           if (diagnostic.severity === 'error') {

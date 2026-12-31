@@ -29,7 +29,7 @@ import {reportCoverage} from './coverage.js';
 import type {EditorWork} from './work.js';
 import {observeEdit, publishedEvidence, transition} from './editor-changes.js';
 import {isSupported, type TrackedDocument} from './documents.js';
-import {Uri, workspace} from 'vscode';
+import {Uri, workspace, window} from 'vscode';
 import type {CoordinatorLogger} from './logging.js';
 import type {ProjectRuntime} from './project-runtime.js';
 import type {AnalysisRun, RunAcceptance} from './run-acceptance.js';
@@ -393,7 +393,10 @@ export class ServerAnalysis {
       runtime.association.key,
       runtime.coverage,
       view,
-      [...published.values()]
+      [...published.values()],
+      (message) => {
+        void window.showWarningMessage(message);
+      }
     );
     return outcome.status;
   }
@@ -678,6 +681,17 @@ export class ServerAnalysis {
       );
       try {
         if (signal.aborted) return;
+        // A verified local edit retains the previous subscription without a gap.
+        if (
+          edit &&
+          runtime.watches &&
+          resident === project &&
+          transition(project.inputs(), edit)?.stableInputs
+        ) {
+          project.observeDependencyTags?.(signal);
+        }
+        await project.prepareDependencyTags?.(files, signal);
+        if (signal.aborted) return;
         const committed = project.inputs();
         const change = edit && transition(committed, edit);
         const stable =
@@ -688,6 +702,7 @@ export class ServerAnalysis {
           committed?.ruleProfile?.key === runtime.acceptedProfileKey;
         if (committed && !stable) watch(committed);
         if (!this.admitInputs(run, committed)) return;
+        if (this.watches && committed) project.observeDependencyTags?.(signal);
         // A resident's program has already changed. Own its observation
         // now, even when a new keystroke later cancels this rule pass.
         if (resident && !stable) transfer();

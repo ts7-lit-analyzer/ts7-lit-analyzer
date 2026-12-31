@@ -27,6 +27,7 @@ import {
   type TextDocument,
 } from 'vscode';
 import {possibleTagRename} from '@ts7-lit-analyzer/analyzer-core';
+import {RegistrationImports} from './registration-imports.js';
 import {TagRenames} from './tag-renames.js';
 import {NameContinuation} from './name-continuation.js';
 import {MarkupFolding} from './markup-folding.js';
@@ -91,6 +92,7 @@ function renderHover(document: TextDocument, hover: MarkupHover) {
 }
 
 function completions(
+  imports: RegistrationImports,
   document: TextDocument,
   items: readonly MarkupCompletion[]
 ) {
@@ -98,6 +100,15 @@ function completions(
   return items.map((item, index) => {
     // VS Code discards suggestions with a blank label.
     const completion = new CompletionItem(item.label || '""', kinds[item.kind]);
+    if (item.dependency) {
+      completion.label = {
+        label: item.label,
+        description: item.dependency.source,
+      };
+      if (item.registration?.inferred)
+        completion.label.detail = ' (inferred from types)';
+    }
+    imports.attach(document, item, completion);
     if (item.componentEvent) {
       const {tagName, documentedType} = item.componentEvent;
       const type = (item.typeText ?? documentedType)
@@ -170,6 +181,7 @@ function renderDiagnostic(
 export class LitProviders implements Publication, Disposable {
   readonly folding: MarkupFolding;
   readonly actions: MarkupQuickFixes;
+  readonly imports: RegistrationImports;
   readonly renames: TagRenames;
   private renameRegistration: Disposable;
   private connectedBefore = false;
@@ -184,6 +196,7 @@ export class LitProviders implements Publication, Disposable {
     current: () => EditorAnalysisCoordinator | undefined,
     logger?: CoordinatorLogger
   ) {
+    const imports = (this.imports = new RegistrationImports(current));
     const startup = (this.startup = new FeatureStartup(current));
     // Wait only on the cold path. Attach the total time to the eventual
     // request, including a cancellation before a coordinator was available.
@@ -466,6 +479,7 @@ export class LitProviders implements Publication, Disposable {
       languages.registerCompletionItemProvider(
         selector,
         {
+          resolveCompletionItem: (item, token) => imports.resolve(item, token),
           async provideCompletionItems(document, position, token, context) {
             if (
               context.triggerCharacter === '/' &&
@@ -489,7 +503,7 @@ export class LitProviders implements Publication, Disposable {
               initial.current() &&
               !token.isCancellationRequested
             )
-              return completions(document, initial.items);
+              return completions(imports, document, initial.items);
             const {owner, wait} = currentRequest;
             if (
               token.isCancellationRequested ||
@@ -522,7 +536,7 @@ export class LitProviders implements Publication, Disposable {
                 trace.finish(ready.length ? 'returned' : 'empty', ready.length);
               }
               continuation.offered(document, offset, ready);
-              return completions(document, ready);
+              return completions(imports, document, ready);
             }
             const finish =
               context.triggerCharacter === '<'
@@ -548,7 +562,7 @@ export class LitProviders implements Publication, Disposable {
                   answer?.valid()
                 ) {
                   continuation.offered(document, offset, answer.items);
-                  return completions(document, answer.items);
+                  return completions(imports, document, answer.items);
                 }
                 return undefined;
               } finally {

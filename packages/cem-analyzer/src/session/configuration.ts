@@ -6,7 +6,6 @@ import {createFileSystemLayer} from 'typescript/fs';
 import {
   API,
   ModuleKind,
-  ModuleResolutionKind,
   type CreateProgramOptions,
   type Project,
   type RawCompilerOptions,
@@ -170,7 +169,6 @@ function deriveCompilerOptions(
     strict: true,
     target: ScriptTarget.ESNext,
     module: ModuleKind.NodeNext,
-    moduleResolution: ModuleResolutionKind.NodeNext,
     types: [],
     skipLibCheck: true,
     ...options,

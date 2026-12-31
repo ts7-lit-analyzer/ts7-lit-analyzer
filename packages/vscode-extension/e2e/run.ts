@@ -26,7 +26,9 @@ const tagRename = process.argv.includes('--rename');
 const closing = process.argv.includes('--closing');
 const folding = process.argv.includes('--folding');
 const formatting = process.argv.includes('--formatting');
-const markup = process.argv.includes('--markup');
+const registrations = process.argv.includes('--registration-probe');
+const archive = registrations ? process.env.LIT_REGISTRATION_VSIX : undefined;
+const markup = registrations || process.argv.includes('--markup');
 const matrix = process.argv.includes('--matrix');
 const consumers = matrix || process.argv.includes('--consumers');
 const isolation = process.argv.includes('--isolation');
@@ -321,6 +323,14 @@ try {
     if (markup) {
       const {markupFixture} = await import('../test/helpers/markup-fixture.js');
       await markupFixture(workspace);
+      if (registrations) {
+        const config = join(workspace, 'tsconfig.json');
+        const settings = JSON.parse(await readFile(config, 'utf8'));
+        settings.compilerOptions.plugins[0].htmlTemplateTags = ['renderHtml'];
+        await writeFile(config, JSON.stringify(settings));
+        const path = join(workspace, 'markup.ts');
+        await writeFile(path, '\uFEFF' + (await readFile(path, 'utf8')));
+      }
     }
     if (consumers) {
       const declarations = matrix
@@ -431,7 +441,7 @@ try {
       await rename(workspace, target);
     }
   }
-  await installExtensions(root, native);
+  await installExtensions(root, native, archive);
   const sdks =
     providers || process.argv.includes('--workspace')
       ? [false]
@@ -480,7 +490,7 @@ try {
         `--user-data-dir=${userData}`,
         extensionsFlag,
       ]),
-      extensionDevelopmentPath: providers ? extensionRoot : driver,
+      extensionDevelopmentPath: providers && !archive ? extensionRoot : driver,
       extensionTestsPath: join(
         import.meta.dirname,
         formatting
@@ -492,7 +502,9 @@ try {
               : closing
                 ? 'closing.ts'
                 : markup
-                  ? 'markup.ts'
+                  ? registrations
+                    ? 'registration-probe.ts'
+                    : 'markup.ts'
                   : consumers
                     ? '../../../tests/performance/editor/consumers.ts'
                     : selective

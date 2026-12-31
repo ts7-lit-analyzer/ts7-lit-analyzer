@@ -4,6 +4,7 @@ import type {
   SourceRange,
 } from '@ts7-lit-analyzer/analyzer-core';
 import {
+  CancellationTokenSource,
   CodeAction,
   CodeActionKind,
   Range,
@@ -25,6 +26,7 @@ interface IssuedAction {
   document: TextDocument;
   current: () => boolean;
   edits: MarkupCodeAction['edits'];
+  registration?: {action: MarkupCodeAction; diagnostic: Diagnostic};
 }
 
 type Query = (
@@ -138,7 +140,14 @@ export class MarkupQuickFixes implements CodeActionProvider {
           this.issued.delete(this.issued.keys().next().value!);
         }
 
-        this.issued.set(id, {document, current, edits: action.edits});
+        this.issued.set(id, {
+          document,
+          current,
+          edits: action.edits,
+          ...(action.registrationRevision && {
+            registration: {action, diagnostic},
+          }),
+        });
         const item = new CodeAction(action.title, CodeActionKind.QuickFix);
         item.diagnostics = [diagnostic];
         item.command = {
@@ -174,7 +183,48 @@ export class MarkupQuickFixes implements CodeActionProvider {
       return;
     }
 
+    if (action.registration)
+      return this.recheck(editor, action, action.registration);
     return this.apply(editor, action);
+  }
+
+  private async recheck(
+    editor: TextEditor,
+    issued: IssuedAction,
+    {action, diagnostic}: NonNullable<IssuedAction['registration']>
+  ) {
+    const source = new CancellationTokenSource();
+    let applied: Thenable<boolean> | undefined;
+    try {
+      await this.query(
+        issued.document,
+        source.token,
+        action.range,
+        (actions) => {
+          const current = actions.find(
+            (candidate) =>
+              candidate.source === action.source &&
+              candidate.range.start === action.range.start &&
+              candidate.range.end === action.range.end &&
+              candidate.registrationRevision === action.registrationRevision &&
+              candidate.title === action.title
+          );
+          if (
+            current &&
+            this.diagnostics
+              .get(issued.document.uri)
+              ?.some((d) => matches(d, diagnostic)) &&
+            issued.current()
+          ) {
+            applied = this.apply(editor, {...issued, edits: current.edits});
+          }
+          return [];
+        }
+      );
+      return applied;
+    } finally {
+      source.dispose();
+    }
   }
 
   private apply(editor: TextEditor, action: IssuedAction) {

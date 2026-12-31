@@ -6,7 +6,10 @@ import {
 } from '../graph/module-graph.js';
 import {json, local, object, type Artifacts} from './artifacts.js';
 
-function select(value: unknown, conditions: Set<string>): string | undefined {
+export function select(
+  value: unknown,
+  conditions: Set<string>
+): string | undefined {
   if (typeof value === 'string') return value;
   if (object(value)) {
     for (const [key, entry] of Object.entries(value)) {

@@ -1,3 +1,4 @@
+import type {DependencyLimit} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {mapFiles} from '../settle-all.js';
 import {
   readProgramSource,
@@ -105,6 +106,7 @@ export interface TemplateAnalysisResult {
   fileName: string;
   diagnostics: readonly AnalyzerDiagnostic[];
   issues: readonly AnalysisIssue[];
+  dependencyLimits?: readonly DependencyLimit[];
   documents: readonly LitTemplateDocument[];
   cssDocuments: readonly CssTemplateDocument[];
 }
@@ -146,7 +148,7 @@ export interface TemplateAnalysisSession {
   complete(
     fileName: string,
     position: number,
-    options?: DiscoveryOperationOptions
+    options?: DiscoveryOperationOptions & {dependencyTag?: string}
   ): Promise<readonly MarkupCompletion[]>;
   hover(
     fileName: string,
@@ -519,7 +521,8 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
           file,
           options,
           expressions,
-          sourceParsers.get(this.registry)
+          sourceParsers.get(this.registry),
+          context.dependencyTags
         );
 
       let prepared = await mapFiles(files, (fileName) =>
@@ -843,6 +846,20 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
 
     checks.assertCurrent();
     assertCurrentView(this.registry, view);
+    if (
+      contextFor(this.registry).supplied &&
+      documents.some((doc) => /<[a-z][\w.]*-/i.test(doc.virtualText))
+    )
+      await checks.dependencies();
+    const limits = checks.dependencyLimits;
+    for (const limit of limits ?? []) {
+      if (limit.truncated)
+        issues.push({
+          code: 'dependency-index-limit',
+          message: `Dependency index for ${limit.provider} stopped at ${limit.paths} paths. Diagnostics may be incomplete.`,
+          fileName,
+        });
+    }
     issues.sort(
       (a, b) =>
         (a.range?.start ?? 0) - (b.range?.start ?? 0) ||
@@ -858,6 +875,7 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         generation: view.generation,
         fileName,
         diagnostics: reporter.finish(accepted),
+        ...(limits?.length && {dependencyLimits: limits}),
         issues,
         documents,
         cssDocuments,
@@ -880,14 +898,15 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
   async complete(
     fileName: string,
     offset: number,
-    options?: DiscoveryOperationOptions
+    options?: DiscoveryOperationOptions & {dependencyTag?: string}
   ) {
     return (
       (await this.query(
         fileName,
         offset,
         options,
-        completeMarkup,
+        (position, input) =>
+          completeMarkup(position, input, options?.dependencyTag),
         'completion',
         async (document, offset, {view, checks, manifestDocumentation}) => {
           const source = await checks.source();
@@ -1151,7 +1170,10 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
         access,
         view.project.currentDirectory,
         fileName,
-        options
+        options,
+        undefined,
+        undefined,
+        contextFor(this.registry).dependencyTags
       );
       const answer = await operation(
         {
@@ -1180,15 +1202,24 @@ export class TemplateAnalysisSessionImpl implements ServerTemplateSession {
     operation: (position: P, input: SemanticInput) => T | Promise<T>,
     documentation: MarkupDocumentation | undefined
   ): Promise<T> {
-    if (!documentation?.current()) return operation(position, input);
+    const guard = (result: T, docs?: MarkupDocumentation) => {
+      const current = input.checks.dependencyGuard;
+      if (result && (docs || current))
+        this.documentationGuards.set(
+          result,
+          () => (docs?.current() ?? true) && (current?.() ?? true)
+        );
+      return result;
+    };
+    if (!documentation?.current())
+      return guard(await operation(position, input));
     const result = await operation(position, {
       ...input,
       manifestDocumentation: documentation.records,
     });
-    if (!documentation.current()) return operation(position, input);
-    if (result)
-      this.documentationGuards.set(result, () => documentation.current());
-    return result;
+    if (!documentation.current())
+      return guard(await operation(position, input));
+    return guard(result, documentation);
   }
 
   async completeProperties(

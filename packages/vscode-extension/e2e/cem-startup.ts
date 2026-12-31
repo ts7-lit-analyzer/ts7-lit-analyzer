@@ -328,7 +328,7 @@ async function experimentExtension(root: string) {
     const admission = 'const supplied = await acquire();';
     const discovery = 'if (first) preload.ready(first.query.bind(first));';
     const markup =
-      'if (!documentation?.current()) return operation(position, input);';
+      'if (!documentation?.current()) return guard(await operation(position, input));';
     assert.ok(
       source.includes(admission) &&
         source.includes(discovery) &&

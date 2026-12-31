@@ -119,8 +119,14 @@ class ArtifactOverlays {
   readonly documents: ReadonlyMap<string, string>;
   private targets?: Map<string, {text: string | null; aliases: string[]}>;
 
-  constructor(overlays: ReadonlyMap<string, string>) {
-    this.documents = metadataDocuments(overlays);
+  constructor(overlays: ReadonlyMap<string, string>, includeSources = false) {
+    this.documents = includeSources
+      ? new Map(
+          [...overlays].filter(
+            ([name]) => metadataPath(name) || /\.[cm]?tsx?$/.test(name)
+          )
+        )
+      : metadataDocuments(overlays);
   }
 
   get(file: string) {
@@ -236,15 +242,26 @@ export class Artifacts {
   private readonly overlays: ArtifactOverlays;
   private readonly inputs = new Set<string>();
   private supplementBytes = 0;
+  private readonly pathLimit: number;
+  private readonly includeSources: boolean;
+  truncated = false;
   private readonly manifestBudget: ManifestReadBudget;
   constructor(
     options: MetadataOptions,
     overlays: ReadonlyMap<string, string>,
-    manifestBudget = new ManifestReadBudget()
+    manifestBudget = new ManifestReadBudget(),
+    policy?: {pathLimit: number; includeSources: boolean}
   ) {
     this.options = options;
-    this.overlays = new ArtifactOverlays(overlays);
+    this.includeSources = policy?.includeSources ?? false;
+    this.overlays = new ArtifactOverlays(overlays, this.includeSources);
     this.manifestBudget = manifestBudget;
+    this.pathLimit = policy?.pathLimit ?? 512;
+  }
+  private overLimit() {
+    if (this.observations.size < this.pathLimit) return false;
+    this.truncated = true;
+    return true;
   }
   releaseText() {
     for (const observation of this.observations.values()) {
@@ -415,10 +432,7 @@ export class Artifacts {
    * Check identity without admitting its contents as implementation evidence. */
   identity(root: string, path: string) {
     const prior = this.observations.get(path);
-    if (
-      (prior && prior.root !== root) ||
-      (!prior && this.observations.size >= 512)
-    ) {
+    if ((prior && prior.root !== root) || (!prior && this.overLimit())) {
       return;
     }
     if (prior?.identity !== undefined) {
@@ -449,10 +463,7 @@ export class Artifacts {
   /** Startup accepts saved manifest bytes only. Observe aliases even on a miss. */
   async readStartupManifest(root: string, path: string): Promise<Artifact> {
     const prior = this.observations.get(path);
-    if (
-      (prior && prior.root !== root) ||
-      (!prior && this.observations.size >= 512)
-    )
+    if ((prior && prior.root !== root) || (!prior && this.overLimit()))
       return {status: 'blocked', invalidPath: true};
     if (prior?.startupManifest) return prior.startupManifest.result;
     const info = inspect(
@@ -526,7 +537,7 @@ export class Artifacts {
     if (prior && prior.root !== root) return blocked;
     const cached = prior?.[kind];
     if (cached) return cached.result;
-    if (!prior && this.observations.size >= 512) return blocked;
+    if (!prior && this.overLimit()) return blocked;
     const info = inspect(root, path, this.overlays, this.options, kind);
     const limit =
       kind === 'supplement'
@@ -600,7 +611,7 @@ export class Artifacts {
     return true;
   }
   current(documents: ReadonlyMap<string, string> = this.overlays.documents) {
-    const overlays = new ArtifactOverlays(documents);
+    const overlays = new ArtifactOverlays(documents, this.includeSources);
     const pass = this.validationPass();
     return this.checkMetadata(overlays, pass) && (pass?.confirmed() ?? true);
   }

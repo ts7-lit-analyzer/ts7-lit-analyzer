@@ -14,7 +14,12 @@ export const rule = defineRule({
           !range ||
           (!targets.svg && targets.context.htmlData?.hasTag(tag)) ||
           targets.conflict(tag) ||
-          targets.component(tag)
+          targets.component(tag) ||
+          (!targets.svg &&
+            tag.includes('-') &&
+            (await targets.context.checks.dependencies())?.tags
+              .get(tag)
+              ?.some((item) => item.kind === 'registration'))
         ) {
           return;
         }

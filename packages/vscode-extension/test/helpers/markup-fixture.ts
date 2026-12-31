@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {dependencyTags} from './dependency-tags.js';
 
 export const special = [
   ['zzdouble"', 'zzdouble&#34;'],
@@ -83,7 +84,11 @@ export async function markupFixture(root: string) {
     'export class Popover extends PopoverBase {}',
   ].join('\r\n');
   await writeFile(join(root, 'card.ts'), component);
+  await dependencyTags(root);
   const templates = [
+    'external <ui-',
+    'member <ui-button .act',
+    '<ui-button></ui-button><ui-buton></ui-buton>',
     '<x-card .icons=${[]} display-name="x" ?is-disabled=${true} @click=${fn} .refresh=${fn}><span slot="he"></span></x-card>',
     '<x-card .displayName=${3}></x-card>',
     '<button ?disabled=${true} @click=${fn}></button><div class="card" draggable="fa"></div>',
@@ -133,6 +138,7 @@ export async function markupFixture(root: string) {
     join(root, 'markup.ts'),
     [
       "import {html,svg} from 'lit';",
+      "import '@example/ui/icon.js';",
       'const fn=()=>{};',
       ...templates.map((text) => 'html`😀' + text + '`;'),
       'html`<svg viewBox="0 0 1 1"><circle cx="2"/></svg>`;',

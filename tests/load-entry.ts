@@ -31,6 +31,7 @@ if (name === 'vscode-extension') {
             'export class Color {}',
             'export class ColorInformation {}',
             'export class ColorPresentation {}',
+            'export const TextDocumentChangeReason = {Undo: 1, Redo: 2};',
             'export class TextEdit {}',
             'export class WorkspaceEdit {}',
             'export class CompletionItem {}',

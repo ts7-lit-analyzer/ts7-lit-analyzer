@@ -1,4 +1,11 @@
 import {svgAttributes} from './semantics/svg-data.js';
+import {
+  importCandidate,
+  registrationImport,
+  insertion,
+  type RegistrationImport,
+} from './registration-import.js';
+import type {DependencyChoice} from '@ts7-lit-analyzer/cem-analyzer/embedded';
 import {bindingOrder} from './binding-order.js';
 import {SymbolFlags, TypeFlags, type Type} from 'typescript/async';
 import type {WebComponentRecord} from '@ts7-lit-analyzer/cem-analyzer';
@@ -44,6 +51,8 @@ export interface MarkupCompletion {
   typeText?: string;
   /** Component events alone carry a receiver. Documentation is display-only. */
   componentEvent?: {tagName: string; documentedType?: string};
+  dependency?: DependencyChoice;
+  registration?: RegistrationImport;
 }
 
 export interface MarkupHover {
@@ -190,7 +199,8 @@ export function bindingKey(raw: string) {
 
 export async function completeMarkup(
   position: MarkupPosition,
-  input: SemanticInput
+  input: SemanticInput,
+  dependencyTag?: string
 ) {
   if (emptyClosingName(position)) {
     const item = closingNameCompletion(position);
@@ -228,6 +238,44 @@ export async function completeMarkup(
 
   if (position.kind === 'tag') {
     await tagNames(targets, add);
+    if (
+      !targets.svg &&
+      !position.document.virtualText.startsWith('</', position.startTagStart)
+    ) {
+      const catalog = await input.checks.dependencies();
+      if (catalog) {
+        for (const [name, providers] of catalog.tags) {
+          if (targets.conflict(name)) continue;
+          if (!items.has(name)) add('tag', name);
+          const item = items.get(name);
+          if (!item) continue;
+          const source = [...new Set(providers.map((p) => p.provider))]
+            .sort()
+            .join(', ');
+          item.dependency = {source};
+        }
+        for (const [name, item] of items) {
+          if (!name.includes('-')) continue;
+          const candidate = importCandidate(targets, catalog, name);
+          if (!candidate) continue;
+          item.registration = candidate;
+          if (name !== dependencyTag) continue;
+          const route = await registrationImport(
+            targets,
+            name,
+            catalog,
+            candidate
+          );
+          if (!route) continue;
+          item.dependency = route;
+          const file = route.specifier && (await input.checks.source());
+          if (file && route.specifier) {
+            const edit = insertion(file, route.specifier, range.start);
+            if (edit) item.registration.edit = edit;
+          }
+        }
+      }
+    }
   } else if (tag && !targets.conflict(tag)) {
     if (position.kind === 'value') {
       await valueChoices(position, targets, add);

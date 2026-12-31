@@ -7,12 +7,13 @@ import {Recovery} from '../recovery/recovery.js';
 import {augmentation} from './source-effects.js';
 import {randomUUID} from 'node:crypto';
 import {suppliedSourceNames, type ProjectContext} from './project-context.js';
-import {ModuleResolutionKind, type API} from 'typescript/async';
+import type {API} from 'typescript/async';
 
 import {mapInBatches} from '../batches.js';
 import type {DiscoveryOperationOptions, ProjectIdentity} from '../contracts.js';
 import {
   buildModuleGraph,
+  nodeResolution,
   type ModuleGraph,
   type ProjectSnapshot,
 } from '../graph/module-graph.js';
@@ -469,10 +470,7 @@ export class SnapshotFactory {
       this.configuration.metadata ?? {},
       overlays,
       [
-        ...(this.configuration.compiler.moduleResolution ===
-        ModuleResolutionKind.Bundler
-          ? []
-          : ['node']),
+        ...(nodeResolution(this.configuration.compiler) ? ['node'] : []),
         ...(this.configuration.compiler.customConditions ?? []),
       ],
       !this.context.supplied,

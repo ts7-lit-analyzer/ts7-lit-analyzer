@@ -285,7 +285,7 @@ An unchanged open consumer SHALL reflect the latest verified component declarati
 
 ### Requirement: Editor presentation of recovered dependency facts
 
-VS Code SHALL limit component presentation to confirmed bindings and independently validated public documentation, with provisional names allowed during initial manifest documentation. It SHALL preserve the original spelling and distinguish a property type from an unverified attribute conversion. It SHALL retain the existing declaration or named-document target when supported. A supplementary implementation MUST NOT replace canonical declaration evidence.
+VS Code SHALL present only confirmed bindings, validated public documentation and current source-labelled dependency tag suggestions. Only initial manifest documentation may show provisional names. It SHALL preserve the original spelling and distinguish a property type from an unverified attribute conversion. It SHALL retain the existing declaration or named-document target when supported. A supplementary implementation MUST NOT replace canonical declaration evidence.
 
 #### Scenario: An inherited alias resolves through a barrel
 
@@ -320,6 +320,19 @@ VS Code SHALL limit component presentation to confirmed bindings and independent
 - **AND** a resolved but unreadable or unsupported implementation retains these attribute features and reports remaining gaps while property hover and navigation remain available
 - **AND** a verified contradictory alias displaces `appearance` and receives the confirmed features instead
 - **AND** an independently verified name remains usable when only its converter is unknown, without conversion-dependent suggestions
+
+#### Scenario: An external tag appears while typing
+
+- **WHEN** a recognized opening tag prefix advances from `<` to `<ui-` as the dependency index publishes
+- **THEN** automatic and explicit suggestions for the current text can show the external button with its public package source
+- **AND** existing automatic suggestion settings and stale response guards remain effective
+
+#### Scenario: An inferred route is labelled before acceptance
+
+- **WHEN** the current suggestion has a unique route inferred from a global tag map
+- **THEN** the editor identifies the package and possible inference from types before acceptance, even with missing-import diagnostics disabled, and shows the public specifier when resolved
+- **AND** a name with no eligible route remains available without promising an import
+- **AND** the primary replacement covers only the tag text and preserves surrounding markup, with a separate import insertion only for an eligible accepted suggestion
 
 ### Requirement: Verified local declaration map targets
 
@@ -802,3 +815,64 @@ When Native Preview formats a supported document or selection, the extension SHA
 - **WHEN** an earlier response transformer holds either command while the document changes and is reanalyzed, the cursor moves, or the same URI closes and reopens
 - **THEN** the real client applies no edits from the cancelled operation, including when coordinates still fit or the reopened document has the same version
 - **AND** if the server restarts during the hold, a callback captured on the old connection adds no Lit edits even if the native client still runs it, and a fresh request can format the template
+
+### Requirement: Dependency index size feedback
+
+The extension SHALL log a dependency size notice in Output and alert the user when a path limit truncates discovery. Repeated publication of unchanged results MUST NOT repeat notifications.
+
+#### Scenario: A dependency grows
+
+- **WHEN** a package reaches the soft threshold
+- **THEN** Output identifies the package without adding a diagnostic or interrupting editing
+- **AND** if the hard ceiling prevents further lookups the extension warns that diagnostics may be incomplete
+
+### Requirement: Import after opening-tag completion
+
+The extension SHALL attach a single-use command to eligible opening-tag items at listing. It MUST preserve native insertion, share lazy resolution with preview and apply at most one side-effect import after acceptance. Listing, highlighting, resolving and dismissing suggestions MUST NOT write to the document.
+
+#### Scenario: An accepted suggestion has no ready details
+
+- **WHEN** a user accepts an eligible local or installed tag with diagnostics disabled before details were requested or while they are pending
+- **THEN** native completion inserts the tag immediately and the command obtains a current plan even if closing the widget cancels preview
+- **AND** one import is added for a valid selection and normal project synchronization enables lazy enrichment
+
+#### Scenario: Preview and execution agree
+
+- **WHEN** the user accepts a resolved suggestion
+- **THEN** the command validates the displayed source, evidence and path before importing
+- **AND** a changed route, undisclosed inference, replay or caller-supplied edit cannot cause a write
+
+#### Scenario: No import is applicable
+
+- **WHEN** the import already exists, evidence is uncertain or the accepted occurrence becomes invalid
+- **THEN** the extension leaves the current document intact
+- **AND** closing names, SVG positions, comments, expression holes, attributes and binding suggestions never trigger registration imports
+
+### Requirement: Preserve typing and Undo
+
+The extension SHALL apply the import in its own Undo step, leaving native insertion and intervening user input intact.
+
+#### Scenario: Undo an import
+
+- **WHEN** the user invokes Undo after a ready or delayed import
+- **THEN** only the import disappears and the accepted name and any subsequently typed attributes remain
+
+#### Scenario: Undo acceptance while work is pending
+
+- **WHEN** the user undoes acceptance before the command applies its edit
+- **THEN** the command cannot add an orphan import or recreate the tag, even after retyping the same name
+
+### Requirement: Apply a missing registration Quick Fix
+
+VS Code SHALL offer a registration import only for a matching, current published Lit missing-import diagnostic with an authorized correction. It MUST show the tag and module, consume the existing action handle once and preserve all other quick fixes.
+
+#### Scenario: Apply and undo the import
+
+- **WHEN** the user invokes the Quick Fix for an already typed tag
+- **THEN** the import is added once with the tag and template unchanged
+- **AND** a single keyboard Undo restores the original file and normal analysis follows the existing trigger policy
+
+#### Scenario: No automatic correction
+
+- **WHEN** a caller supplies a foreign diagnostic, a stale handle, arbitrary edit arguments or a request for a save-time action
+- **THEN** no registration import is applied

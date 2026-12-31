@@ -785,7 +785,7 @@ The core SHALL hold the captured native snapshot for all outstanding work in a t
 
 ### Requirement: Source-aware markup feature results
 
-Core SHALL return serializable completion, hover and definition data for supported HTML positions. It SHALL preserve property-only entry points, use the same current binding evidence as diagnostics, admit eligible documentation and exclude editor APIs. Only the initial documentation query may use provisional names. Every result SHALL identify the appropriate original UTF-16 range and remain subject to cancellation and final view validation.
+Core SHALL return serializable completion, hover and definition data for supported HTML positions. It SHALL preserve property-only entry points, use the same current binding evidence as diagnostics, admit eligible documentation and exclude editor APIs. Only initial documentation may use provisional names. Opening tag completion MAY include indexed dependency names without a binding. Each result SHALL carry its original UTF-16 range and respect cancellation and final view validation.
 
 #### Scenario: An unfinished name has surrounding markup
 
@@ -817,6 +817,13 @@ Core SHALL return serializable completion, hover and definition data for support
 - **THEN** the query may obtain evidence for that component without enriching unrelated tags
 - **AND** the first hover can show prose from the matching manifest class
 - **AND** tag completion can list the indexed name while its optional description awaits that evidence
+
+#### Scenario: An indexed name precedes its first import
+
+- **WHEN** a user completes `<ui-` after an astral character and a CRLF in a recognized HTML template
+- **THEN** the current list includes both the imported icon and the external button with the exact original replacement range
+- **AND** disabling both name rules does not change the choices or trigger member enrichment
+- **AND** dependency names cannot authorize markup edits in SVG, expressions or comments
 
 ### Requirement: Rule-independent shared markup targets
 
@@ -2069,3 +2076,140 @@ Core SHALL avoid repeating installed factory verification for a previously prove
 - **WHEN** either branch lacks complete evidence, an alternative requires a native type, or verification fails or is interrupted
 - **THEN** no such result is shared across checks
 - **AND** cancellation and supersession still reject the affected batch without sharing its pending work, checker objects or diagnostics
+
+### Requirement: Describe the source and eligibility of a tag suggestion
+
+Core SHALL distinguish public routes supported by registration evidence, explicit CEM definitions and completion-only inference from a package-owned global `HTMLElementTagNameMap`. It MUST keep ordinary name suggestions available independently of route eligibility. Every actionable result MUST identify one eligible route across all providers and evidence kinds. These results MUST NOT include executable commands or apply import edits.
+
+#### Scenario: Two public registration paths compete
+
+- **WHEN** two eligible public component entries compete, even with different evidence strengths
+- **THEN** the name stays available but no route is selected
+- **AND** removing one path leaves the remaining eligible route available after refresh
+
+#### Scenario: Only types describe a unique public entry
+
+- **WHEN** a package without a manifest has a global map that links the tag to one class, all alternatives are accounted for and exactly one public runtime entry corresponds to that class from the consumer
+- **THEN** without contrary evidence the result identifies the specifier as inferred from types even when the JS implementation is unrecognized
+- **AND** the inference establishes neither registration nor eligibility for a diagnostic Quick Fix
+
+#### Scenario: A stronger route or a conflict is known
+
+- **WHEN** a public entry unconditionally registers the class separately from the module exporting it
+- **THEN** the registration path takes precedence over inference from the class
+- **AND** a private bootstrap, conditional or deferred site, known class-only path, unrelated ambient map, type-only target, two applicable subpaths or conflicting installation cannot be bypassed by inferring an import
+
+#### Scenario: Explicit definition versus descriptive metadata
+
+- **WHEN** an applicable CEM explicitly defines the element and a unique public runtime path reaches that definition without conflict
+- **THEN** completion can identify that route as manifest-backed
+- **AND** a plain CEM `tagName` alone supplies only the name and origin
+
+#### Scenario: A proposed import may be redundant
+
+- **WHEN** an equivalent runtime entry is already loaded in the consumer through the declaring package or the consumer has an unresolved import of that package
+- **THEN** the result distinguishes presence from uncertainty and supplies no actionable import in either case
+- **AND** a type-only import alone does not count as a loaded entry
+
+#### Scenario: An incidental registration is reachable
+
+- **WHEN** several entries load a registration but only one exports the registered class
+- **THEN** the exporting entry qualifies alongside any direct registration or explicit CEM definition entry
+- **AND** a side-effect-only barrel cannot qualify without its own explicit CEM definition
+- **AND** incidental imports remain valid evidence of existing registration
+
+#### Scenario: The consumer imports a utility from another dependency
+
+- **WHEN** an unrelated dependency has an incomplete runtime graph and a unique component route has registration or explicit CEM evidence
+- **THEN** the unrelated uncertainty alone does not prevent route selection
+- **AND** diagnostic reachability and map-only inference retain their complete graph requirements
+
+#### Scenario: Another package imports the component internally
+
+- **WHEN** the consumer imports a different package whose implementation imports or re-exports the component
+- **THEN** only the declaring package may supply a registration-backed or manifest-backed import
+- **AND** the intermediary's internal imports do not veto the owner's route for completion or Quick Fix
+- **AND** a consumer import from the owner that already loads the registration still blocks a duplicate
+
+### Requirement: Prepare a registration import from current tag evidence
+
+Core SHALL use the same consumer-specific tag lookup for completion and Quick Fix. It MUST prepare at most one side-effect import for the requested tag, with a verified specifier, evidence kind, original UTF-16 insertion range, text and revalidatable identity. Preparing an edit MUST leave ordinary name results, diagnostics, coverage and program membership unchanged.
+
+#### Scenario: An unopened local component has two kinds of evidence
+
+- **WHEN** a global tag map and a supported unconditional decorator identify the same class in an unopened project file
+- **THEN** completion can use that registration before member enrichment and without enabling import diagnostics
+- **AND** the type declaration contributes no second executable site and supplies no local import by itself
+
+#### Scenario: Local registration lives apart from its class
+
+- **WHEN** `src/views/page.ts` needs a registration in `src/elements/register.ts` for a class in `src/elements/card.ts` and the project's ESM resolution confirms the emitted path
+- **THEN** the proposed import is `../elements/register.js` relative to the consumer
+- **AND** both actions decline a self-import, an unsafe initialization cycle, a route crossing package ownership or a path resolving to a different file
+
+#### Scenario: Conflicting execution evidence
+
+- **WHEN** two distinct registrations compete even within one file, or the only site is scoped, conditional, deferred, shadowed or unsupported
+- **THEN** neither action proposes an import and weaker evidence cannot bypass the conflict
+- **AND** repeated observations of the same executable site and class count once
+
+#### Scenario: An installed component is already in the program
+
+- **WHEN** a different project file imports a component from an installed dependency and the requesting consumer lacks a path to its registration
+- **THEN** both actions use the same public route from the declaring package as before program admission
+- **AND** a private relative path into the installation, a sibling package shortcut and a third-party re-export are ineligible
+- **AND** an intermediary loading the component internally does not veto the owner's route
+
+#### Scenario: A registration is already reachable
+
+- **WHEN** the consumer reaches the registration through a local module or a runtime entry of the declaring package, including an equivalent spelling
+- **THEN** no import is planned, even if an incidental entry would itself be ineligible for insertion
+- **AND** an erased type-only import alone does not establish runtime presence
+
+#### Scenario: Resolve one selected tag against current inputs
+
+- **WHEN** the selected opening tag is still a prefix or the full name is already present at the verified anchor
+- **THEN** core prepares the optional import using consistent current consumer text, resolution, reachability and UTF-16 insertion coordinates without requiring prior acceptance
+- **AND** an equivalent runtime import, an uncertain boundary or overlap with the tag replacement suppresses the edit
+
+#### Scenario: The registration is the first runtime import
+
+- **WHEN** TypeScript already treats the consumer as a module and confirms an ESM route without an existing value import
+- **THEN** completion and an otherwise eligible Quick Fix MUST support the first side-effect import for local and package registrations
+- **AND** they MUST preserve type-only imports and headers and withhold the edit for global scripts, CommonJS targets or an unverified mode
+
+#### Scenario: An existing loader can select the confirmed package
+
+- **WHEN** a selected external registration has a verified route and a visited module uses `import()` or `require()` with a literal, constant alias or union containing the provider or its subpath
+- **THEN** core MUST withhold the eager import and preserve the opening-tag suggestion
+- **AND** it MUST use the current TS7 snapshot for nonliteral arguments without expanding the program or querying types during listing
+
+#### Scenario: A loader provides no matching literal
+
+- **WHEN** the only dynamic argument is an unconstrained string or a choice of unrelated string literals
+- **THEN** that argument alone MUST NOT block an otherwise eligible confirmed package import
+- **AND** diagnostic coverage, local registrations, inferred map routes and reverse cycle checks retain their existing behavior
+
+### Requirement: Authorize a registration edit for the requested action
+
+Core SHALL distinguish an eligible opening-tag completion from a correction for a current, enabled, unsuppressed `no-missing-import`. Only the latter requires a matching finding and confirmed runtime registration. Unavailable import edits MUST preserve independent suggestions and corrections.
+
+#### Scenario: Completion-only evidence
+
+- **WHEN** a unique public runtime route is supported only by an explicit CEM definition or by eligible package-owned global tag map inference
+- **THEN** completion can prepare the import with its evidence kind even with both name rules off
+- **AND** neither case authorizes a Quick Fix or changes diagnostic classification
+- **AND** a descriptive tag name, an unrelated ambient map, conflicting candidates or a known class-only route cannot authorize an import
+
+#### Scenario: An explicit correction for an existing tag
+
+- **WHEN** a requested range intersects a current missing-import finding for a confirmed registration with a unique safe route
+- **THEN** the action identifies that finding and inserts only the import
+- **AND** a stale, suppressed, disabled or unrelated finding cannot authorize it
+- **AND** losing a public route can remove the action while preserving the diagnostic
+
+#### Scenario: A safe insertion boundary
+
+- **WHEN** a supported module contains a BOM, a header, directives, comments, type-only imports, non-BMP characters or CRLF
+- **THEN** the edit inserts one correctly quoted side-effect import at a source-file boundary preserving existing text, directive scope, comment attachment and line endings
+- **AND** if the boundary or module spelling is unsafe the import is withheld, with no partial correction

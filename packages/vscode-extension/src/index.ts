@@ -24,6 +24,7 @@ import {NativeProjectRouter} from './host/native-project-router.js';
 import {registerTagClosing} from './host/tag-closing.js';
 import {registerHtmlFormatting} from './host/html-formatting.js';
 import {LitProviders} from './host/providers.js';
+import {applyTagImport} from './host/registration-imports.js';
 import {applyQuickFix} from './host/quick-fixes.js';
 import {StylesheetProviders} from './host/stylesheet-providers.js';
 import {offerSynchronizationRecovery} from './host/synchronization-warning.js';
@@ -140,6 +141,9 @@ export async function activate(
 
   const subscriptions = [
     analysis,
+    commands.registerCommand(applyTagImport, (...args: unknown[]) =>
+      providers.imports.execute(...args)
+    ),
     commands.registerCommand(applyQuickFix, (...args: unknown[]) =>
       providers.actions.execute(...args)
     ),

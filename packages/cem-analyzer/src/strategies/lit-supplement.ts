@@ -42,14 +42,14 @@ import {
 const helperDigest =
   'ac6f7f6d77b839af96a0a8086f3bb316dc9c4a57c587401e10d33909f18aeef0';
 
-function isLegacyHelper(node: Node, file: SourceFile) {
+export function isLegacyHelper(node: Node, file: SourceFile) {
   const normalized = node.getText(file).replace(/\s/g, '');
   return createHash('sha256').update(normalized).digest('hex') === helperDigest;
 }
 
 // The OXC ESM helper has the standard decorator body and a single default
 // export. Preserve token boundaries and newlines when ignoring bundle banners.
-function isBundledHelper(body: string) {
+export function isBundledHelper(body: string) {
   const normalized = body
     .split(/\r\n?|\n|\u2028|\u2029/)
     .map((line) => line.trim())
