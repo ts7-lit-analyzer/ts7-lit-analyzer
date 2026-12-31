@@ -10,7 +10,7 @@
     "directory": "packages/vscode-extension"
   },
   "license": "BSD-3-Clause",
-  "version": "1.0.0-alpha.3",
+  "version": "1.0.0-alpha.4",
   "private": true,
   "type": "module",
   "engines": {
