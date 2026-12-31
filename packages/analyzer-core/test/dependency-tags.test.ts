@@ -515,6 +515,73 @@ test('a first package import preserves module scope and type-only headers', asyn
   }
 });
 
+for (const module of ['preserve', 'esnext', 'nodenext']) {
+  test(
+    module + ' uses TS7 default conditions before and after the first import',
+    async (t) => {
+      const {root, write} = createTestProject(t.onTestFinished);
+      const configFileName = write(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: {module, types: []},
+          files: ['app.ts'],
+        })
+      );
+      write(
+        'package.json',
+        JSON.stringify({type: 'module', dependencies: {'ui-kit': '1'}})
+      );
+      write(
+        lib + 'package.json',
+        JSON.stringify({
+          name: 'ui-kit',
+          type: 'module',
+          exports: {
+            '.': {
+              types: './button.d.ts',
+              node: './node.js',
+              import: './browser.js',
+            },
+          },
+        })
+      );
+      write(
+        lib + 'button.d.ts',
+        'export declare class Button extends HTMLElement {}'
+      );
+      for (const name of ['node', 'browser']) {
+        write(lib + name + '.js', button.replace('ui-button', 'ui-' + name));
+      }
+
+      const tag = module === 'nodenext' ? 'ui-node' : 'ui-browser';
+      const text = `export const view = html\`<${tag}></${tag}>\`;`;
+      const file = write('app.ts', text);
+      const registry = await createRegistrySession({
+        mode: 'consumer',
+        configFileName,
+        currentDirectory: root,
+        eagerness: 'lazy',
+      });
+      t.onTestFinished(() => registry.dispose());
+      const session = createTemplateAnalysisSession(registry, {
+        htmlTemplateTags: ['html'],
+        rules: {'no-unknown-tag-name': 'warn', 'no-missing-import': 'warn'},
+      });
+      const items = await session.complete(file, text.indexOf(tag) + 3, {
+        dependencyTag: tag,
+      });
+      const edit = items.find((item) => item.label === tag)?.registration?.edit;
+      assert.equal(edit?.newText, "import 'ui-kit';\n");
+      const diagnostics = async () =>
+        (await session.analyzeFile(file)).diagnostics.map((d) => d.source);
+      assert.deepEqual(await diagnostics(), [missing]);
+      await registry.update([{fileName: file, text: edit.newText + text}]);
+      assert.deepEqual(await diagnostics(), []);
+      assert.ok(registry.current()?.byTagName(tag));
+    }
+  );
+}
+
 test('Bundler with Preserve accepts forced modules but excludes explicit CommonJS', async (t) => {
   const {root, write} = createTestProject(t.onTestFinished);
   write('package.json', JSON.stringify({dependencies: {'ui-kit': '1'}}));

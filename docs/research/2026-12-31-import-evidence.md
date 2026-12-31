@@ -63,9 +63,11 @@ Reproduce from the project root with `node docs/research/2026-12-31-import-evide
 
 ## When Preserve omits moduleResolution
 
-The [TS7 compiler](https://github.com/microsoft/typescript-go/blob/89d5d5b2849a0db0957065889ca58536fa6d2e4a/internal/core/compileroptions.go#L223-L236) defaults Preserve to Bundler. With TypeScript 7.1.1-rc, `tsc --traceResolution` selects `import` and `types` for the side-effect import. Explicitly combining Preserve with NodeNext resolution produces TS5110. The CLI's [owned session](../../packages/cem-analyzer/src/session/configuration.ts) supplies that combination internally when the setting is absent. This default already exists on main at 9848271. A supplied TS7 project keeps the parsed options.
+The [TS7 compiler](https://github.com/microsoft/typescript-go/blob/89d5d5b2849a0db0957065889ca58536fa6d2e4a/internal/core/compileroptions.go#L223-L236) defaults Preserve to Bundler. With TypeScript 7.1.1-rc, `tsc --traceResolution` selects `import` and `types` for the side-effect import. Explicitly combining Preserve with NodeNext resolution produces TS5110. At 9848271 the CLI's [owned session](../../packages/cem-analyzer/src/session/configuration.ts) supplied that combination internally when the setting was absent. A supplied TS7 project kept the parsed options.
 
 The [reproduction](./2026-12-31-import-evidence-probes/preserve.mjs) selects only an exported template in app.ts with both name rules enabled. A separate import.ts checks TypeScript resolution without adding an import to the template. The package registers ui-button on the import branch and ui-other on the require branch. The node-first case puts a node condition pointing to ui-other before import.
+
+The table records the results before the fix at revision c9f9f18.
 
 | Consumer and package                   | TS7 static import | Owned index | CLI for ui-button | Supplied index |
 | -------------------------------------- | ----------------- | ----------- | ----------------- | -------------- |
@@ -79,7 +81,9 @@ The [reproduction](./2026-12-31-import-evidence-probes/preserve.mjs) selects onl
 
 Two effects are visible. With dual exports and no package type, the [index](../../packages/cem-analyzer/src/registry/dependency-tags.ts) reads the implied CommonJS format under the injected NodeNext setting. Even the synthetic TS7 program still selects the import branch for the actual Preserve import in this case. With node first, the extra node condition changes TypeScript's own resolution as well.
 
-Run `pnpm build` then `node docs/research/2026-12-31-import-evidence-probes/preserve.mjs`. The output also includes an invalid explicit NodeNext control. The supplied path uses the core server with a configured snapshot in place of the editor transport. The CLI is the built executable. The in-process control removes only the injected resolution setting for omitted inputs. It restores the correct tag, warning and edit for the affected examples. The [artifact recovery path](../../packages/cem-analyzer/src/session/snapshot-factory.ts) separately checks for explicit Bundler and needs its own coverage. This experiment does not run VS Code or validate all recovery conditions.
+Run `pnpm build` then `node docs/research/2026-12-31-import-evidence-probes/preserve.mjs`. The output also includes an invalid explicit NodeNext control. The supplied path uses the core server with a configured snapshot in place of the editor transport. The CLI is the built executable. The in-process control removes any injected resolution setting for omitted inputs.
+
+After the fix, owned sessions leave omitted resolution to TS7. The owned and supplied projects agreed on tags, edits and diagnostics in all eight cases. The CLI reported the same rule IDs. The [artifact recovery path](../../packages/cem-analyzer/src/session/snapshot-factory.ts) now uses the same Node condition check as the index. The [regression tests](../../packages/analyzer-core/test/dependency-tags.test.ts) verify the actual registration after applying the first import. Checking only that the warning disappeared missed a registration recovered from the wrong runtime branch.
 
 ## Reproduce
 
