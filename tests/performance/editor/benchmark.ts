@@ -4,6 +4,7 @@ import {discoveryFixture} from '../../../packages/vscode-extension/test/helpers/
 import {
   readFile,
   readdir,
+  realpath,
   copyFile,
   mkdir,
   mkdtemp,
@@ -29,7 +30,8 @@ const native = await nativePreview();
 ensureLitFixture();
 const root = await mkdtemp(join(tmpdir(), 'lit-benchmark-'));
 try {
-  const workspace = join(root, 'workspace');
+  // Artifact containment checks compare physical paths, including the temp directory.
+  const workspace = join(await realpath(root), 'workspace');
   const fixture = process.argv[4];
   const catalog = fixture === 'catalog';
   const typing = fixture === 'typing';

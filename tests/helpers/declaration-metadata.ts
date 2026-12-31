@@ -7,6 +7,7 @@ export interface FixtureOptions {
   includeFields?: boolean;
   declarationMap?: boolean;
   peer?: boolean;
+  navigationTemplate?: boolean;
 }
 export interface ManifestReference {
   name: string;
@@ -146,6 +147,7 @@ export async function fixture(
     includeFields = false,
     declarationMap = false,
     peer = false,
+    navigationTemplate = false,
   }: FixtureOptions = {}
 ) {
   const pkg = join(root, 'library');
@@ -168,6 +170,9 @@ export async function fixture(
   await write(pkg, 'package.json', {
     name: 'metadata-kit',
     type: 'module',
+    ...(navigationTemplate && {
+      devDependencies: {'unopened-elements': '1.0.0'},
+    }),
     ...(manifest ? {customElements: './custom-elements.json'} : {}),
     exports: {
       '.': {types: './dist/index.d.ts', default: './dist/index.js'},
@@ -189,7 +194,15 @@ export async function fixture(
   await write(
     src,
     'cards.ts',
-    fieldSource ? cards + '\n' + fieldSource : cards
+    [
+      cards,
+      fieldSource,
+      navigationTemplate
+        ? "import {html} from 'lit';\nexport const template=html`<x-unopened></x-unopened>`;"
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
   );
   await write(
     src,

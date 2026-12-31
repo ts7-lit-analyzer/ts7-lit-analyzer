@@ -2,6 +2,16 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 export async function typingFixture(workspace: string) {
+  await writeFile(
+    join(workspace, 'package.json'),
+    JSON.stringify({
+      private: true,
+      type: 'module',
+      dependencies: {'typing-elements': '1.0.0'},
+      devDependencies: {'unopened-elements': '1.0.0'},
+    })
+  );
+  await unopenedElements(workspace);
   const pkg = join(workspace, 'node_modules', 'typing-elements');
   await mkdir(pkg);
   await writeFile(
@@ -48,10 +58,47 @@ export class ${name} extends LitElement {
       "  caption = '';",
       "  reset(): void { if (this.expanded) this.caption = ''; }",
       '  private select() { if (this.caption) return 1; return 0; }',
+      '  action() { return html`<button ?disabled=${!this.expanded} @click=${this.clear}></button>`; }',
+      '  status() { if (this.expanded) { return html`<x-card-3></x-card-3>`; } return null; }',
       '  clear(): void { this.reset(); }',
       '}',
       "declare global { interface HTMLElementTagNameMap { 'x-demo': Demo } }",
     ].join('\n')
   );
   return ['a.ts'];
+}
+
+export async function unopenedElements(workspace: string) {
+  // This public entry and its relative imports stay outside the TS program.
+  const unopened = join(workspace, 'node_modules', 'unopened-elements');
+  await mkdir(unopened);
+  await writeFile(
+    join(unopened, 'package.json'),
+    JSON.stringify({
+      name: 'unopened-elements',
+      version: '1.0.0',
+      type: 'module',
+      exports: {'.': {types: './index.d.ts', default: './index.js'}},
+    })
+  );
+  await writeFile(
+    join(unopened, 'index.d.ts'),
+    "export declare class Unopened extends HTMLElement {} declare global { interface HTMLElementTagNameMap { 'x-unopened': Unopened } }"
+  );
+  const imports = [];
+  for (let i = 0; i < 80; i++) {
+    imports.push("import './helper-" + i + ".js';");
+    await writeFile(
+      join(unopened, 'helper-' + i + '.js'),
+      'export const values = [' + '1,2,3,'.repeat(100) + '];'
+    );
+  }
+  await writeFile(
+    join(unopened, 'index.js'),
+    [
+      ...imports,
+      'export class Unopened extends HTMLElement {}',
+      "customElements.define('x-unopened', Unopened);",
+    ].join('\n')
+  );
 }

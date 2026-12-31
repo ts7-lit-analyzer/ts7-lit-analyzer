@@ -54,6 +54,13 @@ export async function run() {
   );
   const samples: Record<string, number[]> = {
     cold: [],
+    coldTags: [],
+    coldFirstResponse: [],
+    importOnly: [],
+    closeSettled: [],
+    closingName: [],
+    closeAfterImport: [],
+    conditionalTag: [],
     firstCompletion: [],
     tag: [],
     event: [],
@@ -84,7 +91,38 @@ export async function run() {
       'bad',
       async () => {
         doc = await vscode.workspace.openTextDocument(uri);
-        await vscode.window.showTextDocument(doc);
+        const active = await vscode.window.showTextDocument(doc);
+        const start = doc.getText().indexOf('<button ?disabled');
+        assert.ok(start > 0);
+        const from = doc.positionAt(start);
+        const prefix = '<x-';
+        assert.ok(await active.edit((edit) => edit.insert(from, prefix)));
+        const position = doc.positionAt(start + prefix.length);
+        const version = doc.version;
+        await until('local and unopened tags during startup', async () => {
+          const result =
+            await vscode.commands.executeCommand<vscode.CompletionList>(
+              'vscode.executeCompletionItemProvider',
+              uri,
+              position
+            );
+          if (!samples.coldFirstResponse.length)
+            samples.coldFirstResponse.push(performance.now() - opening);
+          assert.equal(active.document.version, version);
+          const labels =
+            result?.items
+              .filter((item) => item.kind === vscode.CompletionItemKind.Class)
+              .map(completionLabel) ?? [];
+          return ['x-demo', 'x-unopened', 'x-card-1'].every((label) =>
+            labels.includes(label)
+          );
+        });
+        samples.coldTags.push(performance.now() - opening);
+        assert.ok(
+          await active.edit((edit) =>
+            edit.delete(new vscode.Range(from, position))
+          )
+        );
       },
       new vscode.Range(5, line.length, 5, line.length + 5)
     );
@@ -154,6 +192,15 @@ export async function run() {
     const kinds = vscode.CompletionItemKind;
     for (const [key, marker, prefix, name, kind, inserted, edited] of [
       ['tag', '<x-card-1', '<x-', 'x-card-1', kinds.Class, 'c', 'x-ccard-1'],
+      [
+        'conditionalTag',
+        '<x-card-3',
+        '<x-',
+        'x-card-3',
+        kinds.Class,
+        'c',
+        'x-ccard-3',
+      ],
       ['event', '@r', '@r', 'ready', kinds.Event, 'e', 'reeady'],
       ['property', '.count', '.co', 'count', kinds.Property, 'u', 'couunt'],
       [
@@ -479,6 +526,91 @@ export async function run() {
         .map((item) => item.label),
       ['new-count']
     );
+    // Keep the immediate path first. A settled run primes the package and
+    // must not hide the cost of the first import.
+    const action = document.getText().indexOf('<button ?disabled');
+    assert.ok(action > 0);
+    const openingTag = '<x-unopened';
+    const registration = "import 'unopened-elements';\n";
+    const original = document.getText();
+    const prefix =
+      original.slice(0, action) + openingTag + original.slice(action);
+    const atTag = document.positionAt(action);
+    assert.ok(await editor.edit((edit) => edit.insert(atTag, openingTag)));
+    for (const key of ['closeAfterImport', 'closeSettled'] as const) {
+      assert.equal(document.getText(), prefix);
+      const point = document.positionAt(action + openingTag.length);
+      editor.selection = new vscode.Selection(point, point);
+      await host.orchestration.idle();
+      if (process.env.TS_API_TIMING_DIR)
+        host.testing.connection().discoveryCheckpoint();
+      const importing = performance.now();
+      assert.ok(
+        await editor.edit((edit) =>
+          edit.insert(new vscode.Position(0, 0), registration)
+        )
+      );
+      if (key === 'closeSettled') {
+        await observe('importOnly');
+        samples.importOnly.push(performance.now() - importing);
+      }
+      const offset = registration.length + action + openingTag.length;
+      const caret = document.positionAt(offset);
+      editor.selection = new vscode.Selection(caret, caret);
+      const pair = '></x-unopened>';
+      const expected =
+        registration +
+        original.slice(0, action) +
+        openingTag +
+        pair +
+        original.slice(action);
+      const listener = vscode.workspace.onDidChangeTextDocument((event) => {
+        if (event.document === document && document.getText() === expected)
+          samples[key].push(performance.now() - started);
+      });
+      const started = performance.now();
+      try {
+        assert.ok(await editor.edit((edit) => edit.insert(caret, '>')));
+        await until(key, () => samples[key].length);
+        await observe(key);
+        assert.equal(document.getText(), expected);
+      } finally {
+        listener.dispose();
+      }
+      if (key === 'closeAfterImport') {
+        assert.ok(
+          await editor.edit((edit) => {
+            edit.delete(
+              new vscode.Range(
+                document.positionAt(0),
+                document.positionAt(registration.length)
+              )
+            );
+            edit.delete(
+              new vscode.Range(caret, document.positionAt(offset + pair.length))
+            );
+          })
+        );
+      } else {
+        // Keep the delimiter so older endpoints can answer the same query.
+        // The editor work test covers a missing delimiter before a sibling.
+        const end = offset + '></'.length;
+        const start = performance.now();
+        assert.ok(
+          await editor.edit((edit) =>
+            edit.delete(
+              new vscode.Range(
+                document.positionAt(end),
+                document.positionAt(offset + pair.length - 1)
+              )
+            )
+          )
+        );
+        await query('closingName', end, 'x-unopened', '', kinds.Class);
+        samples.closingName.push(performance.now() - start);
+        await observe('closingName');
+      }
+    }
     assert.ok(sdk.isCurrent());
     await writeFile(
       process.env.LIT_PERF_REPORT,

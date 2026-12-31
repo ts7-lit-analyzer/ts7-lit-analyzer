@@ -8,6 +8,7 @@ const required = [
   'editor-catalog',
   'cli-batch',
   'editor-typing',
+  'editor-navigation',
 ];
 
 /** Keep the same registry order and affected paths as perf:compare --affected --list. */

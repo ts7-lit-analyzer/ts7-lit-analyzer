@@ -9,7 +9,7 @@ import type {Sample} from './statistics.js';
 
 type TestWork = TypingWork &
   Record<
-    `${'tag' | 'event' | 'property' | 'attribute' | 'toggle' | 'method' | 'inferred' | 'api' | 'incomplete'}${number}`,
+    `${'tag' | 'conditionalTag' | 'event' | 'property' | 'attribute' | 'toggle' | 'method' | 'inferred' | 'api' | 'incomplete'}${number}`,
     Checkpoint
   > & {
     rapid: Checkpoint;
@@ -17,6 +17,10 @@ type TestWork = TypingWork &
     bindingDeletion: Checkpoint;
     newReceiver: Checkpoint;
     automatic: Checkpoint;
+    closeAfterImport: Checkpoint;
+    closingName: Checkpoint;
+    closeSettled: Checkpoint;
+    importOnly: Checkpoint;
   };
 
 function control() {
@@ -24,8 +28,14 @@ function control() {
   const times = (n: number): number[] => Array<number>(n).fill(1);
   const sample: Sample = {
     cold: times(1),
+    coldTags: times(1),
+    coldFirstResponse: times(1),
+    closeAfterImport: times(1),
+    closingName: times(1),
+    closeSettled: times(1),
+    importOnly: times(1),
     firstCompletion: times(1),
-    unchanged: times(5 * repeats),
+    unchanged: times(6 * repeats),
     keypress: times(7),
     deletion: times(1),
     bindingKey: times(33),
@@ -79,9 +89,14 @@ function control() {
     bindingDeletion: edits(1),
     newReceiver: edits(1),
     automatic: edits(8),
+    closeAfterImport: edits(2),
+    closingName: edits(2),
+    closeSettled: edits(2),
+    importOnly: edits(2),
   };
   for (const name of [
     'tag',
+    'conditionalTag',
     'event',
     'property',
     'attribute',
@@ -145,6 +160,35 @@ test('missing or invalid samples still fail for every typing operation', () => {
   }
 });
 
+test('each profile measures the first response and each import and closing path independently', () => {
+  const {sample, work, run} = control();
+  sample.coldFirstResponse = [2];
+  assert.throws(run, /Full list before first response/);
+  sample.coldTags = [3];
+  run();
+  for (const key of [
+    'importOnly',
+    'closeAfterImport',
+    'closeSettled',
+    'closingName',
+  ]) {
+    const other = structuredClone(sample);
+    const missing = structuredClone(sample);
+    missing[key] = [];
+    other[key] = [1, 2];
+    assert.throws(
+      () => checkTyping([missing, other], work, 10),
+      assert.AssertionError
+    );
+    const incomplete = {...work};
+    Reflect.deleteProperty(incomplete, key);
+    assert.throws(
+      () => checkTyping([sample], incomplete, 10),
+      new RegExp('Missing typing checkpoint ' + key)
+    );
+  }
+});
+
 test('typing accepts variable work on either revision, including zero and repeated scans', () => {
   const {work, run} = control();
   work.cold.metadataChecks = 0;
@@ -165,6 +209,9 @@ test('missing and inconsistent typing observations still fail', () => {
   for (const change of [
     (work: TestWork) => {
       delete (work.cold as Partial<typeof work.cold>).metadataChecks;
+    },
+    (work: TestWork) => {
+      delete work.conditionalTag1;
     },
     (work: TestWork) => {
       delete work.toggle1;

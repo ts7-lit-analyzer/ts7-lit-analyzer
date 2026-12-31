@@ -64,7 +64,7 @@ Keep this change active for post-merge verification, including task 3.18. Rechec
 - [x] 3.5 Render the summary from the shared report and retain available JSON, plan and Markdown artifacts on failure. Add separate manual calibration on the default branch and document scheduling, reproduction and interpretation.
 - [x] 3.12 Split PR measurements into up to six deterministic groups using relative costs per attempt from hosted runs. Preserve complete coverage, serial pairs per scenario and separate evidence. Add partition tests and per-group reproduction instructions.
 
-- [x] 3.14 Limit informational PR runs to one series of six pairs. Verify automatic confirmation remains available locally and for enforcement.
+- [x] 3.14 Confirm non-stable scenarios once in reporting mode under #98. Verify stable scenarios run once, repeated slowdowns appear above the details, conflicting results remain inconclusive and reporting does not enable enforcement.
 - [x] 3.15 Render a compact category table and one collapsed legend with optional deviations and absolute base and PR values from validated comparisons, including repeated sub-threshold increases. Document the first-run limitation and link to full evidence.
 - [x] 3.16 Isolate comment publication from PR checks, verify the current target and update one bot-owned comment.
 

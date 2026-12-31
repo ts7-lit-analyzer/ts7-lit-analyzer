@@ -35,7 +35,7 @@ Both commands run nine focused core and parser scenarios by default. Choose name
 | `editor`, `editor-typing`, `editor-discovery` | Cold startup, diagnostics, completions, deletion, cancellation and reuse across two open documents               |
 | `editor-catalog`                              | Catalog startup, completion and navigation before and after a closed dependency changes on disk                  |
 | `editor-consumers`, `editor-batch`            | One and four open consumers through the production extension or the public server session in VS Code             |
-| `editor-navigation`                           | First and warm F12 in two dependencies with and without declaration maps                                         |
+| `editor-navigation`                           | Definition lookup, first and repeated target visits, Back and completion with and without declaration maps       |
 
 Use `pnpm test:perf resident` or `pnpm perf:compare --base main resident` for a [resident consumer study](research/2026-12-30-resident-template-updates.md). It separates registry updates from reanalysis on disk at 500 and 2,500 components, with and without contextual array writes. This larger investigation is available by name only, outside `--all`, `--affected` and the standard CI inventory.
 
@@ -119,6 +119,20 @@ Use `pnpm test:perf editor editor-catalog editor-typing editor-navigation editor
 
 The `providers` arrays in the observations contain the operation, request ID, provider kind, file name, document version, offset, outcome and both durations. Each verified command must match one successful `work.feature` event during the command. A missing, ambiguous, stale or cancelled request fails the workload. The controlled hold used by the functional race test stays outside these measurements.
 
+Each `editor-typing` sample uses a new workspace, VS Code profile and Extension Host. This resets project and extension caches while allowing the OS to cache files. The driver inserts `<x-` before a button in a direct template return as soon as the document is visible. `coldFirstResponse` includes the first reply even when empty. `coldTags` measures time from opening until the list contains a local element, an imported element and a tag from an unopened development dependency. It includes retries after partial answers. `cold` measures the first expected diagnostic. Neither measures widget paint.
+
+`closeAfterImport` adds a registration import and immediately inserts `>` at the end of the new opening tag. Timing ends when Native Preview inserts the matching close. For a separate control, the driver restores the prefix and removes the import, then measures reinsertion through idle as `importOnly`. It measures the next delimiter through automatic closing as `closeSettled`. Compare the three work checkpoints for snapshot requests, indexed files and JavaScript parses. The control runs in the same profile and can reuse data from the first import. The measurements exclude suggestion acceptance and import lookup. The focused [registration probe](../packages/vscode-extension/e2e/registration-probe.ts) also checks acceptance and typing inside the resulting pair.
+
+`closingName` measures restoring the name in an empty end tag with the delimiter already present. The editor consistency test also checks the missing delimiter before a sibling. It requires the exact insertion range and checks that ordinary tag edits and closing completion avoid reindexing with and without 250 extra components.
+
+In `editor-navigation`, the provider-only F12 samples keep their original checkpoints. The driver then opens the actual definition of a tag using the returned URI and selection. The mapped library contains a Lit template and its own unopened dependency. `firstVisit` and `repeatVisit` each record the following measurements.
+
+- `openDefinition` covers the definition request through opening the destination.
+- `back` covers Back through activation of the original document. `backToTags` includes the following successful tag request.
+- `untilIdle` covers the round trip through analyzer idle. `hostDelay` records the largest excess delay of a 10 ms timer in the Extension Host during that interval. Neither measures screen repaint.
+
+Compare `tag` with `conditionalTag` for the same keystroke in a direct return and a return inside an if block. Inspect `observations.work.conditionalTag0` for framework scans, provenance scans and class collections. A fast unchanged query alone can hide expensive work on the preceding edit. The supplied-program integration test checks registration index reuse independently of wall time.
+
 For `editor-typing`, inspect `observations.work.deletionKeys` and `bindingDeletionKeys` alongside the corresponding work counters. Each entry records elapsed time and cumulative snapshot requests after a keystroke. Both sequences schedule keystrokes every 25 ms from the start of the burst. The seven-key sequence should finish before the first maximum wait. The 33-key sequence should cross one maximum wait before the final completion request. Compare how many updates and scans each revision performs. An intermediate snapshot can finish before the next keystroke or be cancelled.
 
 ### Memory comparisons
@@ -131,9 +145,9 @@ The initial calibration policy requires a 15% change and at least 4 MiB of heap 
 
 ## Pull request measurements
 
-For [full PR checks](../tests/README.md#pull-request-checks), the [workflow](../.github/workflows/checks.yml) compares the pull request's base and head commits on up to six dedicated Ubuntu x64 runners. The [selection](../tests/ci/selection.ts) combines the shared affected preview with `cli-reference`, `cli-catalog`, `cli-batch`, `editor-catalog` and `editor-typing` in registry order. Documentation and OpenSpec alone skip measurements and receive no performance verdict. The historical suite stays manual.
+For [full PR checks](../tests/README.md#pull-request-checks), the [workflow](../.github/workflows/checks.yml) compares the pull request's base and head commits on up to six dedicated Ubuntu x64 runners. The [selection](../tests/ci/selection.ts) combines the shared affected preview with `cli-reference`, `cli-catalog`, `cli-batch`, `editor-catalog`, `editor-typing` and `editor-navigation` in registry order. Documentation and OpenSpec alone skip measurements and receive no performance verdict. The historical suite stays manual.
 
-**Performance plan** chooses the group count from the relative cost of the selected scenarios. It assigns the most expensive remaining scenario to the lightest group. Each group runs its scenarios serially in registry order. Both revisions, all six pairs and the work observations for a scenario stay on one machine. In reporting mode, PRs use `--single-series`. A directional signal remains `inconclusive` without confirmation. To check a signal, rerun the printed command without `--single-series`. Different groups can run concurrently.
+**Performance plan** chooses the group count from the relative cost of the selected scenarios. It assigns the most expensive remaining scenario to the lightest group. Each group runs its scenarios serially in registry order. Each scenario starts with six alternating pairs. Any non-stable timing or memory metric triggers one more series of six pairs on the same runner. The PR comment highlights up to three confirmed regressions with both percentage changes. Conflicting or insufficient signals remain inconclusive. Reporting mode leaves merge decisions to maintainers. Use `--single-series` locally to skip confirmation. Different groups can run concurrently.
 
 After PR checks finish, the [comment workflow](../.github/workflows/performance-comment.yml) updates a single comparison on the current PR. It starts working once installed on the default branch. The first PR can use the same [renderer](../tests/ci/comment.ts) manually. Only complete measurements for the current revisions qualify. The SHA pair identifies which revision a comment describes if a later run is skipped or incomplete.
 

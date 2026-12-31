@@ -46,8 +46,7 @@ type Run = {
 export function comparisonPlan(
   run: Run,
   group: number,
-  selection: Selection[],
-  singleSeries = true
+  selection: Selection[]
 ) {
   const selected = selection
     .filter((item) => item.selected)
@@ -67,7 +66,6 @@ export function comparisonPlan(
       run.head,
       '--pairs',
       String(pairs),
-      ...(singleSeries ? ['--single-series'] : []),
       '--format',
       'json',
       ...selected,
@@ -113,13 +111,7 @@ export function assessGroups(dir: string, plans: Plan[]) {
     const data = readBounded(join(folder, 'report.json'), 32 * 1024 * 1024);
     const report = readReport(data);
     assert.deepEqual(report.command, plan.command, 'Wrong comparison command');
-    const group = verifyReport(
-      report,
-      plan.selection,
-      plan.base,
-      plan.head,
-      plan.command.includes('--single-series')
-    );
+    const group = verifyReport(report, plan.selection, plan.base, plan.head);
     const {node, typescript, platform, arch, repeats, largeEditRepeats} =
       report.environment!;
     for (const value of [node, typescript, platform, arch]) {
@@ -158,17 +150,14 @@ export function assessGroups(dir: string, plans: Plan[]) {
   return {comparisons, decisions, digest: hash.digest('hex')};
 }
 
-export function comparisonPlans(
-  run: Omit<Run, 'changedLockfiles'>,
-  singleSeries: boolean
-) {
+export function comparisonPlans(run: Omit<Run, 'changedLockfiles'>) {
   const changed = changedFiles(endpoint(run.base), endpoint(run.head));
   const changedLockfiles = [
     'pnpm-lock.yaml',
     'tests/fixtures/reference/pnpm-lock.yaml',
   ].filter((file) => changed.includes(file));
   return measurementGroups(pullRequestSelection(changed)).map((group, i) =>
-    comparisonPlan({...run, changedLockfiles}, i + 1, group, singleSeries)
+    comparisonPlan({...run, changedLockfiles}, i + 1, group)
   );
 }
 
@@ -187,10 +176,7 @@ function main() {
     base,
     head,
   };
-  const plans = comparisonPlans(
-    run,
-    process.env.PERFORMANCE_REVIEW !== 'required'
-  );
+  const plans = comparisonPlans(run);
   const summary = required('GITHUB_STEP_SUMMARY', /.+/);
   if (mode === 'matrix') {
     const groups = plans.map((plan) => plan.group);

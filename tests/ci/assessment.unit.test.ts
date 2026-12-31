@@ -32,6 +32,7 @@ test.each([
   async (ms, expected) => {
     const scenario = control(ms);
     const result = await execute(scenario, control(100));
+    expect(result.attempts).toHaveLength(expected === 'stable' ? 1 : 2);
     expect(
       exitCode({
         schemaVersion: 1,
@@ -53,7 +54,7 @@ test('a regression in one operation cannot waive uncertainty in another', async 
   expect(verifyResult(scenario, result)).toBe('inconclusive');
 });
 
-test('one reporting series preserves all pairs without confirming a signal', async () => {
+test('a local single series cannot satisfy reporting confirmation', async () => {
   const driver = control(150);
   const once = await execute(driver, control(100), pairs, undefined, true);
   expect(once.attempts).toHaveLength(1);
@@ -62,6 +63,9 @@ test('one reporting series preserves all pairs without confirming a signal', asy
   expect(verifyResult(driver, once, true)).toBe('inconclusive');
   expect(() => verifyResult(driver, once)).toThrow('confirmation count');
   const confirmed = await execute(driver, control(100));
+  expect(confirmed.attempts.map((round) => round.head.samples.length)).toEqual([
+    6, 6,
+  ]);
   expect(verifyResult(driver, confirmed)).toBe('regression');
   expect(() => verifyResult(driver, confirmed, true)).toThrow(
     'confirmation count'

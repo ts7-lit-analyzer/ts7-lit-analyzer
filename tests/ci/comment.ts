@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {appendFileSync} from 'node:fs';
-import {timingSignals} from '../performance/reporting/classification.js';
+import {
+  confirm,
+  timingSignals,
+  timingVerdicts,
+} from '../performance/reporting/classification.js';
 import {describeTail} from '../performance/reporting/formatted.js';
 import {memorySignal} from '../performance/reporting/resources.js';
 import {median} from '../performance/statistics.js';
@@ -103,7 +107,7 @@ function deviations(
   }
   for (const [key, metric] of Object.entries(round.resources ?? {})) {
     if (metric.status === 'stable') continue;
-    const signal = memorySignal(
+    const memory = memorySignal(
       metric.deltaBytes,
       metric.deltaPercent,
       metric.minimumBytes
@@ -112,13 +116,54 @@ function deviations(
       row(
         key,
         values(metric.base.median, metric.head.median, true),
-        percentage(metric.deltaPercent, signal),
+        percentage(metric.deltaPercent, memory),
         '—',
         '—',
         '—'
       )
     );
   }
+}
+
+function confirmedIncreases({name, attempts}: Comparison) {
+  if (attempts.length !== 2) return [];
+  const increases: {label: string; first: number; second: number}[] = [];
+  function add(key: string, statistic: string, changes: (number | null)[]) {
+    const [first, second] = changes;
+    if (first === null || second === null) return;
+    increases.push({
+      label: '`' + name + '.' + key + '` ' + statistic,
+      first,
+      second,
+    });
+  }
+  const decisions = timingVerdicts(attempts);
+  for (const [index, key] of Object.keys(attempts[0].metrics ?? {}).entries()) {
+    if (decisions[index] !== 'regression') continue;
+    const metrics = attempts.map((round) => round.metrics![key]);
+    if (metrics.every((metric) => timingSignals(metric).center > 0))
+      add(
+        key,
+        'median',
+        metrics.map((metric) => metric.deltaPercent)
+      );
+    else
+      add(
+        key,
+        'p95',
+        metrics.map((metric) => metric.tailPercent)
+      );
+  }
+  for (const key of Object.keys(attempts[0].resources ?? {})) {
+    const metrics = attempts.map((round) => round.resources![key]);
+    if (confirm(metrics.map((metric) => metric.status)) === 'regression')
+      add(
+        key,
+        'memory',
+        metrics.map((metric) => metric.deltaPercent)
+      );
+  }
+  return increases;
 }
 
 export function renderComment(source: Source, items: Comparison[]) {
@@ -139,7 +184,7 @@ export function renderComment(source: Source, items: Comparison[]) {
       items.length +
       ' scenarios · ' +
       pairs +
-      ' pairs',
+      ' pairs per series',
     '',
     '| Category | Stable | Improved | Regressed | Inconclusive |',
     '| --- | ---: | ---: | ---: | ---: |',
@@ -159,6 +204,28 @@ export function renderComment(source: Source, items: Comparison[]) {
     }
   }
   lines.push(counts('**Total**', items), '');
+  const signals = items.flatMap(confirmedIncreases);
+  if (signals.length) {
+    lines.push(
+      '**Confirmed regressions (' + signals.length + ')**',
+      '',
+      ...signals
+        .sort(
+          (a, b) => Math.min(b.first, b.second) - Math.min(a.first, a.second)
+        )
+        .slice(0, 3)
+        .map(
+          ({label, first, second}) =>
+            '- ' +
+            label +
+            ' ' +
+            percentage(first, false) +
+            ' / ' +
+            percentage(second, false)
+        ),
+      ''
+    );
+  }
   const repeated = items.some((item) => item.attempts.length > 1);
   const labels = [];
   if (rows.length)
@@ -216,8 +283,6 @@ export function renderComment(source: Source, items: Comparison[]) {
   if (rows.length > 120 || fast.length > 30)
     lines.push('Additional rows omitted. See the full report.', '');
   lines.push('</details>', '');
-  if (!repeated)
-    lines.push('Single series. Performance signals require human review.', '');
   lines.push(
     '[Full report](' +
       url +
@@ -235,10 +300,7 @@ export function renderComment(source: Source, items: Comparison[]) {
 if (import.meta.main) {
   const source = JSON.parse(process.env.COMPARISON_SOURCE!) as Source;
   const {pr, run, attempt, base, head} = source;
-  const plans = comparisonPlans(
-    {pr, run, attempt, base, head},
-    process.env.PERFORMANCE_REVIEW !== 'required'
-  );
+  const plans = comparisonPlans({pr, run, attempt, base, head});
   const {comparisons} = assessGroups(process.argv[2], plans);
   const body = renderComment(source, comparisons);
   if (process.env.GITHUB_OUTPUT) {

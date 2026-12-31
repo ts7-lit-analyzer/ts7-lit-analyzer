@@ -11,6 +11,7 @@ const mandatory = [
   'cli-batch',
   'editor-catalog',
   'editor-typing',
+  'editor-navigation',
 ];
 function selected(...paths: string[]) {
   return pullRequestSelection(paths)

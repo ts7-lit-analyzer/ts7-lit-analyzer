@@ -57,7 +57,7 @@ Each required scenario comparison SHALL use the exact event base and head commit
 - **WHEN** a pull request requires performance measurements
 - **THEN** at most six standard runners cover the complete selection exactly once
 - **AND** one runner executes both revisions, all alternating pairs, work observations and any confirmation for a given scenario
-- **AND** in reporting mode a PR runs one series of six pairs per scenario and leaves directional signals unconfirmed for human review
+- **AND** in reporting mode each scenario runs six alternating pairs and repeats once on the same runner if any timing or memory metric is non-stable
 - **AND** local comparisons and calibration retain automatic confirmation by default
 - **AND** a failing group leaves other groups running and each group retains its available evidence
 
@@ -83,7 +83,7 @@ Each required scenario comparison SHALL use the exact event base and head commit
 - **AND** one collapsed section explains the category and four verdict columns and lists deviations with absolute base and PR medians, available p95 values for both revisions and signed percentage changes, highlighting deltas crossing the shared noise filters
 - **AND** the legend distinguishes the median of paired percentage changes from the change between the two displayed medians and identifies pooled p95 comparisons
 - **AND** memory changes show both medians in MiB and paired memory deltas, unavailable values stay unavailable and a comparison without deviations keeps only the legend in the collapsed section
-- **AND** single-series signals remain unconfirmed for human review
+- **AND** confirmed regressions appear above the details with the operation, statistic and both series deltas, while conflicting or unsupported signals remain inconclusive
 
 #### Scenario: Surface a repeated increase below the timing filter
 
