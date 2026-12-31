@@ -12,6 +12,7 @@ import {
   TextEdit,
   CompletionItem,
   CompletionItemKind,
+  CompletionList,
   Diagnostic,
   DiagnosticSeverity,
   Hover,
@@ -503,7 +504,10 @@ export class LitProviders implements Publication, Disposable {
               initial.current() &&
               !token.isCancellationRequested
             )
-              return completions(imports, document, initial.items);
+              return new CompletionList(
+                completions(imports, document, initial.items),
+                true
+              );
             const {owner, wait} = currentRequest;
             if (
               token.isCancellationRequested ||

@@ -13,6 +13,7 @@ import {
   mkdtemp,
   realpath,
 } from 'node:fs/promises';
+import {unopenedElements} from './typing-fixture.js';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {base, bundleBase, fixture} from '../../helpers/declaration-metadata.js';
@@ -33,7 +34,9 @@ try {
   const native = await nativePreview();
   const extended =
     mapped && !process.env.MAP_REPORT && !process.argv.includes('--baseline');
+  const navigationTemplate = mapped && !!process.env.MAP_REPORT;
   const app = await fixture(root, {
+    navigationTemplate,
     ...(extended && {
       baseSource: documentedBase(base).replace(
         "  plain = '';",
@@ -48,6 +51,7 @@ try {
     runtime: mapped,
     peer: true,
   });
+  if (navigationTemplate) await unopenedElements(root);
   if (extended) {
     await bundleBase(join(root, 'library/dist/base.js'));
     await assertBlockMap(join(root, 'library'));

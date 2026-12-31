@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 import {verifyResult} from '../ci/assessment.js';
-import {navigationWork} from './declaration-maps.js';
+import {navigationWork, verifyVisits} from './declaration-maps.js';
 import {execute} from './runner/execute.js';
 import type {Scenario} from './types.js';
 
@@ -55,4 +55,35 @@ test('a missing canonical observation cannot become a zero', () => {
       warm: {canonicalReads: 1},
     })
   ).toThrow('Invalid canonical bytes');
+});
+
+test('navigation requires each cold and repeat return, completion and host delay in each profile', () => {
+  const sample: Record<string, number[]> = {};
+  for (const path of ['mapped', 'declaration']) {
+    for (const phase of ['firstVisit', 'repeatVisit']) {
+      for (const [name, value] of Object.entries({
+        openDefinition: 10,
+        back: 5,
+        backToTags: 25,
+        hostDelay: 8,
+        untilIdle: 50,
+      })) {
+        sample[[path, phase, name].join('.')] = [value];
+      }
+    }
+  }
+  verifyVisits([sample]);
+  for (const key of Object.keys(sample)) {
+    for (const values of [[], [1, 2], [-1], [NaN]]) {
+      expect(() =>
+        verifyVisits([sample, {...sample, [key]: values}])
+      ).toThrow();
+    }
+  }
+  expect(() =>
+    verifyVisits([{...sample, 'mapped.firstVisit.back': [26]}])
+  ).toThrow();
+  expect(() =>
+    verifyVisits([{...sample, 'declaration.repeatVisit.untilIdle': [31]}])
+  ).toThrow();
 });

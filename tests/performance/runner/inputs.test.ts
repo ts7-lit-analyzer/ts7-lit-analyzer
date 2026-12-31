@@ -44,24 +44,33 @@ test('one current workload feeds both builds despite later driver and reference 
   const {root, write} = createTestProject(onTestFinished);
   const driver = 'tests/performance/driver.ts';
   const example = 'tests/fixtures/reference/apps/catalog/new.ts';
-  for (const name of [
+  const drivers = [
     driver,
-    example,
     'tests/project-builder.ts',
     'tests/scenarios/example.ts',
     'tests/helpers/setup.ts',
-    'tests/editor/driver.ts',
+    'tests/editor/map-driver.ts',
+    'tests/editor/editor-driver.ts',
     'packages/vscode-extension/test/helpers/driver.ts',
     'packages/vscode-extension/e2e/run.ts',
     'packages/vscode-extension/src/test/provider-races.ts',
-    'pnpm-lock.yaml',
-  ]) {
+  ];
+  for (const name of [...drivers, example, 'pnpm-lock.yaml']) {
     write(name, 'before');
   }
   const link = join(root, 'tests/fixtures/reference/current');
   symlinkSync('apps/catalog', link, 'dir');
   const frozen = join(root, 'frozen');
   const before = workload(frozen, root);
+  const policy = join(root, 'policy');
+  const planned = join(root, 'planned');
+  write('policy/' + driver, 'base driver');
+  expect(() => workload(undefined, root, policy)).toThrow();
+  for (const name of drivers) write('policy/' + name, 'base driver');
+  write('policy/' + example, 'unprepared reference');
+  const comparison = workload(planned, root, policy);
+  expect(comparison.id).not.toBe(before.id);
+  write('policy/' + driver, 'updated policy');
   write(driver, 'changed driver');
   write(
     'packages/vscode-extension/src/test/provider-races.ts',
@@ -89,6 +98,12 @@ test('one current workload feeds both builds despite later driver and reference 
     ).toBe('before');
     expect(existsSync(join(target, extra))).toBe(false);
     writeFileSync(join(target, example), 'private edit');
+    const measured = join(root, 'PR', side);
+    restoreWorkload(planned, measured);
+    for (const name of drivers) {
+      expect(readFileSync(join(measured, name), 'utf8')).toBe('base driver');
+    }
+    expect(readFileSync(join(measured, example), 'utf8')).toBe('before');
   }
   expect(readFileSync(join(root, example), 'utf8')).toBe('later edit');
   symlinkSync('../outside', join(root, 'tests/fixtures/reference/external'));

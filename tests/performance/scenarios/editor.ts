@@ -91,7 +91,17 @@ export function editorScenario(
       if (fixture === 'typing') {
         const summary = checkTyping(samples, work as TypingWork, repeats);
         const required = Object.entries(samples[0]).filter(
-          ([key]) => !['cold', 'keypress', 'bindingKey'].includes(key)
+          ([key]) =>
+            ![
+              'cold',
+              'coldTags',
+              'coldFirstResponse',
+              'importOnly',
+              'closeSettled',
+              'closeAfterImport',
+              'keypress',
+              'bindingKey',
+            ].includes(key)
         );
         verifyProviders(
           providers,

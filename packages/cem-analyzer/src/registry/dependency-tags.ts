@@ -12,6 +12,7 @@ import {
   isImportDeclaration,
   isStringLiteralLikeNode,
 } from 'typescript/ast';
+import {mapInBatches} from '../batches.js';
 import type {MetadataOptions} from '../contracts.js';
 import {Artifacts} from '../recovery/artifacts.js';
 import {inside} from '../recovery/installed-paths.js';
@@ -439,18 +440,20 @@ export class DependencyTags {
       if (!pkg) continue;
       catalog.owner = folder;
 
-      for (const name of directPackages(pkg)) {
-        signal?.throwIfAborted();
-        for (const parent of dirs) {
-          const root = catalog.observe(join(parent, 'node_modules', name));
-          if (root) {
-            catalog.include(
-              await this.installed(root, name, conditions, signal)
-            );
-            break;
+      const packages = await mapInBatches(
+        [...directPackages(pkg)],
+        4,
+        async (name) => {
+          signal?.throwIfAborted();
+          for (const parent of dirs) {
+            const root = catalog.observe(join(parent, 'node_modules', name));
+            if (root) return this.installed(root, name, conditions, signal);
           }
+          return undefined;
         }
-      }
+      );
+      for (const installed of packages)
+        if (installed) catalog.include(installed);
 
       break;
     }

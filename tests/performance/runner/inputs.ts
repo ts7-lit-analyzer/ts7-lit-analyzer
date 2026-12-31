@@ -39,6 +39,7 @@ function products(discovery: string) {
     'packages/vscode-extension/syntaxes',
   ];
 }
+const preparedReference = 'tests/fixtures/reference';
 const harness = [
   'tests/performance',
   'tests/helpers',
@@ -48,7 +49,7 @@ const harness = [
   'packages/vscode-extension/test/helpers',
   'packages/vscode-extension/e2e',
   'packages/vscode-extension/src/test/provider-races.ts',
-  'tests/fixtures/reference',
+  preparedReference,
 ];
 const defaultStore = '.test-dist/perf-snapshots';
 type Edits = Record<string, string>;
@@ -105,15 +106,20 @@ export function referenceContract(
   return {version, origin: edited ? source.kind : 'commit', sha256};
 }
 
-function entries(root: string, paths: string[], copyTo?: string) {
+function entries(
+  root: string,
+  paths: string[],
+  copyTo?: string,
+  policy = root
+) {
   const hash = createHash('sha256');
-  function visit(file: string) {
-    const source = join(root, file);
+  function visit(file: string, originRoot: string) {
+    const source = join(originRoot, file);
     const stat = lstatSync(source);
     if (stat.isDirectory()) {
       for (const name of readdirSync(source).sort()) {
         if (['.vite', '.cache', '.git', '.DS_Store'].includes(name)) continue;
-        visit(join(file, name));
+        visit(join(file, name), originRoot);
       }
       return;
     }
@@ -123,7 +129,7 @@ function entries(root: string, paths: string[], copyTo?: string) {
     const link = stat.isSymbolicLink();
     if (link) {
       const target = readlinkSync(source);
-      const reference = resolve(root, 'tests/fixtures/reference') + sep;
+      const reference = resolve(root, preparedReference) + sep;
       assert.ok(
         resolve(source).startsWith(reference) &&
           !isAbsolute(target) &&
@@ -147,12 +153,14 @@ function entries(root: string, paths: string[], copyTo?: string) {
     hash.update(JSON.stringify([file, link, digest(value)]));
   }
 
-  for (const path of paths) visit(path);
+  for (const path of paths) {
+    visit(path, path === preparedReference ? root : policy);
+  }
   return hash.digest('hex');
 }
 
-export function workload(destination?: string, root = '.') {
-  const sources = entries(root, harness, destination);
+export function workload(destination?: string, root = '.', policy = root) {
+  const sources = entries(root, harness, destination, policy);
   const lock = digest(readFileSync(join(root, 'pnpm-lock.yaml')));
   return {id: digest(sources + lock), sources, lock};
 }

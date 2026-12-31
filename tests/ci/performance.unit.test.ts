@@ -37,10 +37,8 @@ test('one decision requires every current group and binds each report', async ({
       reason: 'test',
     }));
     const plan = comparisonPlan(run, group, selection);
-    expect(plan.command).toContain('--single-series');
-    expect(comparisonPlan(run, group, selection, false).command).not.toContain(
-      '--single-series'
-    );
+    expect(plan.command).not.toContain('--single-series');
+    expect(plan.command.slice(6, 8)).toEqual(['--pairs', '6']);
     const report: Report = {
       schemaVersion: 2,
       selection,

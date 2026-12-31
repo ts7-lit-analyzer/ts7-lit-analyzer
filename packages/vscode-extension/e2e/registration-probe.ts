@@ -135,6 +135,7 @@ export async function run() {
     assert.equal(doc.getText(), acceptedText);
     console.log('Verified unrequested details and single use');
     for (const mode of [
+      'close',
       'pending',
       'ready',
       'first',
@@ -300,8 +301,24 @@ export async function run() {
             header + "import '" + specifier + "';\n"
           );
           await until('import ' + mode, () => doc.getText() === expected);
-          await execute('undo');
-          await until('undo only import', () => doc.getText() === accepted);
+          if (mode === 'close') {
+            // No idle barrier between import insertion and the next keystroke.
+            await execute('type', {text: '>'});
+            const closed = expected.replace(
+              '<' + tag,
+              '<' + tag + '></' + tag + '>'
+            );
+            await until(
+              'pair after registration import',
+              () => doc.getText() === closed
+            );
+            // The reported selection can lag behind the snippet tab stop.
+            await execute('type', {text: 'a'});
+            assert.equal(doc.getText(), closed.replace('></', '>a</'));
+          } else {
+            await execute('undo');
+            await until('undo only import', () => doc.getText() === accepted);
+          }
         }
         console.log('Verified registration command', mode);
       } finally {

@@ -382,6 +382,39 @@ suite('Editor document tracking and routing', () => {
     );
   }
 
+  test('provisional startup completions request another query on further typing', async ({
+    onTestFinished,
+  }) => {
+    const fixture = await startupFixture();
+    onTestFinished(() => fixture.dispose());
+    const {coordinator, doc} = fixture;
+    const providers = new LitProviders(() => coordinator);
+    onTestFinished(() => providers.dispose());
+    const start = doc.getText().indexOf('counter');
+    vi.spyOn(providers.startup, 'admit').mockReturnValue({
+      owner: coordinator,
+      markup: {
+        kind: 'completion',
+        current: () => true,
+        items: [
+          {
+            kind: 'tag',
+            label: 'x-provisional',
+            insertText: 'x-provisional',
+            range: {start, end: start},
+          },
+        ],
+      },
+    });
+    const result = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      doc.uri,
+      doc.positionAt(start)
+    );
+    assert.ok(result.items.some((item) => item.label === 'x-provisional'));
+    assert.ok(result.isIncomplete);
+  });
+
   test('expires an eligible request when Native Preview never announces an SDK', async ({
     onTestFinished,
   }) => {

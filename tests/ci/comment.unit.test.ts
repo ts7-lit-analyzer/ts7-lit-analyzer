@@ -27,7 +27,7 @@ const driver = (slow = 0, fast = 0.01, votes = 6): Scenario => ({
 async function compare(
   head: Scenario,
   base = driver(),
-  single = true
+  single = false
 ): Promise<Comparison> {
   const result = await execute(head, base, pairs, undefined, single);
   return {
@@ -41,6 +41,8 @@ async function compare(
 test('the legend explains all columns and counts scenarios even without deviations', async () => {
   const text = renderComment(source, [await compare(driver())]);
   expect(text).toContain('| VS Code | 1 | — | — | — |');
+  expect(text).not.toContain('Confirmed regressions');
+  expect(text).not.toContain('Single series');
   expect(text).toContain('<summary>Legend</summary>');
   for (const name of [
     'Category',
@@ -59,6 +61,12 @@ test('the legend explains all columns and counts scenarios even without deviatio
 test('one collapsed section shows only deviations, pooled tails and fast operations', async () => {
   const item = await compare(driver(5, 0.015, 5));
   const text = renderComment(source, [item]);
+  const visible = text.split('<details>')[0];
+  expect(visible).toContain('Confirmed regressions (1)');
+  expect(visible).not.toContain('Unconfirmed increases');
+  expect(visible).toContain('`typing.first` median +50.0% / +50.0%');
+  expect(visible).not.toContain('typing.tail');
+  expect(visible).not.toContain('micro');
   expect(text.match(/<details>/g)).toHaveLength(1);
   const tables = text.split('\n\n').filter((block) => block.startsWith('|'));
   expect(tables).toHaveLength(3);
@@ -96,6 +104,11 @@ test('a large pooled p95 stays visible when too few pairs agree', async () => {
   expect(text).toContain('| VS Code | — | — | — | 1 |');
   expect(text).toContain('20 → 40 ms | **+100.0%** | 4/6 |');
   expect(text).toContain('75% agreement');
+  expect(text).not.toContain('Confirmed regressions');
+  const supported = renderComment(source, [
+    await compare(scenario(6), scenario(0)),
+  ]);
+  expect(supported).toContain('`typing.warm` p95 +100.0% / +100.0%');
 });
 
 test('the paired percentage is independent of the two session medians', async () => {
@@ -145,5 +158,21 @@ test('confirmed memory and timing results count once across both series', async 
   expect(text).toContain(
     '| memory (2) | `rss` | 95.37 → 133.5 MiB | **+40.0%** | — | — |'
   );
-  expect(text).not.toContain('Single series');
+  expect(text).toContain('`memory.rss` memory +40.0% / +40.0%');
+});
+
+test('a single signal or conflicting series cannot claim a confirmed slowdown', async () => {
+  const once = await compare(driver(5), driver(), true);
+  expect(renderComment(source, [once])).not.toContain('Confirmed regressions');
+  let calls = 0;
+  const mixed = await compare(
+    {
+      ...driver(),
+      sample: () => ({first: [++calls <= pairs ? 15 : 5]}),
+    },
+    {...driver(), sample: () => ({first: [10]})}
+  );
+  expect(mixed.attempts).toHaveLength(2);
+  expect(mixed.status).toBe('inconclusive');
+  expect(renderComment(source, [mixed])).not.toContain('Confirmed regressions');
 });

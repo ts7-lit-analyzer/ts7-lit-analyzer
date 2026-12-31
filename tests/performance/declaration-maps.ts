@@ -87,17 +87,47 @@ function navigation(mapped: boolean, baseline = false) {
   };
 }
 
+export function verifyVisits(samples: Sample[]) {
+  assert.ok(samples.length);
+  for (const sample of samples) {
+    for (const variant of ['mapped', 'declaration']) {
+      for (const phase of ['firstVisit', 'repeatVisit']) {
+        const time = (name: string) => {
+          const key = [variant, phase, name].join('.');
+          const values = sample[key];
+          assert.ok(
+            values?.length === 1 &&
+              Number.isFinite(values[0]) &&
+              values[0] >= 0,
+            key
+          );
+          return values[0];
+        };
+        const total = time('untilIdle');
+        assert.ok(time('hostDelay') <= total);
+        assert.ok(time('back') <= time('backToTags'));
+        assert.ok(time('openDefinition') + time('backToTags') <= total);
+      }
+    }
+  }
+}
+
 export const editorNavigation: Scenario = {
   name: 'editor-navigation',
   product: 'editor',
   workload:
-    'First and warm F12 in two dependencies with and without declaration maps',
+    'Definition lookup, first and repeated target activation, Back and completion with and without declaration maps',
   ...controls([navigation(false), navigation(true)]),
   verify(samples, observations) {
+    verifyVisits(samples);
     for (const name of ['mapped', 'declaration'])
       verifyProviders((observations[name] as {providers: unknown}).providers, {
         firstF12: 2,
         warmF12: 40,
+        firstVisitF12: 1,
+        repeatVisitF12: 1,
+        'firstVisit.backToTags': 1,
+        'repeatVisit.backToTags': 1,
       });
     return summarize(samples);
   },

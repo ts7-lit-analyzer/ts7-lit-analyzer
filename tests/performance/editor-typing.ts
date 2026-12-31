@@ -34,7 +34,14 @@ export type TypingWork = {cold: Cold; beforeFinalRequest: number} & Record<
   unknown
 >;
 
-const names = ['tag', 'event', 'property', 'attribute', 'toggle'];
+const names = [
+  'tag',
+  'conditionalTag',
+  'event',
+  'property',
+  'attribute',
+  'toggle',
+];
 const semanticEdits = ['inferred', 'api', 'incomplete'];
 const counts: Counter[] = [
   'resolutionChecks',
@@ -71,7 +78,8 @@ export function checkTyping(
       timings.every((value) => Number.isFinite(value) && value >= 0),
       key + ' missing or invalid times'
     );
-    assert.equal(timings.length, count * samples.length, key + ' sample count');
+    for (const sample of samples)
+      assert.equal(sample[key].length, count, key + ' sample count');
     const stats = summary[key];
     // Single operations have one observation per fresh profile.
     stats.p95Ms ??= timings.sort((a, b) => a - b)[
@@ -80,6 +88,17 @@ export function checkTyping(
   }
 
   verifySamples('cold', 1);
+  verifySamples('coldTags', 1);
+  verifySamples('coldFirstResponse', 1);
+  verifySamples('closeAfterImport', 1);
+  verifySamples('importOnly', 1);
+  verifySamples('closeSettled', 1);
+  verifySamples('closingName', 1);
+  for (const sample of samples)
+    assert.ok(
+      sample.coldFirstResponse[0] <= sample.coldTags[0],
+      'Full list before first response'
+    );
   verifySamples('firstCompletion', 1);
   verifySamples('unchanged', names.length * repeats);
   verifySamples('keypress', 7);
@@ -111,6 +130,10 @@ export function checkTyping(
     'bindingDeletion',
     'newReceiver',
     'automatic',
+    'closeAfterImport',
+    'importOnly',
+    'closeSettled',
+    'closingName',
   ]) {
     const block = work[key] as Checkpoint | undefined;
     assert.ok(block, 'Missing typing checkpoint ' + key);

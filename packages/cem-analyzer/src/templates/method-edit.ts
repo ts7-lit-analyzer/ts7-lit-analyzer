@@ -2,10 +2,12 @@ import type {Checker} from 'typescript/async';
 import {
   isArrayTypeNode,
   isArrowFunction,
+  isBlock,
   isClassDeclaration,
   isExpressionStatement,
   isFunctionTypeNode,
   isIdentifier,
+  isIfStatement,
   isNumericLiteral,
   isPropertyAccessExpression,
   isStringLiteral,
@@ -20,6 +22,7 @@ import {
   NodeFlags,
   SyntaxKind,
   type SourceFile,
+  type Statement,
 } from 'typescript/ast';
 
 export interface TemplateEdit {
@@ -45,11 +48,27 @@ function roots(file: SourceFile, offset: number) {
     (item) => item.pos <= offset && offset < item.end
   );
   if (!method || !isMethodDeclaration(method) || !method.body) return [];
-  return method.body.statements.flatMap((item) =>
-    (isReturnStatement(item) || isExpressionStatement(item)) && item.expression
-      ? [item.expression]
-      : []
-  );
+  // Follow only the branch containing the edit. Conditions and local
+  // declarations still require the ordinary change checks.
+  let node: Statement | undefined = method.body;
+  while (node) {
+    if (isBlock(node)) {
+      node = node.statements.find(
+        (item) => item.pos <= offset && offset < item.end
+      );
+    } else if (isIfStatement(node)) {
+      node =
+        offset < node.thenStatement.end
+          ? node.thenStatement
+          : node.elseStatement;
+    } else {
+      return (isReturnStatement(node) || isExpressionStatement(node)) &&
+        node.expression
+        ? [node.expression]
+        : [];
+    }
+  }
+  return [];
 }
 
 /** Only visit a path containing the edit. A nested tag can occur in an

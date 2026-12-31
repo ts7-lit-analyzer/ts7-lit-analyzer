@@ -4,6 +4,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import * as vscode from 'vscode';
 import {
+  completionLabel,
   findings,
   open,
   until,
@@ -23,6 +24,81 @@ type MapWork = Record<
   | 'projects',
   number
 >;
+
+// Provider-only requests never activate the destination project. Measure
+// editor navigation independently, after capturing the lookup counters.
+async function roundTrip(
+  document: vscode.TextDocument,
+  target: string,
+  samples: Record<string, number[]>,
+  phase: 'firstVisit' | 'repeatVisit',
+  trace: ReturnType<typeof traceProviders> | undefined
+) {
+  const editor = await vscode.window.showTextDocument(document, {
+    preview: false,
+  });
+  const offset = document.getText().indexOf('<x-direct ') + 3;
+  assert.ok(offset > 2);
+  const position = document.positionAt(offset);
+  editor.selection = new vscode.Selection(position, position);
+  const execute = vscode.commands.executeCommand;
+  // The keyboard F12 command needs a focused window. Use the same
+  // definition provider and open its verified target in the hidden host.
+  const definition = trace?.begin(
+    phase + 'F12',
+    'definition',
+    document,
+    offset
+  );
+  const start = performance.now();
+  const links = await execute<vscode.DefinitionLink[]>(
+    'vscode.executeDefinitionProvider',
+    document.uri,
+    position
+  );
+  definition?.();
+  assert.equal(links.length, 1);
+  const [link] = links;
+  assert.equal(link.targetUri.fsPath, target);
+  assert.ok(link.targetSelectionRange);
+  const destination = await vscode.window.showTextDocument(link.targetUri, {
+    selection: link.targetSelectionRange,
+    preview: false,
+  });
+  assert.equal(destination.document.fileName, target);
+  samples[phase + '.openDefinition'] = [performance.now() - start];
+  assert.equal(
+    destination.document.getText(link.targetSelectionRange),
+    'Direct'
+  );
+  const back = performance.now();
+  await execute('workbench.action.navigateBack');
+  await until(
+    'return to consumer',
+    () => vscode.window.activeTextEditor?.document === document
+  );
+  samples[phase + '.back'] = [performance.now() - back];
+  const completion = trace?.begin(
+    phase + '.backToTags',
+    'completion',
+    document,
+    offset
+  );
+  const result = await execute<vscode.CompletionList>(
+    'vscode.executeCompletionItemProvider',
+    document.uri,
+    position
+  );
+  completion?.();
+  samples[phase + '.backToTags'] = [performance.now() - back];
+  assert.ok(
+    result.items.some(
+      (item) =>
+        completionLabel(item) === 'x-direct' &&
+        item.kind === vscode.CompletionItemKind.Class
+    )
+  );
+}
 
 export async function run() {
   const source = process.env.MAP_SOURCE === '1';
@@ -195,15 +271,44 @@ export async function run() {
         assert.ok(Number.isSafeInteger(value) && value >= 0);
       assert.equal(work.syntax, work.releases, 'Unreleased syntax resources');
     }
+    const warm = {...work};
+    const target = join(dirname(files[0]), source ? 'cards.ts' : 'cards.d.ts');
+    assert.ok(
+      !vscode.window.visibleTextEditors.some(
+        (e) => e.document.fileName === target
+      )
+    );
+    for (const phase of ['firstVisit', 'repeatVisit'] as const) {
+      const start = performance.now();
+      let previous = start;
+      let worst = 0;
+      const tick = () => {
+        const now = performance.now();
+        worst = Math.max(worst, now - previous - 10);
+        previous = now;
+      };
+      const timer = setInterval(tick, 10);
+      try {
+        await roundTrip(documents[1], target, samples, phase, trace);
+        await host.orchestration.idle();
+        tick();
+        samples[phase + '.hostDelay'] = [worst];
+        samples[phase + '.untilIdle'] = [performance.now() - start];
+      } finally {
+        clearInterval(timer);
+      }
+    }
     await writeFile(
       report,
       JSON.stringify({
         samples,
-        projects: 1,
+        projects: host.orchestration
+          .snapshot()
+          .runtimes.filter((r) => r.resident).length,
         pid: process.pid,
         cold,
         first,
-        warm: work,
+        warm,
         providers: trace?.points,
       })
     );

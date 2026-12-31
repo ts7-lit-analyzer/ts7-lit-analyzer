@@ -1,7 +1,11 @@
 import type {TemplateAnalysisResult} from './analysis.js';
 import {exactTemplateRange} from './edit-projection.js';
 import {HtmlScanner} from './html-scanner.js';
-import type {LitElementRecord, LitTemplateDocument} from './lit-document.js';
+import {
+  parseMarkupFragment,
+  type LitElementRecord,
+  type LitTemplateDocument,
+} from './lit-document.js';
 import type {MarkupCompletion} from './markup-features.js';
 import {
   markupDocument,
@@ -149,11 +153,29 @@ export function closingNameCompletion(
   }
 
   // parse5 can swallow text and a matching end tag as a bogus comment.
-  // With no '>' of our own, only trust an empty tail or a different,
-  // directly written end tag immediately following the caret.
+  // Check a following opening independently because the original tree
+  // can have lost it. Never add a second close for the selected name.
   if (!suffix && !atEnd) {
     const tail = text.slice(start).trimStart();
-    if (tail) {
+    if (/^<[a-zA-Z]/.test(tail)) {
+      for (const offset of new HtmlScanner().closingTagStarts(tail)) {
+        const closing = /^[^\t\n\f\r />]+/.exec(tail.slice(offset + 2));
+        if (closing?.[0].toLowerCase() === name.toLowerCase()) return;
+      }
+      const first = parseMarkupFragment(tail, document.svgFragment, {
+        sourceCodeLocationInfo: true,
+      }).childNodes[0];
+      if (
+        !first ||
+        !('tagName' in first) ||
+        first.sourceCodeLocation?.startTag?.startOffset !== 0 ||
+        !exactTemplateRange(document, {
+          start,
+          end: text.length - tail.length + 1 + first.tagName.length,
+        })
+      )
+        return;
+    } else if (tail) {
       const next = tail.startsWith('</') && new HtmlScanner().tokenAt(tail, 2);
       if (
         !next ||
