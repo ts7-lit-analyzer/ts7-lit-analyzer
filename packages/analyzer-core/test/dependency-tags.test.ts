@@ -98,6 +98,42 @@ async function fixture(
 }
 const unknown = 'no-unknown-tag-name';
 const missing = 'no-missing-import';
+test('dependency batches preserve sorted suggestions and keep competing registrations ambiguous', async (t) => {
+  const {write, file, start, session, completion} = await fixture(t, 'lazy');
+  const names = ['z-kit', 'b-kit', 'c-kit', 'd-kit', 'a-kit'];
+  write(
+    'package.json',
+    JSON.stringify({
+      type: 'module',
+      devDependencies: Object.fromEntries(names.map((name) => [name, '1'])),
+    })
+  );
+  for (const name of names) {
+    const dir = 'node_modules/' + name + '/';
+    write(
+      dir + 'package.json',
+      JSON.stringify({name, type: 'module', exports: './index.js'})
+    );
+    write(
+      dir + 'index.js',
+      button +
+        ";export class Other extends HTMLElement {} customElements.define('ui-" +
+        name +
+        "',Other)"
+    );
+  }
+  const items = await session.complete(file, start + 3);
+  assert.deepEqual(
+    items
+      .map((item) => item.label)
+      .filter((label) => names.includes(label.slice(3))),
+    names.toSorted().map((name) => 'ui-' + name)
+  );
+  const shared = await completion();
+  assert.equal(shared?.dependency?.source, names.toSorted().join(', '));
+  assert.equal(shared?.registration?.edit, undefined);
+});
+
 for (const mode of ['lazy', 'eager'] as const) {
   test(
     'separates package suggestions and confirmed registrations in ' + mode,

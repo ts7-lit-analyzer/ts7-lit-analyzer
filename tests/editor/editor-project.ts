@@ -29,6 +29,7 @@ interface EditorReport {
   catalog: {initial: string[]; updated: string[]};
   work: {
     members: number;
+    tags: Record<'direct' | 'conditional' | 'closing', Counts>;
     method: Counts;
     api: Counts;
     broken: Counts;

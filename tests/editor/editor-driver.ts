@@ -777,6 +777,56 @@ async function verifyNested(
   console.log('Verified immediate nested markup queries after a method edit');
 }
 
+async function verifyTagEdits(
+  host: TestHost,
+  filters: vscode.TextDocument,
+  entries: WorkEntry[]
+) {
+  const update = tracked(host, entries);
+  async function edit(tag: string) {
+    const partial = tag.replace('x-popover', 'x-pop');
+    const pending = update(filters, tag, partial);
+    await until('partial tag', () => filters.getText().includes(partial));
+    const items = await choices(filters, partial, '<x-pop');
+    const changed = await pending;
+    suggestion(filters, items, 'x-popover', 'x-pop');
+    const restored = await update(filters, partial, tag);
+    for (const entry of [changed, restored]) {
+      assertBounded(entry);
+      assert.equal(entry.counts.indexFiles, 0, JSON.stringify(entry));
+      assert.equal(entry.counts.classCollections, 0, JSON.stringify(entry));
+    }
+    return workOf(changed);
+  }
+  const sibling = '<x-popover >';
+  const direct = await edit(sibling);
+  const partial = '<x-inline></' + sibling;
+  const closing = await update(filters, sibling, partial);
+  assertBounded(closing);
+  assert.equal(closing.counts.indexFiles, 0);
+  const matches = (await choices(filters, partial, '</')).filter(
+    (item) => completionLabel(item) === 'x-inline'
+  );
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].insertText, 'x-inline>');
+  const position = at(filters, partial, sibling);
+  const range = matches[0].range!;
+  assert.ok(
+    (range instanceof vscode.Range ? range : range.replacing).isEqual(
+      new vscode.Range(position, position)
+    )
+  );
+  await update(filters, partial, sibling);
+  const render = 'render() {';
+  const branch =
+    render +
+    '\n    if (this.opened) { return html`<x-popover title="branch"></x-popover>`; }';
+  await update(filters, render, branch);
+  const conditional = await edit('<x-popover title="branch">');
+  await update(filters, branch, render);
+  return {direct, conditional, closing: workOf(closing)};
+}
+
 async function verifyEdits(
   host: TestHost,
   filters: vscode.TextDocument,
@@ -1651,6 +1701,7 @@ export async function run() {
     const problems = [line(filters), line(results)];
     await verifyPackages(filters, results, entries);
     assert.ok(!inputs().some((file) => file.endsWith('/src/base.ts')));
+    const tags = await verifyTagEdits(host, filters, entries);
     const edits = await verifyEdits(host, filters, results, entries);
     const imports = await verifyImportSequence(
       host,
@@ -1659,7 +1710,7 @@ export async function run() {
       runtime,
       entries
     );
-    const work = {...edits, listener, imports};
+    const work = {...edits, listener, imports, tags};
     await verifyNested(host, filters, entries);
     await verifySettledSave(host, filters, results, entries);
     await verifyDeferred(host, filters, results, catalog, runtime, entries);

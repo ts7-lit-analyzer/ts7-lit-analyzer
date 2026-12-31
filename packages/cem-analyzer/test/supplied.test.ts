@@ -520,6 +520,7 @@ test('method template edits preserve dependency identities and relocate local ev
     "import './shared.js'; declare const html: any;",
     'export class Demo extends HTMLElement {',
     '  render(){return html`<x-input @ready=${this.id}>😺</x-input>`;}',
+    '  renderStatus(){if(this.id){return html`<x-status .value=${this.id}>`;} else return html`<x-empty>`;}',
     '  count = 2;',
     '}',
     'export class Next extends HTMLElement { count=3; }',
@@ -536,6 +537,10 @@ test('method template edits preserve dependency identities and relocate local ev
     source.replace('@ready', '@re'),
     source.replace('<x-input', '<x-in'),
     source,
+    source.replace('<x-status', '<x-st'),
+    source,
+    source.replace('<x-empty', '<x-emp'),
+    source,
   ]) {
     files.set(a, text);
     const calls = index.mock.calls.length;
@@ -546,6 +551,7 @@ test('method template edits preserve dependency identities and relocate local ev
     await compare();
   }
   for (const changed of [
+    source.replace('if(this.id)', 'if(this.title)'),
     source.replace('this.id', 'this.title'),
     source.replace('x-demo', 'x-renamed'),
     source.replace('x-next', 'x-extra'),
