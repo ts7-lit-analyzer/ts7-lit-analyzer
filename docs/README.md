@@ -12,6 +12,7 @@
 ## Architecture and APIs
 
 - [Architecture](architecture.md)
+- [Incremental discovery proposal](incremental-discovery.md) and [supporting studies](research/2027-01-01-ts7-boundaries.md)
 - [Analyzer core API](analyzer-core-api.md)
 - [Component discovery and Custom Elements Manifests](component-registry.md)
 
