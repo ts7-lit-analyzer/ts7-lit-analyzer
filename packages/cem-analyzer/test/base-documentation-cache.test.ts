@@ -285,6 +285,37 @@ test('warm cache walks shared bases without IPC', async () => {
   });
 });
 
+test('a successor copies settled shared bases and drops changed links', async () => {
+  await withComponents(3, async ({api, program, checker, components}) => {
+    const cache = new BaseDocumentationCache();
+    for (const c of components)
+      await cache.collectBaseDocumentation(c.declaration, c.key, {
+        program,
+        checker,
+        snapshotId: 'old',
+      });
+    const next = cache.successor(new Set(['/virtual/other.ts']));
+    await api.resetTimingInfo();
+    for (const c of components)
+      await next.collectBaseDocumentation(c.declaration, c.key, {
+        program,
+        checker,
+        snapshotId: 'new',
+      });
+    assert.equal(await requestCount(api), 0);
+    const c = components[0];
+    const changed = next.successor(
+      new Set([c.declaration.getSourceFile().fileName])
+    );
+    await changed.collectBaseDocumentation(c.declaration, c.key, {
+      program,
+      checker,
+      snapshotId: 'changed',
+    });
+    assert.ok((await requestCount(api)) > 0);
+  });
+});
+
 test('concurrent misses coalesce below the per-component stampede bound', async () => {
   await withComponents(12, async ({api, program, checker, components}) => {
     const context = {program, checker, snapshotId: 'snap-a'};
@@ -363,12 +394,15 @@ test('a miss after a snapshot change re-resolves from the live component', async
   });
 });
 
-async function openBaseProject(eventName: string) {
+async function openBaseProject(eventName: string, base = 'shared-base') {
   const api = new API();
   const files: Record<string, string> = {
-    '/virtual/shared-base.ts': `/** @fires {Event} ${eventName} - Event. */\nexport class SharedBase extends HTMLElement {}`,
+    ['/virtual/' + base + '.ts']:
+      `/** @fires {Event} ${eventName} - Event. */\nexport class SharedBase extends HTMLElement {}`,
     '/virtual/comp.ts':
-      "import {SharedBase} from './shared-base.js';\nexport class Comp extends SharedBase {}\ncustomElements.define('x-comp', Comp);",
+      "import {SharedBase} from './" +
+      base +
+      ".js';\nexport class Comp extends SharedBase {}\ncustomElements.define('x-comp', Comp);",
     '/virtual/index.ts': "import './comp.js';",
     '/virtual/tsconfig.json': JSON.stringify({
       compilerOptions: {
@@ -379,7 +413,7 @@ async function openBaseProject(eventName: string) {
         skipLibCheck: true,
       },
       files: [
-        '/virtual/shared-base.ts',
+        '/virtual/' + base + '.ts',
         '/virtual/comp.ts',
         '/virtual/index.ts',
       ],
@@ -430,5 +464,34 @@ test('a stale resolution completing after a snapshot change serves fresh data ne
   } finally {
     await oldProject.api.close();
     await newProject.api.close();
+  }
+});
+
+test('a redirected base invalidates the dependent link in the successor only', async () => {
+  const prior = await openBaseProject('before');
+  const next = await openBaseProject('after', 'redirected');
+  try {
+    const cache = new BaseDocumentationCache();
+    async function events(
+      cache: BaseDocumentationCache,
+      project: typeof prior,
+      snapshotId: string
+    ) {
+      const fragments = await cache.collectBaseDocumentation(
+        project.comp,
+        '/virtual/comp.ts#Comp',
+        {...project, snapshotId}
+      );
+      return fragments.flatMap(
+        (fragment) => fragment.events?.map((e) => e.name) ?? []
+      );
+    }
+    assert.deepEqual(await events(cache, prior, 'old'), ['before']);
+    const successor = cache.successor(new Set(['/virtual/shared-base.ts']));
+    assert.deepEqual(await events(successor, next, 'new'), ['after']);
+    assert.deepEqual(await events(cache, prior, 'old'), ['before']);
+  } finally {
+    await prior.api.close();
+    await next.api.close();
   }
 });

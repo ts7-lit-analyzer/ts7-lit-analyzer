@@ -1,6 +1,8 @@
+import {packageWork} from './editor/discovery-counters.js';
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
 import {
+  checkImportWork,
   checkTyping,
   type Checkpoint,
   type TypingWork,
@@ -47,6 +49,11 @@ function control() {
   function edits(size: number): Checkpoint {
     return {
       resolutionChecks: 0,
+      byPackage: {
+        existing: packageWork(),
+        added: packageWork(),
+        other: {...packageWork(), metadataChecks: 2 * size},
+      },
       metadataChecks: 2 * size,
       frameworkScans: 0,
       frameworkFiles: 0,
@@ -71,6 +78,18 @@ function control() {
   }
   const work: TestWork = {
     cold: {
+      byPackage: {
+        ...edits(0).byPackage,
+        existing: {
+          ...packageWork(),
+          metadataChecks: 12,
+          indexFiles: 8,
+          frameworkFiles: 8,
+          provenanceFiles: 8,
+          classCollections: 3,
+          parses: 2,
+        },
+      },
       projectEdges: 7,
       resolutionChecks: 7,
       metadataChecks: 12,
@@ -110,11 +129,11 @@ function control() {
     for (let i = 0; i < repeats; i++) {
       const current = edits(1);
       if (name !== 'method') {
-        current.frameworkFiles = 1;
+        current.frameworkFiles = current.byPackage.other.frameworkFiles = 1;
         current.frameworkScans = 1;
-        current.provenanceFiles = 1;
+        current.provenanceFiles = current.byPackage.other.provenanceFiles = 1;
         current.provenanceScans = 1;
-        current.classCollections = 1;
+        current.classCollections = current.byPackage.other.classCollections = 1;
       }
       work[`${name}${i}`] = current;
     }
@@ -127,7 +146,8 @@ function control() {
   work.bindingDeletion.records['x-card-10'] = {enriched: false, reused: true};
   work.newReceiver = edits(1);
   work.automatic = edits(8);
-  work.newReceiver.classCollections = 1;
+  work.newReceiver.classCollections =
+    work.newReceiver.byPackage.existing.classCollections = 1;
   work.newReceiver.records['x-card-10'] = {enriched: true, reused: false};
   return {sample, work, run: () => checkTyping([sample], work, repeats)};
 }
@@ -191,11 +211,12 @@ test('each profile measures the first response and each import and closing path 
 
 test('typing accepts variable work on either revision, including zero and repeated scans', () => {
   const {work, run} = control();
-  work.cold.metadataChecks = 0;
+  work.cold.metadataChecks = work.cold.byPackage.existing.metadataChecks = 0;
   work.deletion.localUpdates = 2;
   work.deletion.sources.declaration = {files: 40};
   work.bindingDeletion.frameworkScans = 2;
-  work.bindingDeletion.metadataChecks = 4;
+  work.bindingDeletion.metadataChecks =
+    work.bindingDeletion.byPackage.other.metadataChecks = 4;
   work.bindingDeletion.localUpdates = 2;
   work.bindingDeletion.snapshotRequests = 3;
   work.automatic.localUpdates = 31;
@@ -242,4 +263,44 @@ test('missing and inconsistent typing observations still fail', () => {
     change(work);
     assert.throws(run, assert.AssertionError);
   }
+});
+
+test('typing rejects incomplete attribution even when aggregate counts are valid', () => {
+  const valid = control();
+  valid.work.cold.byPackage.existing.indexFiles++;
+  assert.throws(valid.run, /inconsistent indexFiles/);
+  for (const key of Object.keys(packageWork())) {
+    const {work, run} = control();
+    Reflect.deleteProperty(work.importOnly.byPackage.existing, key);
+    assert.throws(run, assert.AssertionError);
+  }
+});
+
+test('the independent import budget rejects hidden work without rejecting a comparable base', () => {
+  const {work, run} = control();
+  for (const key of [
+    'importOnly',
+    'closeAfterImport',
+    'closeSettled',
+    'closeAfterImportDefinition',
+    'closeSettledDefinition',
+  ]) {
+    const block = structuredClone(work.importOnly);
+    block.records['x-card-10'] = {enriched: true, reused: true};
+    if (key.endsWith('Definition')) Reflect.deleteProperty(block, 'records');
+    work[key] = block;
+  }
+  Object.assign(work.cold.byPackage.existing, {
+    artifactChecks: 1,
+    documentationMisses: 1,
+    sourceLookups: 1,
+  });
+  checkImportWork(work);
+  work.cold.byPackage.existing.artifactChecks = 0;
+  assert.throws(() => checkImportWork(work), /Inactive package counter/);
+  work.cold.byPackage.existing.artifactChecks = 1;
+  work.importOnly.byPackage.existing.parses = 81;
+  work.importOnly.parses = 81;
+  run();
+  assert.throws(() => checkImportWork(work), /repeated parses/);
 });

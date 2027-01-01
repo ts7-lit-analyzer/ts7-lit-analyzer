@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import {open} from 'node:fs/promises';
 import {isProxy} from 'node:util/types';
-import {isAbsolute, resolve, dirname} from 'node:path';
+import {basename, isAbsolute, resolve, dirname} from 'node:path';
 import {diskStamp, inside, RevisionPass} from './installed-paths.js';
 import type {MetadataOptions} from '../contracts.js';
 
@@ -43,6 +43,7 @@ type Artifact =
   | {status: 'read'; text: string; file: string};
 type ArtifactKind = 'supplement' | 'manifest' | 'startupManifest';
 interface ArtifactRead {
+  bytes: number;
   stamp: string;
   savedStamp?: string;
   result: Artifact;
@@ -238,6 +239,12 @@ function readLocal(file: string, limit: number, verifyRevision: boolean) {
 /** Each attempt, including negative resolution, belongs to one consumer lease. */
 export class Artifacts {
   readonly observations = new Map<string, Observation>();
+  private readonly packages = new Map<string, Observation>();
+
+  private rememberObservation(path: string, input: Observation) {
+    this.observations.set(path, input);
+    if (basename(path) === 'package.json') this.packages.set(path, input);
+  }
   readonly options: MetadataOptions;
   private readonly overlays: ArtifactOverlays;
   private readonly inputs = new Set<string>();
@@ -293,6 +300,56 @@ export class Artifacts {
     this.overflow.inherit(previous.overflow);
     for (const [path, input] of previous.declarations)
       this.remember(path, input);
+  }
+
+  private inherited: Set<string> | undefined;
+
+  // Both independent scans have finished. Import stamps and watch paths only.
+  // Never use released text as input to a second scan.
+  inheritObserved(previous: Artifacts, removed?: string) {
+    if (
+      this.options.allowRead ||
+      previous.options.allowRead ||
+      this.truncated ||
+      previous.truncated ||
+      this.overflow.active ||
+      previous.overflow.active ||
+      this.declarations.size ||
+      previous.declarations.size ||
+      this.observations.size + previous.observations.size >= this.pathLimit ||
+      this.supplementBytes + previous.supplementBytes >= maxSupplementBytes ||
+      !this.inputs.isDisjointFrom(previous.inputs)
+    )
+      return false;
+    for (const store of [previous, this]) {
+      for (const [path, observation] of store.observations) {
+        if (
+          observation.manifest?.result.status === 'blocked' ||
+          (observation.manifest?.result.status === 'read' &&
+            observation.manifest.result.file !== path) ||
+          observation.startupManifest ||
+          observation.supplement?.result.status === 'blocked' ||
+          (observation.supplement?.result.status === 'read' &&
+            observation.supplement.result.file !== path)
+        )
+          return false;
+      }
+    }
+    this.inherited = new Set();
+    for (const [path, input] of previous.observations) {
+      if (input.root === removed) continue;
+      if (
+        input.manifest?.result.status === 'read' &&
+        !this.manifestBudget.charge(input.manifest.bytes)
+      )
+        return false;
+      this.supplementBytes += input.supplement?.bytes ?? 0;
+      this.rememberObservation(path, {...input});
+      this.inherited.add(path);
+    }
+    for (const path of previous.inputs)
+      if (!removed || !inside(removed, path)) this.inputs.add(path);
+    return true;
   }
 
   private validationPass() {
@@ -354,6 +411,13 @@ export class Artifacts {
   declarationRefresh() {
     const pass = this.validationPass();
     const result = this.collectRevisions(pass);
+    // A package export can redirect the entry without touching its old
+    // declaration. Detect this before the owned graph reuses its resolution.
+    if (
+      !result.rebuild &&
+      !this.checkMetadata(this.overlays, pass, this.packages)
+    )
+      result.rebuild = true;
     if (pass && !pass.confirmed()) {
       // A new graph needs independent observations of the changed paths.
       return {...this.collectRevisions(), rebuild: true};
@@ -450,7 +514,7 @@ export class Artifacts {
     if (file) {
       this.inputs.add(file);
     }
-    this.observations.set(path, {...prior, root, identity: file ?? null});
+    this.rememberObservation(path, {...prior, root, identity: file ?? null});
     return file;
   }
 
@@ -546,6 +610,7 @@ export class Artifacts {
             maxSupplementBytes - this.supplementBytes
           )
         : this.manifestBudget.limit();
+    let consumed = 0;
     let result: Artifact = info ? {status: 'blocked'} : blocked;
     if (info?.file && limit > 0) {
       try {
@@ -561,6 +626,7 @@ export class Artifacts {
             bytes <= limit &&
             (kind === 'supplement' || this.manifestBudget.charge(bytes))
           ) {
+            consumed = bytes;
             this.options.observe?.('reads', bytes);
             result = {status: 'read', file: info.file, text: read.text};
           }
@@ -569,7 +635,7 @@ export class Artifacts {
         /* A failed read is never evidence of absence. */
       }
     } else if (info?.stamp === 'absent') result = {status: 'absent'};
-    return this.record(root, path, kind, info, result);
+    return this.record(root, path, kind, info, result, undefined, consumed);
   }
   private record(
     root: string,
@@ -577,7 +643,8 @@ export class Artifacts {
     kind: ArtifactKind,
     info: ReturnType<typeof inspect>,
     result: Artifact,
-    savedStamp?: string
+    savedStamp?: string,
+    bytes = 0
   ) {
     this.inputs.add(path);
     if (info?.file) this.inputs.add(info.file);
@@ -585,10 +652,11 @@ export class Artifacts {
     const observation = this.observations.get(path) ?? {root};
     observation[kind] = {
       result,
+      bytes,
       stamp: info?.stamp ?? 'blocked',
       ...(savedStamp && {savedStamp}),
     };
-    this.observations.set(path, observation);
+    this.rememberObservation(path, observation);
     return result;
   }
   matchesOverlays(
@@ -610,14 +678,29 @@ export class Artifacts {
     }
     return true;
   }
-  current(documents: ReadonlyMap<string, string> = this.overlays.documents) {
+  current(
+    documents: ReadonlyMap<string, string> = this.overlays.documents,
+    observation?: AbortSignal
+  ) {
+    observation?.throwIfAborted();
+    const inherited = observation ? this.inherited : undefined;
+    this.inherited = undefined;
     const overlays = new ArtifactOverlays(documents, this.includeSources);
     const pass = this.validationPass();
-    return this.checkMetadata(overlays, pass) && (pass?.confirmed() ?? true);
+    return (
+      this.checkMetadata(overlays, pass, this.observations, inherited) &&
+      (pass?.confirmed() ?? true)
+    );
   }
 
-  private checkMetadata(overlays: ArtifactOverlays, pass?: RevisionPass) {
-    for (const [path, observation] of this.observations) {
+  private checkMetadata(
+    overlays: ArtifactOverlays,
+    pass?: RevisionPass,
+    inputs = this.observations,
+    inherited?: ReadonlySet<string>
+  ) {
+    for (const [path, observation] of inputs) {
+      if (inherited?.has(path)) continue;
       if (observation.identity !== undefined) {
         countWork('artifactChecks');
         const file = inspect(

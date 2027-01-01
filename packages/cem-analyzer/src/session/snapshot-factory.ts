@@ -65,6 +65,8 @@ export interface SnapshotBuildOptions {
  * updates reuse the previous native snapshot as their base.
  */
 export class SnapshotFactory {
+  private readonly closedMemberships = new WeakSet<ReadonlySet<string>>();
+
   private readonly context: ProjectContext;
   private readonly api: API<boolean>;
   private readonly configuration: SessionConfiguration;
@@ -409,7 +411,11 @@ export class SnapshotFactory {
           project: this.project,
           snapshotId,
         }),
-        sourceFiles: await this.sourceFiles(final),
+        sourceFiles: await this.ownedMembership(
+          final,
+          options,
+          indexGraph ?? built.graph
+        ),
       };
     } catch (error) {
       if (!options.initial || current !== initial) {
@@ -478,13 +484,63 @@ export class SnapshotFactory {
     );
   }
 
+  private async ownedMembership(
+    final: ProjectSnapshot,
+    options: SnapshotBuildOptions,
+    graph: ModuleGraph
+  ) {
+    const prior = options.previous?.snapshot;
+    if (
+      !this.context.supplied &&
+      prior &&
+      this.configuration.fixedVirtualInputs &&
+      options.previous &&
+      options.previous.changedFiles.length <= 1 &&
+      isDeepStrictEqual(
+        prior.project.program.getRootFileNames(),
+        final.project.program.getRootFileNames()
+      ) &&
+      this.closedMemberships.has(prior.sourceFiles) &&
+      (!options.previous.changedFiles.length ||
+        prior.project.program.id === final.project.program.id) &&
+      isDeepStrictEqual(
+        graph.modules,
+        (prior.indexGraph ?? prior.graph).modules
+      ) &&
+      isDeepStrictEqual(
+        await suppliedSourceNames(prior.project.program),
+        await suppliedSourceNames(final.project.program)
+      ) &&
+      graph.modules.every(
+        (m) =>
+          this.configuration.isVirtualFile(m.fileName) &&
+          prior.sourceFiles.has(m.fileName)
+      ) &&
+      graph.modules.length === prior.sourceFiles.size
+    ) {
+      if (!options.previous.changedFiles.length) return prior.sourceFiles;
+      const name = options.previous.changedFiles[0];
+      if (
+        prior.sourceFiles.has(name) &&
+        isDeepStrictEqual(
+          await readProgramMetadata(prior.project.program, name),
+          await readProgramMetadata(final.project.program, name)
+        )
+      )
+        return prior.sourceFiles;
+    }
+    return this.sourceFiles(final);
+  }
+
   async sourceFiles(snapshot: ProjectSnapshot): Promise<ReadonlySet<string>> {
     const {program} = snapshot.project;
     const names = this.context.supplied
       ? await suppliedSourceNames(program)
       : await program.getSourceFileNames();
     const sources = new Set<string>();
-    await this.checkMembership(snapshot, names, sources);
+    const closed = await this.checkMembership(snapshot, names, sources);
+    if (closed && this.configuration.fixedVirtualInputs)
+      this.closedMemberships.add(sources);
     return sources;
   }
 
@@ -555,24 +611,41 @@ export class SnapshotFactory {
     files: readonly string[],
     sources: Set<string>
   ) {
-    const candidates = files.filter(
-      (name) => !name.replaceAll('\\', '/').includes('/node_modules/')
-    );
+    // A fixed virtual graph is closed only if every other input is a
+    // default library. Check that once, including SDK files in node_modules.
+    const verifyLibraries =
+      !this.context.supplied && this.configuration.fixedVirtualInputs;
+    const dependency = (name: string) =>
+      name.replaceAll('\\', '/').includes('/node_modules/');
+    const candidates = files.filter((name) => !dependency(name));
+    let closed = verifyLibraries;
     const included = await mapInBatches(candidates, 256, async (name) => {
       const metadata = await readProgramMetadata(
         snapshot.project.program,
         name
       );
-      return (
-        metadata &&
-        !metadata.isDefaultLibrary &&
-        !metadata.isFromExternalLibrary
-      );
+      if (metadata?.isDefaultLibrary) return false;
+      if (!metadata || metadata.isFromExternalLibrary) {
+        closed = false;
+        return false;
+      }
+      return true;
     });
     for (const [i, file] of candidates.entries()) {
       if (included[i]) sources.add(file);
       else sources.delete(file);
     }
+    if (closed && files.length !== candidates.length) {
+      const libraries = await mapInBatches(
+        files.filter(dependency),
+        256,
+        async (name) =>
+          (await readProgramMetadata(snapshot.project.program, name))
+            ?.isDefaultLibrary
+      );
+      return libraries.every(Boolean);
+    }
+    return closed;
   }
 
   /** Keep the SDK's source cache on the same owned synthetic project.
@@ -591,7 +664,7 @@ export class SnapshotFactory {
       return;
     const base = previous.snapshot;
     const [file] = previous.changedFiles;
-    const text = overlays.get(file);
+    const text = overlays.get(file) ?? this.configuration.virtualText(file);
     if (
       text === undefined ||
       base.leaves?.size ||

@@ -432,6 +432,16 @@ export function maySelectSource(
   return false;
 }
 
+export function touchesSupplemental(inputs: ServerProjectInputs, file: string) {
+  const key = pathKey(file);
+  const physical = pathKey(physicalPath(file));
+  return (
+    hasInput(inputs.metadataFiles, key) ||
+    hasInput(inputs.metadataFiles, physical) ||
+    observedPaths(inputs).supplemental.has(physical)
+  );
+}
+
 export function mayContribute(
   inputs: ServerProjectInputs | undefined,
   file: string

@@ -69,7 +69,22 @@ interface BaseDocumentationEntry {
  * declaration on the current snapshot, so no stale declaration can be reused.
  */
 export class BaseDocumentationCache {
-  private readonly entries = new SingleFlightCache<BaseDocumentationEntry>();
+  private readonly entries: SingleFlightCache<BaseDocumentationEntry>;
+  constructor(entries = new SingleFlightCache<BaseDocumentationEntry>()) {
+    this.entries = entries;
+  }
+
+  // Copy settled detached fragments only. Active readers finish against the
+  // old cache and cannot publish old links into the successor.
+  successor(changed: ReadonlySet<string>) {
+    return new BaseDocumentationCache(
+      this.entries.copySettled(
+        (key, {baseLinkKey}) =>
+          !changed.has(fileNameOf(key)) &&
+          (!baseLinkKey || !changed.has(fileNameOf(baseLinkKey)))
+      )
+    );
+  }
   private snapshotId: string | undefined;
 
   /**

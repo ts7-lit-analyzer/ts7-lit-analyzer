@@ -39,7 +39,10 @@ test('discovery counts actual recollection separately from identity and rejected
   }
 
   class RegistrationIndex {
-    refresh(_context: {sourceFiles: object[]}) {}
+    refresh(context: {sourceFiles: {fileName: string}[]}) {
+      this.read(context);
+    }
+    read(_context: {sourceFiles: {fileName: string}[]}) {}
   }
   class ComponentCollector {
     collectClass(_target: DiscoveryRecord) {}
@@ -48,6 +51,8 @@ test('discovery counts actual recollection separately from identity and rejected
     checkFile(_source: {fileName: string}) {}
   }
   class Program {
+    getSourceFile(_file: string) {}
+    getSourceFileMetadata(_file: string) {}
     getResolvedModule() {}
     getResolvedModuleFromModuleSpecifier() {}
   }
@@ -56,7 +61,7 @@ test('discovery counts actual recollection separately from identity and rejected
     createSourceFile(_file: string) {}
   }
 
-  const transfer = observeDiscovery({
+  const {transfer, pass} = observeDiscovery({
     ServerAnalysis,
     SnapshotFactory,
     RegistrationIndex,
@@ -71,7 +76,7 @@ test('discovery counts actual recollection separately from identity and rejected
   const host = new ServerAnalysis();
   const collector = new ComponentCollector();
   const create = (id: number): DiscoveryRecord => ({
-    declarationEvidence: {id},
+    declarationEvidence: {id, fileName: '/src/control.ts'},
     members: [{memberName: 'count'}],
   });
   const button = create(1);
@@ -95,14 +100,19 @@ test('discovery counts actual recollection separately from identity and rejected
   client.record();
   client.record();
   await snapshots.build(edge);
-  new RegistrationIndex().refresh({sourceFiles: [{}, {}]});
+  const sourceFiles = [
+    {fileName: '/src/node_modules/typing-elements/index.d.ts'},
+    {fileName: 'C:/src/node_modules/unopened-elements/index.d.ts'},
+  ];
+  const index = new RegistrationIndex();
+  index.refresh({sourceFiles});
   collector.collectClass(button);
   host.publish({}, view(create(3)), 'accepted');
 
   new TemplateAnalysisSessionImpl().checkFile({fileName: '/src/a.ts'});
-  transfer('frameworkScans', 2);
-  transfer('frameworkScans', 1);
-  transfer('provenanceScans', 4);
+  pass('frameworkScans', sourceFiles);
+  pass('frameworkScans', sourceFiles.slice(1));
+  pass('provenanceScans', [...sourceFiles, ...sourceFiles]);
   new Program().getResolvedModuleFromModuleSpecifier();
   transfer('/lib.dom.d.ts', 120);
   transfer('/lib.dom.d.ts', 120);
@@ -129,6 +139,9 @@ test('discovery counts actual recollection separately from identity and rejected
   assert.equal(first.provenanceFiles, 4);
   assert.equal(first.referenceResolutions, 1);
   assert.equal(first.indexFiles, 2);
+  assert.equal(first.byPackage.existing.indexFiles, 1);
+  assert.equal(first.byPackage.added.frameworkFiles, 2);
+  assert.equal(first.byPackage.existing.provenanceFiles, 2);
   assert.equal(first.client.sourceFilesFetched, 2);
   assert.equal(first.reusedRecords, 0);
   assert.equal(first.recollections, 0);
@@ -166,4 +179,17 @@ test('discovery counts actual recollection separately from identity and rejected
   assert.equal(next.classCollections, 2);
   assert.equal(next.recollections, 2);
   assert.equal(next.publications, 1);
+
+  for (const patch of [true, false]) {
+    await snapshots.build(edge);
+    if (patch) index.read({sourceFiles});
+    for (const {fileName} of sourceFiles)
+      new Program().getSourceFileMetadata(fileName);
+    host.publish({}, view(create(3)), 'accepted');
+    const check = host.host.connection.discoveryCheckpoint();
+    assert.equal(check.indexFiles, patch ? 2 : 0);
+    assert.equal(check.indexPasses, patch ? 1 : 0);
+    assert.equal(check.byPackage.existing.metadataChecks, 1);
+    assert.equal(check.byPackage.added.metadataChecks, 1);
+  }
 });

@@ -3450,6 +3450,119 @@ suite('Selective editor invalidation', () => {
     }
   });
 
+  test('a watched source edit uses the published snapshot and saved text', async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), 'watched-source-'))
+    );
+    const file = join(root, 'widget.ts');
+    const {coordinator, runtime} = await isolated();
+    try {
+      await writeFile(file, 'old');
+      const observed = {...inputs, sources: [...inputs.sources, file]};
+      const owner = runtime.serverProject!;
+      owner.inputs = () => observed;
+      owner.sourceText = async (name) => (name === file ? 'old' : undefined);
+      const snapshot = owner.current()!.snapshotId;
+      runtime.watches = subscription(observed);
+      const connection = coordinator['host']!.connection;
+      const refresh = connection.refreshProject;
+      let captured = false;
+      connection.refreshProject = async function (
+        project,
+        scope,
+        signal,
+        options
+      ) {
+        assert.equal(options?.documentEdit?.baseSnapshotId, snapshot);
+        assert.equal(options?.documentEdit?.previousText, 'old');
+        assert.equal(options?.expected?.get(file), 'saved');
+        captured = true;
+        await refresh.call(this, project, scope, signal, options);
+      };
+      await writeFile(file, 'saved');
+      coordinator['external'](file, false);
+      assert.equal(runtime.diskEdit?.fileName, file);
+      clock.tick(100);
+      await coordinator.idle();
+      assert.ok(captured);
+      assert.equal(runtime.diskEdit, undefined);
+    } finally {
+      await coordinator.dispose();
+      await rm(root, {recursive: true, force: true});
+    }
+  });
+
+  for (const kind of ['disk', 'overlay']) {
+    test(
+      'a second ' + kind + ' edit revokes a pending disk proof',
+      async () => {
+        const root = await realpath(
+          await mkdtemp(join(tmpdir(), 'watched-burst-'))
+        );
+        const file = join(root, 'widget.ts');
+        const {coordinator, runtime, publications, edit, scheduler} =
+          await isolated();
+        const gate = pause();
+        try {
+          await writeFile(file, 'initial');
+          const prior = {...inputs, sources: [...inputs.sources, file]};
+          const owner = runtime.serverProject!;
+          owner.inputs = () => prior;
+          owner.sourceText = async () => 'initial';
+          runtime.watches = subscription(prior);
+          const connection = coordinator['host']!.connection;
+          const refresh = connection.refreshProject;
+          const attempts: {text: string | undefined; observed: boolean}[] = [];
+          let valid: (() => boolean) | undefined;
+          connection.refreshProject = async function (
+            project,
+            scope,
+            signal,
+            options
+          ) {
+            attempts.push({
+              text: options?.expected?.get(file),
+              observed: !!options?.documentEdit,
+            });
+            if (attempts.length === 1) {
+              valid = options?.isCurrent;
+              await gate.wait();
+              signal?.throwIfAborted();
+            }
+            await refresh.call(this, project, scope, signal, options);
+          };
+          await writeFile(file, 'first');
+          coordinator['external'](file, false);
+          clock.tick(100);
+          await gate.entered;
+          assert.ok(valid?.());
+          if (kind === 'disk') {
+            await writeFile(file, 'second');
+            assert.equal(valid?.(), false);
+            coordinator['external'](file, false);
+          } else edit('updated');
+          assert.equal(valid?.(), false);
+          gate.release();
+          await scheduler.settled();
+          assert.deepEqual(publications, []);
+          clock.tick(500);
+          await coordinator.idle();
+          assert.deepEqual(attempts, [
+            {text: 'first', observed: true},
+            {text: kind === 'disk' ? 'second' : 'first', observed: false},
+          ]);
+          assert.deepEqual(publications, [
+            kind === 'disk' ? 'initial' : 'updated',
+          ]);
+        } finally {
+          gate.release();
+          await coordinator.dispose();
+          await rm(root, {recursive: true, force: true});
+        }
+      }
+    );
+  }
+
   test('coalesces repeated disk notifications and drops callbacks on eviction', async () => {
     const {coordinator, runtime, starts} = await isolated();
     try {
