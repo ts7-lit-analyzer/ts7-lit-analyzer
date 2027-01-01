@@ -72,7 +72,7 @@ export function assess(
         : after.p95Ms - before.p95Ms;
     const tailPercent =
       before.p95Ms && tailMs !== null ? (100 * tailMs) / before.p95Ms : null;
-    const {center, tail} = timingSignals({
+    const {center} = timingSignals({
       ...change,
       minimumMs,
       tailMs,
@@ -104,19 +104,14 @@ export function assess(
         'inconclusive',
         'Need at least four pairs and positive baseline times'
       );
-    } else if (noisy || (center && agreement < agreementFraction)) {
+    } else if (noisy) {
+      decision('inconclusive', 'High median dispersion');
+    } else if (center && agreement < agreementFraction) {
+      decision('inconclusive', 'Insufficient median pair agreement');
+    } else if (center) {
       decision(
-        'inconclusive',
-        'High dispersion or inconsistent pair direction'
-      );
-    } else if (tail && center && tail !== center) {
-      decision('inconclusive', 'Median and p95 move in opposite directions');
-    } else if (center || tail) {
-      decision(
-        (center || tail) > 0 ? 'regression' : 'improved',
-        center
-          ? 'Paired median crossed both thresholds'
-          : 'Pooled p95 crossed both thresholds'
+        center > 0 ? 'regression' : 'improved',
+        'Paired median crossed both thresholds'
       );
     } else {
       decision('stable', 'Within absolute or relative tolerance');
@@ -167,33 +162,14 @@ export function confirm(statuses: Verdict[]): Verdict {
   return statuses[0];
 }
 
-type TimingRound = {base?: Series; head: Series; metrics?: Assessment};
-
-/** Preserve raw series signals. Only the same statistic can confirm a direction. */
-export function timingVerdicts(rounds: readonly TimingRound[]): Verdict[] {
-  return Object.keys(rounds[0].metrics ?? {}).map((name) => {
-    const status = confirm(
+export function timingVerdicts(
+  rounds: readonly {metrics?: Assessment}[]
+): Verdict[] {
+  return Object.keys(rounds[0].metrics ?? {}).map((name) =>
+    confirm(
       rounds.map(({metrics}) => metrics?.[name]?.status ?? 'inconclusive')
-    );
-    if (status !== 'regression' && status !== 'improved') {
-      return status;
-    }
-
-    const signals = rounds.map(({metrics}) => timingSignals(metrics![name]));
-    if (signals.every(({center}) => center)) {
-      return status;
-    }
-
-    const supported = rounds.every(({base, head}, index) => {
-      const {tail} = signals[index];
-      if (!base || !tail) {
-        return false;
-      }
-      const {agreeing, pairs} = tailSupport(base, head, name, tail);
-      return agreeing !== null && agreeing >= pairs * agreementFraction;
-    });
-    return supported ? status : 'inconclusive';
-  });
+    )
+  );
 }
 
 export function classify(decisions: Verdict[]): Decision {

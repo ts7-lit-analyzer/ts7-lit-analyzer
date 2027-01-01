@@ -124,7 +124,7 @@ test('a saved document replays both tables without resampling or inventing a mis
   const md = render(replay, 'markdown');
   expect(md).toContain('| Base median | Head median | Paired Δ ms |');
   expect(md).toContain('| Base p95 | Head p95 | Δ ms | Δ % |');
-  expect(md).toContain('p95 increase');
+  expect(md).toContain('Legacy timing policy');
   expect(md).toContain('| warm | 15 | 30 | +15 | +100% | 4/4 |');
   expect(md).toContain('| cold | 0 | 0 | 0 | — |');
   expect(md).toContain('Series 2');
@@ -169,7 +169,7 @@ test('single reports display samples, counter-only observations and failures wit
 
 test('replay rejects malformed or unsupported evidence', () => {
   expect(() => readReport('not json')).toThrow();
-  expect(() => readReport('{"schemaVersion":3}')).toThrow('schemaVersion');
+  expect(() => readReport('{"schemaVersion":4}')).toThrow('schemaVersion');
   expect(() =>
     readReport(
       '{"schemaVersion":1,"command":[],"results":{"bad":{}},"selection":[]}'
@@ -194,4 +194,30 @@ test('a shared SDK report distinguishes the source comparison from an SDK upgrad
     expect(text).toContain('Both revisions use TypeScript 7.1.1-rc');
     expect(text).toContain('excludes the SDK upgrade');
   }
+});
+
+test('legacy replay preserves a recorded p95 verdict without applying the new policy', async () => {
+  const report = await example();
+  report.schemaVersion = 2;
+  const operation = (tail: number): Scenario => ({
+    ...fake([10]),
+    sample: () => ({warm: [...Array<number>(18).fill(10), tail, tail]}),
+  });
+  const result = await execute(operation(30), operation(15));
+  expect(result.status).toBe('stable');
+  const first = result.attempts[0];
+  const metric = first.metrics!.warm;
+  metric.status = 'regression';
+  metric.reason = 'Pooled p95 crossed both thresholds';
+  result.status = 'regression';
+  result.reason = 'Repeated slowdown in the same operation';
+  result.attempts.push(structuredClone(first));
+  report.results.probe = result;
+  const saved = render(report, 'json');
+  const replay = readReport(saved);
+  expect(render(replay, 'json')).toBe(saved);
+  const text = render(replay, 'markdown');
+  expect(text).toContain('Legacy timing policy');
+  expect(text).toContain('probe · regression');
+  expect(text).toContain('p95 increase');
 });

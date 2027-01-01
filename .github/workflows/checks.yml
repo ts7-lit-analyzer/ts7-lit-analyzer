@@ -122,6 +122,8 @@ jobs:
       - name: Test VS Code and the installed VSIX, then compare diagnostics with the CLI
         env: *functional-tests
         run: xvfb-run -a pnpm run _test:editor
+      - name: Verify incremental import work on the candidate
+        run: xvfb-run -a pnpm exec tsx tests/performance/check-import-work.ts
       - uses: ./.github/actions/test-results
         if: always()
         with:
@@ -189,7 +191,7 @@ jobs:
         run: |
           reports="$RUNNER_TEMP/performance"
           mapfile -t args < "$reports/arguments"
-          node --import tsx/esm tests/performance/compare.ts --prepare "${args[@]}" > "$reports/report.json"
+          node --import tsx/esm "$LIT_PERF_POLICY_ROOT/tests/performance/compare.ts" --prepare "${args[@]}" > "$reports/report.json"
       - name: Render available measurements
         if: always()
         run: |

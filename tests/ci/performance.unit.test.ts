@@ -4,6 +4,7 @@ import {createTestProject} from '../project-builder.js';
 import {execute} from '../performance/runner/execute.js';
 import type {Report} from '../performance/reporting/report.js';
 import type {Scenario} from '../performance/types.js';
+import {verifiedComment} from './comment.js';
 import {pairs} from './assessment.js';
 import {assessGroups, comparisonPlan} from './performance.js';
 
@@ -40,7 +41,7 @@ test('one decision requires every current group and binds each report', async ({
     expect(plan.command).not.toContain('--single-series');
     expect(plan.command.slice(6, 8)).toEqual(['--pairs', '6']);
     const report: Report = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       selection,
       command: plan.command,
       environment: {
@@ -85,6 +86,19 @@ test('one decision requires every current group and binds each report', async ({
   second.save();
   expect(assess).toThrow('Unexpected measurement groups');
   first.save();
+  const source = {...run, repository: 'example/repo'};
+  first.save({...first.report, schemaVersion: 2});
+  expect(() => verifiedComment(source, dir, plans)).toThrow(
+    'Mixed timing policies'
+  );
+  second.save({...second.report, schemaVersion: 2});
+  expect(assess).toThrow('current benchmark');
+  expect(verifiedComment(source, dir, plans)).toBeUndefined();
+  first.save();
+  second.save();
+  expect(verifiedComment(source, dir, plans)).toContain(
+    'Performance comparison'
+  );
   const complete = assess();
   expect([...complete.decisions.keys()]).toEqual(names);
   expect(assess().digest).toBe(complete.digest);

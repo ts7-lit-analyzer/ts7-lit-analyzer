@@ -284,10 +284,15 @@ test('the independent import budget rejects hidden work without rejecting a comp
     'closeSettled',
     'closeAfterImportDefinition',
     'closeSettledDefinition',
+    'backToImportedTag',
+    'settledBack',
   ]) {
     const block = structuredClone(work.importOnly);
     block.records['x-card-10'] = {enriched: true, reused: true};
-    if (key.endsWith('Definition')) Reflect.deleteProperty(block, 'records');
+    if (key.endsWith('Definition')) {
+      block.snapshotRequests = 0;
+      Reflect.deleteProperty(block, 'records');
+    }
     work[key] = block;
   }
   Object.assign(work.cold.byPackage.existing, {
@@ -296,6 +301,42 @@ test('the independent import budget rejects hidden work without rejecting a comp
     sourceLookups: 1,
   });
   checkImportWork(work);
+  for (const [phase, field, reason] of [
+    ['tag1', 'indexFiles', /tag1 rebuilt registrations/],
+    ['rapid', 'indexFiles', /rapid rebuilt registrations/],
+    ['closeSettled', 'parses', /closeSettled reparsed JavaScript/],
+    ['closeAfterImportDefinition', 'snapshotRequests', /requested a snapshot/],
+    ['closeSettledDefinition', 'recollections', /recollected classes/],
+  ] as const) {
+    const faulty = structuredClone(work);
+    const block = faulty[phase] as Checkpoint;
+    block[field]++;
+    if (field === 'indexFiles' || field === 'parses')
+      block.byPackage.added[field]++;
+    assert.throws(() => checkImportWork(faulty), reason);
+  }
+  const duplicate = structuredClone(work);
+  duplicate.importOnly.parses = 2;
+  duplicate.importOnly.byPackage.added.parses = 2;
+  duplicate.importOnly.byPackage.added.duplicateParses = 1;
+  assert.throws(() => checkImportWork(duplicate), /parsed a file twice/);
+  const navigation = structuredClone(work);
+  const back = navigation.backToImportedTag as Checkpoint;
+  back.byPackage.existing.indexFiles = back.indexFiles = 1;
+  assert.throws(() => checkImportWork(navigation), /Back reindexed/);
+  const settled = structuredClone(work);
+  const retry = settled.settledBack as Checkpoint;
+  retry.parses = retry.byPackage.added.parses = 1;
+  assert.throws(
+    () => checkImportWork(settled),
+    /Settled completion increased parses/
+  );
+  const excess = structuredClone(work);
+  excess.rapid.byPackage.existing.sourceLookups = 100000;
+  assert.throws(() => checkImportWork(excess), /rapid queried unrelated/);
+  const lost = structuredClone(work);
+  lost.importOnly.records['x-card-10'].enriched = false;
+  assert.throws(() => checkImportWork(lost), /lost members/);
   work.cold.byPackage.existing.artifactChecks = 0;
   assert.throws(() => checkImportWork(work), /Inactive package counter/);
   work.cold.byPackage.existing.artifactChecks = 1;

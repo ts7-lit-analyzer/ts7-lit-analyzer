@@ -12,7 +12,8 @@ import {readReport} from '../performance/reporting/replay.js';
 import {changedFiles, endpoint} from '../performance/runner/inputs.js';
 import {pairs, verifyReport} from './assessment.js';
 import type {Attempt} from '../performance/runner/execute.js';
-import type {Selection, Verdict} from '../performance/types.js';
+import {registry} from '../performance/registry.js';
+import type {Scenario, Selection, Verdict} from '../performance/types.js';
 import {
   maxGroups,
   measurementGroups,
@@ -80,11 +81,11 @@ function artifact(plan: Plan) {
 }
 
 export type Comparison = {
-  name: string;
-  product: Selection['product'];
-  status: Verdict;
+  scenario: Scenario;
   attempts: Attempt[];
 };
+
+export class LegacyEvidence extends Error {}
 
 export function assessGroups(dir: string, plans: Plan[]) {
   assert.ok(
@@ -100,6 +101,7 @@ export function assessGroups(dir: string, plans: Plan[]) {
   const comparisons: Comparison[] = [];
   const decisions = new Map<string, Verdict>();
   let identity;
+  let schema: number | undefined;
   for (const plan of plans) {
     const folder = join(dir, artifact(plan));
     assert.ok(lstatSync(folder).isDirectory(), 'Expected group directory');
@@ -111,6 +113,9 @@ export function assessGroups(dir: string, plans: Plan[]) {
     const data = readBounded(join(folder, 'report.json'), 32 * 1024 * 1024);
     const report = readReport(data);
     assert.deepEqual(report.command, plan.command, 'Wrong comparison command');
+    schema ??= report.schemaVersion;
+    assert.equal(report.schemaVersion, schema, 'Mixed timing policies');
+    if (schema < 3) continue;
     const group = verifyReport(report, plan.selection, plan.base, plan.head);
     const {node, typescript, platform, arch, repeats, largeEditRepeats} =
       report.environment!;
@@ -134,12 +139,10 @@ export function assessGroups(dir: string, plans: Plan[]) {
     for (const [name, decision] of group) {
       assert.ok(!decisions.has(name), 'Duplicate scenario across groups');
       decisions.set(name, decision);
-      const scenario = plan.selection.find((item) => item.name === name);
+      const scenario = registry.find((item) => item.name === name);
       assert.ok(scenario);
       comparisons.push({
-        name,
-        product: scenario.product,
-        status: decision,
+        scenario,
         attempts: report.results[name].attempts,
       });
     }
@@ -147,6 +150,8 @@ export function assessGroups(dir: string, plans: Plan[]) {
       .update(JSON.stringify(plan))
       .update(createHash('sha256').update(data).digest());
   }
+  if (schema !== 3)
+    throw new LegacyEvidence('Expected current benchmark evidence');
   return {comparisons, decisions, digest: hash.digest('hex')};
 }
 

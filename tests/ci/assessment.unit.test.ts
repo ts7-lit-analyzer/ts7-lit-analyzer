@@ -134,7 +134,7 @@ test('assessment binds the two commit identities and the exact scenario set', as
     },
   ];
   const report: Report = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     command: [],
     selection,
     environment: {
@@ -162,6 +162,9 @@ test('assessment binds the two commit identities and the exact scenario set', as
   expect(() =>
     verifyReport({...report, schemaVersion: 1}, selection, base, head)
   ).toThrow('current benchmark');
+  expect(() =>
+    verifyReport({...report, schemaVersion: 2}, selection, base, head)
+  ).toThrow('current benchmark');
   expect(() => verifyReport(report, selection, head, base)).toThrow();
   expect(() =>
     verifyReport({...report, results: {}}, selection, base, head)
@@ -176,36 +179,31 @@ test('assessment binds the two commit identities and the exact scenario set', as
   ).toThrow();
 });
 
-function tails(repeats: number, votes: number[], value = 40): Scenario {
-  let round = -1;
-  return {
-    ...control(10),
-    sample(index) {
-      if (index === 0) round++;
-      const tail = index < votes[round] ? value : 20;
-      return {warm: [...Array<number>(repeats - 2).fill(10), tail, tail]};
-    },
-  };
-}
-
-test.each([
-  [19, [6, 6], 40, 'inconclusive'],
-  [20, [5, 4], 40, 'inconclusive'],
-  [20, [4, 5], 12, 'inconclusive'],
-  [20, [5, 5], 40, 'regression'],
-  [20, [5, 5], 12, 'improved'],
-] as const)(
-  'p95 with %i repeats and %j agreeing pairs at %i',
-  async (size, votes, ms, status) => {
-    const head = tails(size, [...votes], ms);
-    const result = await execute(head, tails(size, [0, 0]));
-    expect(result.attempts).toHaveLength(2);
-    expect(result.status).toBe(status);
-    expect(verifyResult(head, result)).toBe(status);
+test.each([7, 19, 20, 40])(
+  'a p95-only signal at %i repeats cannot trigger confirmation',
+  async (repeats) => {
+    const driver = (tail: number): Scenario => ({
+      ...control(10),
+      sample: () => ({
+        warm: Array.from({length: repeats}, (_, i) =>
+          i < repeats / 5 ? tail : 10
+        ),
+      }),
+    });
+    const head = driver(40);
+    const result = await execute(head, driver(20));
+    expect(result.attempts).toHaveLength(1);
+    expect(verifyResult(head, result)).toBe('stable');
+    const metric = result.attempts[0].metrics!.warm;
+    expect(metric.tailPercent).toBe(100);
+    metric.tailPercent = 0;
+    expect(() => verifyResult(head, result)).toThrow(
+      'Invalid metric classifications'
+    );
   }
 );
 
-test('one burst in each series of seven keypresses cannot confirm a regression', async () => {
+test('a keypress burst neither overrides nor masks a median decision', async () => {
   const driver = (burst: boolean, slow = false): Scenario => ({
     ...control(slow ? 140 : 100),
     sample: (i) => ({
@@ -215,14 +213,41 @@ test('one burst in each series of seven keypresses cannot confirm a regression',
     }),
   });
   const result = await execute(driver(true), driver(false));
-  expect(result.attempts).toHaveLength(2);
+  expect(result.attempts).toHaveLength(1);
   expect(result.attempts[0].metrics?.keypress?.tailPercent).toBe(400);
-  expect(result.status).toBe('inconclusive');
+  expect(result.status).toBe('stable');
   expect(() =>
     verifyResult(driver(true), {...result, status: 'regression'})
   ).toThrow('Invalid reported decision');
 
   const mixed = await execute(driver(true, true), driver(false));
   expect(mixed.status).toBe('regression');
-  expect(verifyResult(driver(true, true), mixed)).toBe('inconclusive');
+  expect(verifyResult(driver(true, true), mixed)).toBe('regression');
+});
+
+test('an opposite p95 movement cannot veto a sustained median change', async () => {
+  const change = (ms: number, tail: number): Scenario => ({
+    ...control(ms),
+    sample: () => ({warm: [...Array<number>(18).fill(ms), tail, tail]}),
+  });
+  const head = change(20, 25);
+  const result = await execute(head, change(10, 100));
+  expect(result.attempts).toHaveLength(2);
+  expect(result.attempts[0].metrics?.warm.tailPercent).toBe(-75);
+  expect(verifyResult(head, result)).toBe('regression');
+});
+
+test('confirmation requires compatible session sizes before pooling', async () => {
+  const driver = (ms: number): Scenario => {
+    let calls = 0;
+    return {
+      ...control(ms),
+      sample: () => ({
+        warm: Array<number>(++calls <= pairs ? 10 : 20).fill(ms),
+      }),
+    };
+  };
+  const head = driver(30);
+  const result = await execute(head, driver(10));
+  expect(() => verifyResult(head, result)).toThrow('Different sample sizes');
 });

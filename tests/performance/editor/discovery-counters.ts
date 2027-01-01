@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {channel} from 'node:diagnostics_channel';
 import {basename} from 'node:path';
 
 export type DiscoveryRecord = {
@@ -88,6 +89,8 @@ type NamedFile = {fileName: string};
 export function packageWork() {
   return {
     parses: 0,
+    previouslyParsed: 0,
+    duplicateParses: 0,
     indexFiles: 0,
     frameworkFiles: 0,
     provenanceFiles: 0,
@@ -159,6 +162,8 @@ export function observeDiscovery({
 }: CounterHooks) {
   let work = emptyWork();
   const transferred = new Set<string>();
+  const earlier = new Set<string>();
+  const currentParses = new Set<string>();
   let collector: CounterHooks['TimingCollector']['prototype'] | undefined;
   let previousTotals: Partial<Totals> = {};
   let previousEdges = new WeakSet<object>();
@@ -212,7 +217,11 @@ export function observeDiscovery({
   before(API, 'createSourceFile', (file: string) => {
     if (/\.[cm]?js$/.test(file)) {
       work.parses++;
-      owner(file).parses++;
+      const group = owner(file);
+      group.parses++;
+      if (currentParses.has(file)) group.duplicateParses++;
+      else if (earlier.has(file)) group.previouslyParsed++;
+      currentParses.add(file);
     }
   });
   if (LazyQueryTracker)
@@ -250,6 +259,12 @@ export function observeDiscovery({
   }
   const build = SnapshotFactory.prototype.build;
   SnapshotFactory.prototype.build = async function (...args) {
+    const startup = channel('lit-test:first-discovery');
+    if (startup.hasSubscribers) {
+      const gate = Promise.withResolvers<void>();
+      startup.publish(gate.resolve);
+      await gate.promise;
+    }
     const snapshot = await build.apply(this, args);
     const graph = snapshot.indexGraph ?? snapshot.graph;
     edges = graph.modules.flatMap((module) => module.dependencies);
@@ -335,6 +350,8 @@ export function observeDiscovery({
     edges = undefined;
     work = emptyWork();
     transferred.clear();
+    for (const file of currentParses) earlier.add(file);
+    currentParses.clear();
     return result;
   }
 

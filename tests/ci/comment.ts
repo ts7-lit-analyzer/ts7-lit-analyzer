@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import {appendFileSync} from 'node:fs';
-import {
-  confirm,
-  timingSignals,
-  timingVerdicts,
-} from '../performance/reporting/classification.js';
-import {describeTail} from '../performance/reporting/formatted.js';
-import {memorySignal} from '../performance/reporting/resources.js';
-import {median} from '../performance/statistics.js';
-import type {Attempt} from '../performance/runner/execute.js';
 import {pairs} from './assessment.js';
-import {assessGroups, comparisonPlans, type Comparison} from './performance.js';
+import {operations, type Operation} from './operations.js';
+import {
+  assessGroups,
+  comparisonPlans,
+  LegacyEvidence,
+  type Comparison,
+} from './performance.js';
 
 type Source = Parameters<typeof comparisonPlans>[0] & {repository: string};
 
@@ -21,12 +18,7 @@ function percentage(value: number | null, highlight: number | boolean) {
   return highlight ? '**' + formatted + '**' : formatted;
 }
 
-function category(item: Comparison) {
-  if (item.attempts[0].resources) return 'Memory';
-  return {core: 'Core', cli: 'CLI', editor: 'VS Code'}[item.product];
-}
-
-function counts(label: string, items: Comparison[]) {
+function counts(label: string, items: Operation[]) {
   const values = ['stable', 'improved', 'regression', 'inconclusive'].map(
     (status) => items.filter((item) => item.status === status).length || '—'
   );
@@ -47,123 +39,22 @@ function values(
   return display(base) + ' → ' + display(head) + ' ' + unit;
 }
 
-function timeChange(ms: number) {
-  if (ms >= 1) return '+' + ms.toFixed(2) + ' ms';
-  return '+' + Number((ms * 1000).toPrecision(2)) + ' µs';
-}
-
-function deviations(
-  name: string,
-  round: Attempt,
-  rows: string[],
-  fast: string[]
-) {
-  // Never interpolate artifact Markdown, messages, or arbitrary labels.
-  function row(operation: string, ...cells: string[]) {
-    assert.match(operation, /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,119}$/);
-    return '| ' + [name, '`' + operation + '`', ...cells].join(' | ') + ' |';
-  }
-  for (const [key, metric] of Object.entries(round.metrics ?? {})) {
-    assert.ok(round.base);
-    const base = round.base.summary[key];
-    const head = round.head.summary[key];
-    const medians = values(base.medianMs, head.medianMs);
-    if (metric.status !== 'stable') {
-      const {center, tail} = timingSignals(metric);
-      rows.push(
-        row(
-          key,
-          medians,
-          percentage(metric.deltaPercent, center),
-          values(base.p95Ms, head.p95Ms),
-          percentage(metric.tailPercent, tail),
-          describeTail(round.base, round.head, key, tail)
-        )
-      );
-      continue;
-    }
-    const {deltaPercent, deltaMs, minimumMs} = metric;
-    if (
-      deltaPercent === null ||
-      deltaPercent < 30 ||
-      deltaMs <= 0 ||
-      deltaMs >= minimumMs
-    )
-      continue;
-    const before = round.base.samples;
-    const slower = round.head.samples.filter(
-      (sample, i) => median(sample[key]) > median(before[i][key])
-    ).length;
-    if (slower >= 5) {
-      fast.push(
-        row(
-          key,
-          medians,
-          timeChange(deltaMs) + ' (' + percentage(deltaPercent, false) + ')',
-          slower + '/' + pairs
-        )
-      );
-    }
-  }
-  for (const [key, metric] of Object.entries(round.resources ?? {})) {
-    if (metric.status === 'stable') continue;
-    const memory = memorySignal(
-      metric.deltaBytes,
-      metric.deltaPercent,
-      metric.minimumBytes
-    );
-    rows.push(
-      row(
-        key,
-        values(metric.base.median, metric.head.median, true),
-        percentage(metric.deltaPercent, memory),
-        '—',
-        '—',
-        '—'
-      )
-    );
-  }
-}
-
-function confirmedIncreases({name, attempts}: Comparison) {
-  if (attempts.length !== 2) return [];
-  const increases: {label: string; first: number; second: number}[] = [];
-  function add(key: string, statistic: string, changes: (number | null)[]) {
-    const [first, second] = changes;
-    if (first === null || second === null) return;
-    increases.push({
-      label: '`' + name + '.' + key + '` ' + statistic,
-      first,
-      second,
-    });
-  }
-  const decisions = timingVerdicts(attempts);
-  for (const [index, key] of Object.keys(attempts[0].metrics ?? {}).entries()) {
-    if (decisions[index] !== 'regression') continue;
-    const metrics = attempts.map((round) => round.metrics![key]);
-    if (metrics.every((metric) => timingSignals(metric).center > 0))
-      add(
-        key,
-        'median',
-        metrics.map((metric) => metric.deltaPercent)
-      );
-    else
-      add(
-        key,
-        'p95',
-        metrics.map((metric) => metric.tailPercent)
-      );
-  }
-  for (const key of Object.keys(attempts[0].resources ?? {})) {
-    const metrics = attempts.map((round) => round.resources![key]);
-    if (confirm(metrics.map((metric) => metric.status)) === 'regression')
-      add(
-        key,
-        'memory',
-        metrics.map((metric) => metric.deltaPercent)
-      );
-  }
-  return increases;
+function row(item: Operation) {
+  const {scenario, name, base, head, tail, delta, reason, significant} = item;
+  return (
+    '| ' +
+    [
+      scenario,
+      '`' + name + '`',
+      values(base, head, !tail),
+      percentage(delta, significant),
+      values(tail?.base, tail?.head),
+      percentage(tail?.delta ?? null, tail?.significant ?? false),
+      tail?.support ?? '—',
+      reason,
+    ].join(' | ') +
+    ' |'
+  );
 }
 
 export function renderComment(source: Source, items: Comparison[]) {
@@ -173,6 +64,13 @@ export function renderComment(source: Source, items: Comparison[]) {
   for (const sha of [base, head]) assert.match(sha, /^[a-f0-9]{40}$/);
   assert.ok(items.length);
   const url = 'https://github.com/' + repository + '/actions/runs/' + run;
+  const all = items.flatMap(operations);
+  for (const item of all) {
+    assert.match(item.scenario, /^[a-z][a-z0-9-]*$/);
+    assert.match(item.name, /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,119}$/);
+  }
+  const timings = all.filter((o) => o.tail);
+  const memory = all.filter((o) => !o.tail);
   const lines = [
     '### Performance comparison',
     '',
@@ -181,108 +79,84 @@ export function renderComment(source: Source, items: Comparison[]) {
       '` → `' +
       head.slice(0, 7) +
       '` · ' +
-      items.length +
-      ' scenarios · ' +
+      timings.length +
+      ' operations · ' +
+      memory.length +
+      ' memory metrics · ' +
       pairs +
       ' pairs per series',
     '',
     '| Category | Stable | Improved | Regressed | Inconclusive |',
     '| --- | ---: | ---: | ---: | ---: |',
   ];
-  const rows: string[] = [];
-  const fast: string[] = [];
-  for (const label of ['Core', 'CLI', 'VS Code', 'Memory']) {
-    const group = items.filter((item) => category(item) === label);
-    if (!group.length) continue;
-    lines.push(counts(label, group));
-    for (const {name, attempts} of group) {
-      assert.match(name, /^[a-z][a-z0-9-]*$/);
-      for (const [index, round] of attempts.entries()) {
-        const series = attempts.length === 1 ? '' : ' (' + (index + 1) + ')';
-        deviations(name + series, round, rows, fast);
+  for (const category of ['Core', 'CLI', 'VS Code']) {
+    const group = timings.filter((o) => o.category === category);
+    if (group.length) lines.push(counts(category, group));
+  }
+  lines.push(counts('**All operations**', timings));
+  if (memory.length) lines.push(counts('Memory', memory));
+  lines.push('');
+  let remaining = 44000;
+  let omitted = 0;
+  function section(title: string, entries: Operation[]) {
+    if (!entries.length) return;
+    const rows = [];
+    for (const entry of entries) {
+      const line = row(entry);
+      const size = Buffer.byteLength(line) + 1;
+      if (size > remaining) {
+        omitted++;
+        continue;
       }
+      rows.push(line);
+      remaining -= size;
     }
+    if (rows.length)
+      lines.push(
+        '**' + title + ' (' + entries.length + ')**',
+        '',
+        '| Scenario | Operation | Median (base → PR) | Δ median | p95 (base → PR) | Δ p95 | p95 support | Evidence |',
+        '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |',
+        ...rows,
+        ''
+      );
   }
-  lines.push(counts('**Total**', items), '');
-  const signals = items.flatMap(confirmedIncreases);
-  if (signals.length) {
-    lines.push(
-      '**Confirmed regressions (' + signals.length + ')**',
-      '',
-      ...signals
-        .sort(
-          (a, b) => Math.min(b.first, b.second) - Math.min(a.first, a.second)
-        )
-        .slice(0, 3)
-        .map(
-          ({label, first, second}) =>
-            '- ' +
-            label +
-            ' ' +
-            percentage(first, false) +
-            ' / ' +
-            percentage(second, false)
-        ),
-      ''
-    );
-  }
-  const repeated = items.some((item) => item.attempts.length > 1);
-  const labels = [];
-  if (rows.length)
-    labels.push(
-      rows.length +
-        (repeated
-          ? ' series rows'
-          : rows.length === 1
-            ? ' operation'
-            : ' operations')
-    );
-  if (fast.length)
-    labels.push(
-      fast.length + (fast.length === 1 ? ' fast operation' : ' fast operations')
-    );
+  section(
+    'Confirmed regressions',
+    all.filter((o) => o.status === 'regression')
+  );
+  section(
+    'Inconclusive · repeated slowdowns',
+    all.filter((o) => o.repeated)
+  );
+  section(
+    'Confirmed improvements',
+    all.filter((o) => o.status === 'improved')
+  );
+  const uncertain = all.filter(
+    (o) => o.status === 'inconclusive' && !o.repeated
+  );
+  const diagnostic = all.filter((o) => o.status === 'stable' && o.reason);
+  const extra = uncertain.length + diagnostic.length;
   lines.push(
     '<details>',
-    '<summary>' +
-      (labels.length
-        ? 'Legend and deviations (' + labels.join(' and ') + ')'
-        : 'Legend') +
+    '<summary>Legend' +
+      (extra ? ' and other observations (' + extra + ')' : '') +
       '</summary>',
     '',
-    'Each cell counts scenarios. A dash in the summary means zero. One scenario can contain several operations.',
+    '**Category** counts each timing operation once per scenario. Memory metrics are separate. A dash means zero in the summary or unavailable in a row.',
     '',
-    '- **Category** groups scenarios by product or memory usage. Each scenario counts once.',
-    '- **Stable** means changes stayed within the noise filters.',
-    '- **Improved** means a second series confirmed faster execution or lower memory usage.',
-    '- **Regressed** means a second series confirmed slower execution or higher memory usage.',
-    '- **Inconclusive** means the data was too variable, insufficient, conflicting or awaiting confirmation.',
+    '**Stable** stays within tolerance. **Improved** and **Regressed** require agreement in two independent series. **Inconclusive** means evidence was noisy, insufficient or conflicting.',
+    '',
+    'Rows combine all available pairs for display. Medians use session medians. Δ median uses paired percentages. Memory uses MiB. Bold changes cross both noise filters.',
+    '',
+    'Pooled p95 is diagnostic only. Support counts pairs moving in the displayed direction. Sessions with fewer than 20 samples lack support. See artifacts for individual series.',
     ''
   );
-  if (rows.length)
-    lines.push(
-      '**Operation deviations**',
-      '',
-      'Median Δ is the median of paired percentage changes. It can differ from the change between the two displayed medians. p95 uses pooled samples. Bold deltas cross both noise filters. p95 support counts pairs in the pooled direction. Tail confirmation needs at least 20 observations per session and 75% agreement in each series. Short sessions are informational. A dash here means unavailable.',
-      '',
-      '| Scenario | Operation | Median (base → PR) | Δ median | p95 (base → PR) | Δ p95 | p95 support |',
-      '| --- | --- | ---: | ---: | ---: | ---: | ---: |',
-      ...rows.slice(0, 120),
-      ''
-    );
-  if (fast.length)
-    lines.push(
-      '**Fast operations with large relative changes**',
-      '',
-      '| Scenario | Operation | Median (base → PR) | Paired Δ | Slower pairs |',
-      '| --- | --- | ---: | ---: | ---: |',
-      ...fast.slice(0, 30),
-      '',
-      'Below the timing noise filter. Informational only.',
-      ''
-    );
-  if (rows.length > 120 || fast.length > 30)
-    lines.push('Additional rows omitted. See the full report.', '');
+  section('Other inconclusive results', uncertain);
+  section('Diagnostic observations', diagnostic);
   lines.push('</details>', '');
+  if (omitted) lines.push(omitted + ' rows omitted. See the full report.', '');
   lines.push(
     '[Full report](' +
       url +
@@ -297,12 +171,28 @@ export function renderComment(source: Source, items: Comparison[]) {
   return body;
 }
 
-if (import.meta.main) {
+export function verifiedComment(
+  source: Source,
+  dir: string,
+  plans: ReturnType<typeof comparisonPlans>
+) {
+  try {
+    return renderComment(source, assessGroups(dir, plans).comparisons);
+  } catch (error) {
+    if (error instanceof LegacyEvidence) return undefined;
+    throw error;
+  }
+}
+
+function main() {
   const source = JSON.parse(process.env.COMPARISON_SOURCE!) as Source;
   const {pr, run, attempt, base, head} = source;
   const plans = comparisonPlans({pr, run, attempt, base, head});
-  const {comparisons} = assessGroups(process.argv[2], plans);
-  const body = renderComment(source, comparisons);
+  const body = verifiedComment(source, process.argv[2], plans);
+  if (!body) {
+    console.log('Legacy timing policy. Skipping comment publication.');
+    return;
+  }
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(
       process.env.GITHUB_OUTPUT,
@@ -310,3 +200,5 @@ if (import.meta.main) {
     );
   } else console.log(body);
 }
+
+if (import.meta.main) main();

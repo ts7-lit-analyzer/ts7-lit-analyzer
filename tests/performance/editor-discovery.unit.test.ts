@@ -96,7 +96,7 @@ test('discovery counts actual recollection separately from identity and rejected
   api.getCurrentLanguageServerSnapshot();
   api.createSourceFile('input.ts');
   api.createSourceFile('element.mjs');
-  api.createSourceFile('index.js');
+  api.createSourceFile('/node_modules/unopened-elements/index.js');
   client.record();
   client.record();
   await snapshots.build(edge);
@@ -183,10 +183,15 @@ test('discovery counts actual recollection separately from identity and rejected
   for (const patch of [true, false]) {
     await snapshots.build(edge);
     if (patch) index.read({sourceFiles});
+    api.createSourceFile('/node_modules/unopened-elements/index.js');
+    api.createSourceFile('/node_modules/unopened-elements/index.js');
     for (const {fileName} of sourceFiles)
       new Program().getSourceFileMetadata(fileName);
     host.publish({}, view(create(3)), 'accepted');
     const check = host.host.connection.discoveryCheckpoint();
+    assert.equal(check.byPackage.added.parses, 2);
+    assert.equal(check.byPackage.added.previouslyParsed, 1);
+    assert.equal(check.byPackage.added.duplicateParses, 1);
     assert.equal(check.indexFiles, patch ? 2 : 0);
     assert.equal(check.indexPasses, patch ? 1 : 0);
     assert.equal(check.byPackage.existing.metadataChecks, 1);
