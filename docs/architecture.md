@@ -2,6 +2,12 @@
 
 The CLI and VS Code extension use the same rules to check Lit templates. For property bindings, both ask the TypeScript 7 checker whether the expression is assignable to the target property.
 
+For planned changes to discovery, see the [incremental discovery proposal](incremental-discovery.md). This page describes the current implementation.
+
+## Editing responsiveness
+
+**Analysis must never make ordinary editing wait.** Typing, deleting a method, pasting, renaming, undoing and redoing must stay responsive even when the change invalidates the entire project. This is a design constraint for every editor feature. See the [editing contract and verification plan](incremental-discovery.md#editing-must-stay-responsive) for the target and current gaps.
+
 ## Goal and scope
 
 The analyzer checks Lit templates in TypeScript projects. It discovers component APIs from source files and installed dependencies, including declarations and JavaScript. Discovery reads code without executing it.
