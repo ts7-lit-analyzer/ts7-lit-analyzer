@@ -108,6 +108,13 @@ test('the PR matrix and drivers follow the same base policy as independent asses
       '"$LIT_PERF_POLICY_ROOT/tests/ci/performance.ts" ' + operation
     );
   }
+  expect(
+    checks.Benchmarks.steps.some((step: {run?: string}) =>
+      step.run?.includes(
+        '"$LIT_PERF_POLICY_ROOT/tests/performance/compare.ts" --prepare'
+      )
+    )
+  ).toBe(true);
   expect(checks.assessment.steps[0].with.ref).toBe('${{ env.BASE_SHA }}');
   expect(checks.assessment.steps.at(-1).run).toContain(
     'tests/ci/performance.ts assess'

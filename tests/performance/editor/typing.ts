@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {channel} from 'node:diagnostics_channel';
 import {setTimeout as delay} from 'node:timers/promises';
 import {readFile, writeFile, realpath} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
@@ -83,6 +84,14 @@ export async function run() {
   };
   const work: Record<string, unknown> = {};
   const memory: Record<string, number> = {};
+  const verify = process.env.LIT_VERIFY_IMPORT_WORK === '1';
+  const startup = channel('lit-test:first-discovery');
+  let release: (() => void) | undefined;
+  function hold(resume: unknown) {
+    startup.unsubscribe(hold);
+    release = resume as () => void;
+  }
+  if (verify) startup.subscribe(hold);
   let doc: vscode.TextDocument | undefined;
   const line = '  render(){return html`<x-button  .';
   try {
@@ -97,7 +106,30 @@ export async function run() {
         assert.ok(start > 0);
         const from = doc.positionAt(start);
         const prefix = '<x-';
-        assert.ok(await active.edit((edit) => edit.insert(from, prefix)));
+        if (verify) {
+          await until('first discovery started', () => release);
+          const pending = [];
+          for (let i = 0; i < prefix.length; i++) {
+            const point = doc.positionAt(start + i);
+            assert.ok(
+              await active.edit((edit) => edit.insert(point, prefix[i]))
+            );
+            if (i + 1 < prefix.length) {
+              pending.push(
+                vscode.commands.executeCommand(
+                  'vscode.executeCompletionItemProvider',
+                  uri,
+                  doc.positionAt(start + i + 1)
+                )
+              );
+              await delay(80);
+            }
+          }
+          release?.();
+          await Promise.all(pending);
+        } else {
+          assert.ok(await active.edit((edit) => edit.insert(from, prefix)));
+        }
         const position = doc.positionAt(start + prefix.length);
         const version = doc.version;
         await until('local and unopened tags during startup', async () => {
@@ -425,7 +457,7 @@ export async function run() {
 
     // Keep the extension's delay, admission, completion and provider handoff
     // in the sample. Replace only the UI command in an unfocused test host.
-    const editor = vscode.window.activeTextEditor;
+    let editor = vscode.window.activeTextEditor;
     assert.ok(editor);
     assert.equal(editor.document, document);
     const continuation = host.testing.coordinator().host.output.continuation;
@@ -575,27 +607,72 @@ export async function run() {
         await until(key, () => samples[key].length);
         await observe(key);
         assert.equal(document.getText(), expected);
-        if (process.env.LIT_VERIFY_IMPORT_WORK === '1') {
+        if (verify) {
+          const origin = document.positionAt(offset - 1);
+          editor.selection = new vscode.Selection(origin, origin);
           const locations = await vscode.commands.executeCommand<
             (vscode.Location | vscode.LocationLink)[]
-          >(
-            'vscode.executeDefinitionProvider',
-            uri,
-            document.positionAt(offset - 1)
+          >('vscode.executeDefinitionProvider', uri, origin);
+          const imported = locations.find((location) =>
+            ('targetUri' in location
+              ? location.targetUri
+              : location.uri
+            ).path.endsWith('/unopened-elements/index.d.ts')
           );
-          assert.ok(
-            locations.some((location) =>
-              ('targetUri' in location
-                ? location.targetUri
-                : location.uri
-              ).path.endsWith('/unopened-elements/index.d.ts')
-            ),
-            'Missing imported definition'
-          );
+          assert.ok(imported, 'Missing imported definition');
           await host.orchestration.idle();
           work[key + 'Definition'] = host.testing
             .connection()
             .discoveryQueryWork();
+          if (key === 'closeAfterImport') {
+            const target =
+              'targetUri' in imported ? imported.targetUri : imported.uri;
+            const selection =
+              'targetRange' in imported ? imported.targetRange : imported.range;
+            await vscode.window.showTextDocument(target, {
+              selection,
+              preview: false,
+            });
+            work.openImportedDefinition = host.testing
+              .connection()
+              .discoveryQueryWork();
+            await vscode.commands.executeCommand(
+              'workbench.action.navigateBack'
+            );
+            await until(
+              'back to edited template',
+              () => vscode.window.activeTextEditor?.document === document
+            );
+            editor = vscode.window.activeTextEditor;
+            assert.ok(editor);
+            work.returnToTemplate = host.testing
+              .connection()
+              .discoveryQueryWork();
+            const returned = editor.selection.active;
+            assert.ok(returned.isEqual(origin), 'Back lost the original caret');
+            await query(
+              'backToImportedTag',
+              document.offsetAt(returned),
+              'x-unopened',
+              'x-unopened',
+              kinds.Class
+            );
+            work.returnCompletion = host.testing
+              .connection()
+              .discoveryQueryWork();
+            await host.orchestration.idle();
+            const connection = host.testing.connection();
+            work.backToImportedTag = connection.discoveryQueryWork();
+            await query(
+              'settledBack',
+              document.offsetAt(returned),
+              'x-unopened',
+              'x-unopened',
+              kinds.Class
+            );
+            await host.orchestration.idle();
+            work.settledBack = connection.discoveryQueryWork();
+          }
           assert.equal(document.getText(), expected);
           assert.ok(
             !vscode.languages
@@ -659,6 +736,8 @@ export async function run() {
       })
     );
   } finally {
+    startup.unsubscribe(hold);
+    release?.();
     subscription.dispose();
     if (doc?.isDirty)
       await vscode.commands.executeCommand('workbench.action.files.revert');

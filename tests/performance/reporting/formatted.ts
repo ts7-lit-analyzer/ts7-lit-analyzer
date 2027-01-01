@@ -393,6 +393,11 @@ export function formatted(report: Report, markdown: boolean, verbose: boolean) {
     lines.push(prefix + safe(value));
   };
   title('Performance report', 1);
+  lines.push(
+    report.schemaVersion === 3
+      ? 'Schema 3 · Timing decisions use paired medians. p95 is diagnostic only.'
+      : 'Legacy timing policy · Showing recorded decisions.'
+  );
   if (report.schemaVersion === 1)
     lines.push(
       'Schema 1 · provider attribution and paired resource evidence unavailable.'
@@ -465,7 +470,7 @@ export function formatted(report: Report, markdown: boolean, verbose: boolean) {
   }
   if (entries.some(([, result]) => result.attempts.some((a) => a.base))) {
     lines.push(
-      'Times in ms. Median deltas use paired differences. p95 deltas compare pooled percentiles. Signals apply to one series. For flagged p95 changes, support counts pairs in the pooled direction. Tail confirmation needs at least 20 observations per session and 75% agreement in each series.'
+      'Times in ms. Median deltas use paired differences. p95 deltas compare pooled percentiles. Signals apply to one series. For flagged p95 changes, support counts pairs in the pooled direction. Support is unavailable below 20 observations per session.'
     );
   }
   for (const [name, result] of entries) {

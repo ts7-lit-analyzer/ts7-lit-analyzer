@@ -161,14 +161,15 @@ test('tiny absolute changes stay within tolerance and short or dispersed series 
   expect(changed.status).toBe('inconclusive');
 });
 
-test('a repeated tail regression is visible even when the median does not move', async () => {
+test('a tail change stays visible without a repeat when the median does not move', async () => {
   function tail(value: number) {
     return fake(0, {
       sample: () => ({warm: [...Array<number>(18).fill(10), value, value]}),
     });
   }
   const result = await execute(tail(35), tail(20));
-  expect(result.status).toBe('regression');
+  expect(result.status).toBe('stable');
+  expect(result.attempts).toHaveLength(1);
   expect(result.attempts[0].metrics?.warm).toMatchObject({
     deltaMs: 0,
     tailPercent: 75,

@@ -6,6 +6,8 @@ Implementation checkboxes track delivered code, tests and documentation. Verific
 
 - [x] Synced on 2026-12-25 with [continuous-integration](../../specs/continuous-integration/spec.md), [package-testing](../../specs/package-testing/spec.md) and [performance-review](../../specs/performance-review/spec.md). All 15 affected requirements matched after synchronization.
 
+The [operation reporting change](../archive/2027-01-01-report-performance-by-operation/proposal.md) covers tasks 3.19–3.23 and 3.25. Hosted calibration remains in 3.24.
+
 Keep this change active for post-merge verification, including task 3.18. Recheck the deltas against the main specifications before archiving.
 
 ## 1. Pull request checks
@@ -77,6 +79,7 @@ Keep this change active for post-merge verification, including task 3.18. Rechec
 - [ ] 3.10 Replay the documented command and inspect artifacts including partial failures. Verify both SHAs, environment, tool versions, fixture, counts, medians, paired deltas, dispersion, p95, work, provider and resource data.
 - [ ] 3.11 Verify one bounded confirmation, visible uncertainty and calibration isolation from PR results. Keep timings out of version control.
 - [x] 3.13 Check the six-minute turnaround goal without a performance gate. Compare hosted wall time and total runner time against the serial run. Check coverage, artifact names and continued collection after a group failure.
+- [ ] 3.24 Compare local and hosted same-revision controls. Measure elapsed time and runner minutes before proposing extra pairs for noisy scenarios. Keep enforcement off.
 
 - [x] 3.17 Exercise stable, uncertain, fast operation, memory and repeated comparisons, incomplete evidence, fork association, stale revisions and repeated comment updates with fixtures and replay hosted artifacts.
 - [ ] 3.18 After installation on the default branch, confirm creation and replacement on branch and fork PRs, and no publication for documentation or metadata edits.

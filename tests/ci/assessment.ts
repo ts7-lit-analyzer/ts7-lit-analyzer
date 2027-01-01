@@ -107,6 +107,16 @@ export function verifyResult(
       'Different operations across confirmations'
     );
   }
+  if (rounds.length === 2) {
+    const [first, second] = result.attempts;
+    for (const key of Object.keys(rounds[0])) {
+      assert.equal(
+        first.head.samples[0][key].length,
+        second.head.samples[0][key].length,
+        'Different sample sizes across confirmations'
+      );
+    }
+  }
   return timingVerdicts(result.attempts).includes('inconclusive')
     ? 'inconclusive'
     : decision.status;
@@ -119,7 +129,7 @@ export function verifyReport(
   head: string,
   singleSeries = false
 ) {
-  assert.equal(report.schemaVersion, 2, 'Expected current benchmark evidence');
+  assert.equal(report.schemaVersion, 3, 'Expected current benchmark evidence');
   assert.equal(report.error, undefined);
   assert.equal(report.environment?.revision, head);
   assert.equal(report.environment?.dirty, false);

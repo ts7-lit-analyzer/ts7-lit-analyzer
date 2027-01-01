@@ -105,6 +105,15 @@ The repository SHALL exercise a realistic edited component and collect work coun
 - **AND** time to a current completion is independent of the later verification of current diagnostics
 - **AND** slow but valid cold, warm and deletion samples retain their medians and p95 for inspection without failing either side of a comparison
 
+#### Scenario: Candidate editor recovery and reuse
+
+- **WHEN** a candidate-only editor run holds the first discovery snapshot pending and types a tag prefix across successive document versions
+- **THEN** after release the current prefix offers local, dependency and unopened tags without another edit
+- **AND** opening the imported definition after closing and navigating back allows the first completion request to replace the current tag
+- **AND** local tag edits, rapid event edits, closing after the import settles and querying its definition do not rebuild the registration index or parse dependency JavaScript again
+- **AND** the candidate separates JS paths parsed in an earlier checkpoint from duplicate parses within an import transition, rejects duplicates within that transition and reports navigation work through idle
+- **AND** these assertions run independently of paired timing decisions
+
 #### Scenario: Another keystroke follows the response
 
 - **WHEN** the benchmark sends the next edit immediately after the previous valid answer, without waiting for rule completion, and then erases a binding name in a burst

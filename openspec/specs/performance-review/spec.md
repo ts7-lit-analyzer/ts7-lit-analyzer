@@ -57,7 +57,7 @@ Each required scenario comparison SHALL use the exact event base and head commit
 - **WHEN** a pull request requires performance measurements
 - **THEN** at most six standard runners cover the complete selection exactly once
 - **AND** one runner executes both revisions, all alternating pairs, work observations and any confirmation for a given scenario
-- **AND** in reporting mode each scenario runs six alternating pairs and repeats once on the same runner if any timing or memory metric is non-stable
+- **AND** in reporting and enforcement modes each scenario runs six alternating pairs and repeats once on the same runner if any paired median or memory decision is non-stable
 - **AND** local comparisons and calibration retain automatic confirmation by default
 - **AND** a failing group leaves other groups running and each group retains its available evidence
 
@@ -78,12 +78,28 @@ Each required scenario comparison SHALL use the exact event base and head commit
 #### Scenario: Summarize the comparison on the pull request
 
 - **WHEN** a current comparison has complete evidence
-- **THEN** one comment identifies both revisions, scenario and pair counts, and links to the run and its artifacts
-- **AND** an emoji-free table counts stable, improved, regressed and inconclusive scenarios by Core, CLI, VS Code and Memory, with a total row
-- **AND** one collapsed section explains the category and four verdict columns and lists deviations with absolute base and PR medians, available p95 values for both revisions and signed percentage changes, highlighting deltas crossing the shared noise filters
-- **AND** the legend distinguishes the median of paired percentage changes from the change between the two displayed medians and identifies pooled p95 comparisons
-- **AND** memory changes show both medians in MiB and paired memory deltas, unavailable values stay unavailable and a comparison without deviations keeps only the legend in the collapsed section
-- **AND** confirmed regressions appear above the details with the operation, statistic and both series deltas, while conflicting or unsupported signals remain inconclusive
+- **THEN** one bounded comment identifies both revisions, the pair count per series and links to the run and full evidence
+- **AND** an emoji-free table counts stable, improved, regressed and inconclusive timing operations by Core, CLI and VS Code with a timing total and separate memory metric counts
+- **AND** each scenario and operation key contributes once across all series, even when other operations in that scenario have different verdicts
+- **AND** confirmed regressions, repeated unresolved median slowdowns and confirmed improvements appear first in that order
+- **AND** a repeated unresolved slowdown requires an upward median change crossing both filters in each series but failing dispersion or pair agreement checks
+- **AND** one collapsed section explains the verdicts and contains other uncertainty and diagnostic deviations, with a reason for every inconclusive result
+- **AND** no operation appears twice, omitted rows are disclosed and summary counts remain complete
+
+#### Scenario: Combine measurements for display
+
+- **WHEN** a verified operation has one or two compatible series
+- **THEN** its row shows the absolute base and PR medians of session medians with units and the median of the original paired percentage changes
+- **AND** it shows each endpoint's nearest-rank p95 from all its raw observations, the signed p95 change and available pair support
+- **AND** the legend distinguishes paired changes from changes between displayed medians and identifies p95 as diagnostic
+- **AND** memory rows show both medians in MiB and paired memory changes, unavailable values and undefined percentages stay unavailable
+- **AND** displayed aggregates never determine verdicts and the artifact preserves each series, its pair and observation counts, support, deltas and decision reasons
+
+#### Scenario: Mixed outcomes in a single scenario
+
+- **WHEN** two series confirm a faster import while another operation in the same scenario remains noisy
+- **THEN** the summary counts one improvement and one inconclusive operation and shows the improvement above the details
+- **AND** the unresolved operation remains subject to the existing review policy
 
 #### Scenario: Surface a repeated increase below the timing filter
 
@@ -104,7 +120,7 @@ The final performance check SHALL become required for merge after repeated same-
 #### Scenario: Report comparisons before enforcement
 
 - **WHEN** CI runs in the default reporting mode
-- **THEN** a human evaluates paired median and p95 changes between the PR base and head along with resource changes
+- **THEN** a human reviews paired median decisions and independent resource decisions with p95 available for investigation
 - **AND** timing and memory classifications including unresolved noise are informational and cannot require approval or trigger a merge decision
 - **AND** the minimum absolute and percentage changes filter noise in deltas only, with no fixed latency limits for individual revisions
 - **AND** incorrect results, missing or invalid observations and infrastructure failures still fail their jobs
@@ -153,20 +169,27 @@ The final performance check SHALL become required for merge after repeated same-
 
 ### Requirement: Reviewable p95 support
 
-The performance review SHALL retain significant pooled p95 deviations for human review and derive confirmation from verified paired observations using the shared timing policy.
+The performance review SHALL retain pooled p95 deviations for diagnosis. Tail values and support MUST NOT influence timing classification, repetition, approval eligibility or merge decisions.
 
 #### Scenario: Inspect a large pooled change
 
-- **WHEN** a pooled p95 crosses both noise filters
-- **THEN** the comparison shows both pooled values, the signed change and either pair support or insufficient session size
-- **AND** the PR comment keeps this evidence in the collapsed deviations section
-- **AND** a single PR series cannot establish a directional verdict
+- **WHEN** a pooled p95 crosses both noise filters in a series or in the combined display
+- **THEN** show the change on the operation's single row, flag any deviation hidden by pooling and retain its per-series values in the artifact
+- **AND** a tail-only deviation stays in the collapsed details even for a stable operation
+- **AND** support counts pairs whose nearest-rank session p95 moves in the displayed direction, with ties only in the denominator
+- **AND** fewer than 20 observations per session on either side leave support unavailable with a reason and do not invalidate otherwise complete evidence
 
 #### Scenario: Verify a reported regression
 
-- **WHEN** an artifact claims a confirmed tail regression without sufficient pair evidence
-- **THEN** the verifier rejects the inconsistent verdict after replaying the samples
-- **AND** uncertainty on one operation remains unresolved even if another operation shows a confirmed regression
+- **WHEN** the trusted verifier replays a report under the median-only policy
+- **THEN** it rejects a tail-only regression claim, forged summaries or missing required samples as invalid evidence without issuing a performance verdict or requesting approval
+- **AND** a valid diagnostic change cannot overturn a qualified median verdict or resolve another operation's uncertainty
+
+#### Scenario: Preserve the original comparison policy
+
+- **WHEN** a saved report predates the median-only policy
+- **THEN** replay retains its original decision rules and identifies the policy
+- **AND** the verifier rejects mixed or unsupported policies and incompatible workloads before aggregating evidence
 
 ### Requirement: Auditable TS7 comparison inputs and navigation work
 

@@ -84,6 +84,11 @@ function verifyPackages(block: Cold, key: string) {
     }
   }
   const {existing, added, other} = block.byPackage;
+  for (const group of [existing, added, other])
+    assert.ok(
+      group.previouslyParsed + group.duplicateParses <= group.parses,
+      key + ' inconsistent parse attribution'
+    );
   for (const field of [
     'indexFiles',
     'metadataChecks',
@@ -235,20 +240,68 @@ export function checkImportWork(work: TypingWork) {
     'sourceLookups',
   ] as const)
     assert.ok(cold[key] > 0, 'Inactive package counter ' + key);
+  const tags = Object.keys(work).filter((key) => /^tag[0-9]+$/.test(key));
+  assert.ok(tags.length, 'Missing tag edits');
   for (const key of [
+    ...tags,
+    'rapid',
     'importOnly',
     'closeAfterImport',
     'closeSettled',
     'closeAfterImportDefinition',
     'closeSettledDefinition',
+    'backToImportedTag',
   ]) {
     const block = work[key] as Checkpoint;
     assert.ok(block, 'Missing ' + key);
     verifyPackages(block, key);
-    if (!key.endsWith('Definition'))
-      for (const tag of ['x-button', 'x-card-10'])
+    const definition = key.endsWith('Definition');
+    const typing = key === 'rapid' || tags.includes(key);
+    const back = key === 'backToImportedTag';
+    if (!definition && !back) {
+      for (const tag of typing ? ['x-button'] : ['x-button', 'x-card-10']) {
         assert.ok(block.records[tag]?.reused, key + ' replaced ' + tag);
+        assert.ok(block.records[tag].enriched, key + ' lost members of ' + tag);
+      }
+    }
+    if (definition || typing || key === 'closeSettled') {
+      assert.equal(block.indexFiles, 0, key + ' rebuilt registrations');
+      assert.equal(block.parses, 0, key + ' reparsed JavaScript');
+      assert.equal(block.recollections, 0, key + ' recollected classes');
+    }
+    if (definition)
+      assert.equal(block.snapshotRequests, 0, key + ' requested a snapshot');
     const prior = block.byPackage.existing;
+    // Opening the declaration changes the set of open files. Observe that
+    // refresh separately from a provider-only query in the same snapshot.
+    if (back) {
+      assert.equal(prior.parses, 0, 'Back reparsed the existing package');
+      assert.equal(block.indexFiles, 0, 'Back reindexed registrations');
+      assert.equal(
+        block.byPackage.added.duplicateParses,
+        0,
+        'Back parsed a file twice'
+      );
+      const settled = work.settledBack as Checkpoint;
+      verifyPackages(settled, 'settledBack');
+      for (const field of [
+        'snapshotRequests',
+        'indexFiles',
+        'parses',
+        'recollections',
+      ] as const)
+        assert.equal(
+          settled[field],
+          block[field],
+          'Settled completion increased ' + field
+        );
+      assert.equal(
+        prior.classCollections,
+        0,
+        'Back recollected the existing package'
+      );
+      continue;
+    }
     for (const field of [
       'indexFiles',
       'parses',
@@ -261,6 +314,16 @@ export function checkImportWork(work: TypingWork) {
     ] as const) {
       assert.equal(prior[field], 0, key + ' repeated ' + field);
     }
-    assert.ok(prior.sourceLookups <= 8, key + ' queried unrelated sources');
+    const requests = key === 'rapid' ? tags.length : 1;
+    assert.ok(
+      prior.sourceLookups <= 8 * requests,
+      key + ' queried unrelated sources'
+    );
+    if (key === 'closeAfterImport' || key === 'importOnly')
+      assert.equal(
+        block.byPackage.added.duplicateParses,
+        0,
+        key + ' parsed a file twice in one transition'
+      );
   }
 }

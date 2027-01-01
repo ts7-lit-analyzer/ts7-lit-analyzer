@@ -519,6 +519,15 @@ The repository SHALL exercise a realistic edited component and collect work coun
 - **AND** time to a current completion is independent of the later verification of current diagnostics
 - **AND** slow but valid cold, warm and deletion samples retain their medians and p95 for inspection without failing either side of a comparison
 
+#### Scenario: Candidate editor recovery and reuse
+
+- **WHEN** a candidate-only editor run holds the first discovery snapshot pending and types a tag prefix across successive document versions
+- **THEN** after release the current prefix offers local, dependency and unopened tags without another edit
+- **AND** opening the imported definition after closing and navigating back allows the first completion request to replace the current tag
+- **AND** local tag edits, rapid event edits, closing after the import settles and querying its definition do not rebuild the registration index or parse dependency JavaScript again
+- **AND** the candidate separates JS paths parsed in an earlier checkpoint from duplicate parses within an import transition, rejects duplicates within that transition and reports navigation work through idle
+- **AND** these assertions run independently of paired timing decisions
+
 #### Scenario: Another keystroke follows the response
 
 - **WHEN** the benchmark sends the next edit immediately after the previous valid answer, without waiting for rule completion, and then erases a binding name in a burst
@@ -750,27 +759,6 @@ The paired runner SHALL classify designated resource metrics independently of la
 - **WHEN** a contributor renders a saved report locally
 - **THEN** its human-readable views preserve the recorded provider and resource evidence and decisions without running the workloads again
 - **AND** an older report without these fields cannot be mistaken for a newly verified comparison
-
-### Requirement: Independent confirmation of pooled p95 signals
-
-The paired runner SHALL require the same operation and statistic to support a directional timing verdict in both independent series. A pooled p95 signal SHALL require at least 20 measurements per session on each side and at least 75% of the process pairs moving in its direction in each series. Each process pair contributes at most one vote by comparing nearest-rank session p95 values. Ties count toward the denominator only.
-
-#### Scenario: A burst dominates a short series
-
-- **WHEN** a single process raises the pooled p95 in both series of six pairs with seven observations per session and the median remains stable
-- **THEN** the pooled changes remain visible and the result is inconclusive
-
-#### Scenario: Independent pairs support a directional change
-
-- **WHEN** the pooled p95 clears both delta filters and five of six eligible pairs agree in both series with a stable median
-- **THEN** the runner can confirm that slowdown or improvement subject to the existing noise checks
-- **AND** agreement in only four pairs in either series leaves the change inconclusive
-
-#### Scenario: A median change survives sparse tails
-
-- **WHEN** the paired median independently qualifies in the same direction in both series and the pooled tail moves in that direction with insufficient samples
-- **THEN** the median verdict stands
-- **AND** a median-only signal in one series and a tail-only signal in the other cannot confirm each other
 
 ### Requirement: Packed project settings contract
 
@@ -1205,3 +1193,27 @@ The workspace SHALL offer an explicitly named workload for the built CLI on disk
 - **THEN** the built CLI and the pinned historical CLI receive the same explicit paths under the same working directory, strict rule profile and equivalent stopping policy in at least five alternating pairs of fresh processes
 - **AND** the study records versions, medians and variability with each implementation's actual reporting conventions and coverage limits
 - **AND** a missing historical installation fails that study alone and the historical data does not influence paired revision verdicts
+
+### Requirement: Median-only timing decisions
+
+The shared paired runner SHALL classify timing independently for each operation using paired session medians alone. It SHALL retain the existing absolute and relative filters, dispersion checks, minimum pair count and direction agreement. Only a non-stable median decision or independent memory decision SHALL trigger automatic confirmation. Correctness checks and evidence validation remain mandatory.
+
+#### Scenario: An isolated tail increase
+
+- **WHEN** a pooled p95 rises above both filters and all median and memory decisions are stable
+- **THEN** the scenario finishes after one series with stable timing even if all eligible session pairs show the tail increase
+- **AND** the raw observations, p95 change and available support remain reviewable
+
+#### Scenario: An independent repeat
+
+- **WHEN** any median or memory decision requires confirmation
+- **THEN** repeat the scenario once and evaluate the same operation independently in each series
+- **AND** a directional timing verdict requires matching qualified median changes in both series, even if p95 disagrees
+- **AND** noise, insufficient pair agreement, conflicting directions or a change in only one series leaves that operation inconclusive
+- **AND** other operations with stable medians in both series remain stable regardless of their tails
+
+#### Scenario: A rare stall and a broken reuse invariant
+
+- **WHEN** an injected intermittent delay changes only p95 while a controlled fixture also observes unnecessary reindexing of unaffected files
+- **THEN** the timing verdict stays stable and the independent work assertion fails
+- **AND** a raw counter difference without a specified invariant is descriptive only

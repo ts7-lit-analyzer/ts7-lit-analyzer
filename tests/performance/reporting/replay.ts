@@ -19,9 +19,11 @@ export function readReport(input: string): Report {
   const value: unknown = JSON.parse(input);
   if (
     !record(value) ||
-    (value.schemaVersion !== 1 && value.schemaVersion !== 2)
+    (value.schemaVersion !== 1 &&
+      value.schemaVersion !== 2 &&
+      value.schemaVersion !== 3)
   )
-    throw new Error('Expected performance report schemaVersion 1 or 2');
+    throw new Error('Expected performance report schemaVersion 1, 2 or 3');
   if (
     !Array.isArray(value.command) ||
     !value.command.every((arg) => typeof arg === 'string') ||

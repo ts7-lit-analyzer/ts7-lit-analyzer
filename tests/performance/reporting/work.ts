@@ -11,6 +11,8 @@ const counters = new Set([
   'reads',
   'bytes',
   'parses',
+  'previouslyParsed',
+  'duplicateParses',
   'passes',
   'configured',
   'consumerBuilds',
